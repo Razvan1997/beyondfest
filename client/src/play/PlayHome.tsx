@@ -6,20 +6,20 @@ import { useGameHub } from '@/api/hub'
 import { type AvatarLook } from '@/play/avatar/avatar'
 import AvatarEditor from '@/play/avatar/AvatarEditor'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
-import { ClaimAction, RewardCard } from '@/play/Collect'
 import { duelsKey } from '@/play/duel/duel'
 import DuelLayer from '@/play/duel/DuelLayer'
 import { exchangeKey } from '@/play/exchange/exchange'
 import ExchangeScreen from '@/play/exchange/ExchangeScreen'
 import { GiftIcon, RoundButton } from '@/play/explore/Hud'
 import ExploreScreen from '@/play/explore/ExploreScreen'
-import { inventoryKey, leaderboardKey, worldKey, type ClaimResult } from '@/play/game'
+import { inventoryKey, leaderboardKey, worldKey } from '@/play/game'
 import JoinPage from '@/play/JoinPage'
 import MapScreen from '@/play/map/MapScreen'
+import { SpawnGuide } from '@/play/map/MapSheet'
 import MiniMap from '@/play/map/MiniMap'
 import { toMapSpawns } from '@/play/map/spawns'
 import { PocketSheet, WealthChip, type PocketTab } from '@/play/Pockets'
-import { usePlayerLocation } from '@/play/position'
+import { distanceMeters, usePlayerLocation } from '@/play/position'
 import { questsKey } from '@/play/quests/quests'
 import { clearSession, useSession, withSession } from '@/shared/session'
 import { PrimaryButton, Wordmark } from '@/shared/ui'
@@ -29,8 +29,6 @@ export default function PlayHome() {
   const session = useSession('player')
   return session ? <Festival /> : <JoinPage />
 }
-
-type Reward = { result: ClaimResult; title: string }
 
 /**
  * What the participant sees after joining. The camera view is the main screen; the map opens from
@@ -69,7 +67,6 @@ function Festival() {
   const [targetId, setTargetId] = useState<string | null>(null)
   const [pocket, setPocket] = useState<PocketTab | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
-  const [reward, setReward] = useState<Reward | null>(null)
   const [exchangeOpen, setExchangeOpen] = useState(false)
   // The avatar editor: opened from the profile, and once by itself for a participant without an avatar.
   const [avatarOpen, setAvatarOpen] = useState(false)
@@ -144,7 +141,11 @@ function Festival() {
         <MapScreen
           actions={
             selected && (
-              <ClaimAction location={location} onClaimed={(result, spawn) => setReward({ result, title: spawn.name })} spawn={selected} />
+              <SpawnGuide
+                distance={location.position ? distanceMeters(location.position, selected.position) : null}
+                onGuide={() => setView('camera')}
+                spawn={selected}
+              />
             )
           }
           me={location.position}
@@ -174,16 +175,6 @@ function Festival() {
         />
       )}
 
-      {reward && (
-        <RewardCard
-          onClose={() => {
-            setReward(null)
-            setTargetId(null)
-          }}
-          result={reward.result}
-          title={reward.title}
-        />
-      )}
       {pocket && (
         <PocketSheet
           myPlayerId={me.data?.id}
