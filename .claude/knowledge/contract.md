@@ -1,7 +1,7 @@
 # Lecții — contract server↔client (bf-contract-guardian)
 
-- [pre-event] Enum-urile se serializează ca string (`JsonStringEnumConverter` global), altfel clientul primește numere și se desincronizează la reordonare.
-- [pre-event] Tipurile TS se generează din OpenAPI-ul serverului (`openapi-typescript`). După orice schimbare de DTO sau rută: regenerare + `npm run build` în client înainte de commit.
+- [build 12 dec] Un DTO refolosit într-un răspuns public nu primește câmpuri doar pentru proprietar (codul de ridicare): acelea au DTO și rută proprii, cu test `DoesNotContain` pe JSON-ul brut.
+- [build 12 dec] Un grant făcut în afara cererii beneficiarului (quest, duel) cere ca handler-ul de hub din client să invalideze și `inventory`, nu doar clasamentul.
 - [pre-event] Răspunsurile corecte la trivia nu apar în niciun DTO de întrebare; doar în rezultatul duelului, după rezolvare.
 - [build 12 dec] Opțiunile JSON pentru HTTP și SignalR se setează dintr-o singură funcție (`ConfigureJson` în `Program.cs`): `NumberHandling = Strict` (altfel orice `int` sau `double` iese `number | string` în `schema.d.ts`), `RespectNullableAnnotations` și `RespectRequiredConstructorParameters` (altfel un câmp obligatoriu ajunge `null` în handler: 500 în loc de 400), `JsonStringEnumConverter(allowIntegerValues: false)`.
 - [build 12 dec] `DateTime` citit din SQLite are `Kind=Unspecified` și pleacă fără `Z` (JS îl citește ca oră locală): convenția EF `Properties<DateTime>().HaveConversion<UtcDateTimeConverter>()` din `AppDbContext`, cu test pe JSON-ul brut.
@@ -16,7 +16,7 @@
 - [build 12 dec] Refuz de domeniu = valoare nouă în `ApiErrorCode` + `.Produces<ApiError>(status)` + regenerare; un corp fără `code` e eroare generică în client.
 - [build 12 dec] SignalR: mesaj subțire („lumea s-a schimbat”), clientul invalidează interogarea și reface GET-ul tipat; grupurile se decid în `OnConnectedAsync` din claim-uri; clientul folosește `accessTokenFactory` și șterge sesiunea la 401 pe `negotiate`.
 - [build 12 dec] Timpul de pe fir se compară cu `Date.parse`, nu ca text (fracțiile de secundă au lungimi diferite). `LatLng {lat, lng}` intră direct în Leaflet; nu se trece prin GeoJSON, unde ordinea e `[lng, lat]`.
-- [build 12 dec] „Schema la zi” se verifică prin generare în scratchpad din `/openapi/v1.json` și diff cu `client/src/api/schema.d.ts`: trebuie să iasă identic.
+- [build 12 dec] „Schema la zi” se verifică prin generare în scratchpad din `/openapi/v1.json` și diff cu `client/src/api/schema.d.ts`: trebuie să iasă identic; plus `tsc -p tsconfig.app.json --noEmit --incremental false`, care nu scrie nimic.
 - [build 12 dec] Review-ul de contract nu rulează `dotnet build` sau `dotnet test` peste `dotnet watch`: doar GET pe serverul pornit și o sondă în scratchpad (sau `dotnet test --artifacts-path <scratchpad>`).
 - [build 12 dec] O acțiune idempotentă repetată (claim) răspunde 200 cu rezultatul existent, nu 409: `OkBody` vede doar 200; 409 rămâne pentru refuzuri reale (stoc epuizat, resursă dezactivată).
 - [build 12 dec] `Clients.User(id)` nu merge cu `MapInboundClaims = false`: mesajele pentru un singur jucător merg pe un grup `player:<id>` adăugat în `OnConnectedAsync` din claim-ul `sub`. Cheile text fără tip generat (`assetKey` din `Catalog.cs` ↔ registrul din `client/src/play/models/registry.tsx`) se compară de mână; orice `DateTime?` nou primește aserțiune de `Z` pe JSON-ul brut.

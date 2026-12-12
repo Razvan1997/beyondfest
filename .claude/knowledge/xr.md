@@ -13,3 +13,6 @@
 - [build 12 dec] Fără fundal pe scenă în AR: three curăță transparent doar când `scene.background` e null, altfel acoperă camera.
 - [build 12 dec] Vite 8 prin tunel: `server.allowedHosts` cu domeniul tunelului și `server.host: '127.0.0.1'`, altfel cererea e blocată sau agentul ngrok nu găsește serverul.
 - [build 12 dec] Test de control când AR-ul nostru nu pornește: exemplul `webxr_ar_hittest` de pe threejs.org, pe același telefon (aceeași versiune de three, fără codul nostru).
+- [build 12 dec] `getUserMedia` și `immersive-ar` nu țin camera simultan: oprești track-urile în același tap, înainte de `enterAR()`, fără `await`; repornești stream-ul când `session` devine null. (din spec, netestat pe telefon)
+- [build 12 dec] R3F 9.8: în sesiune XR cadrele rulează cu `frameloop="demand"`, nu cu `"never"`; în modul cameră `demand` cât nu e nimic animat și `dpr` maxim 1,5.
+- [build 12 dec] Ecranul principal e modul cameră, etichetat „Cameră · fără tracking spațial”; sesiunea AR e un moment scurt per cufăr, cu HUD redus. Un singur canvas WebGL viu lângă cameră.

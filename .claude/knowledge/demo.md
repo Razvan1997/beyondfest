@@ -6,3 +6,11 @@
 - [pre-event 9 dec] Clientul e organizatorul (licență per eveniment, ipoteză). Sponsorii sunt deja ai lui: beneficiază, nu cumpără nimic și nu au cont. Nu se spune niciodată că organizatorul „vinde” ceva sponsorilor prin BeyondFest. Cifrele pentru sponsori sunt vizite și premii ridicate, nu vânzări.
 - [pre-event 9 dec] Cufărul pus live în demo stă la standul sponsorului fictiv și conține voucherul demo, deci povestea sponsorilor nu adaugă timp la cele 4 minute. Ridicarea cu cod se arată doar dacă felia `prize-pickup` e `[x]`.
 - [pre-event] Pitch 4 min + Q&A 3 min (Art. 5.6). Speech-ul în română există în `docs/planning/docs/14-pitch-and-live-demo.md`; se adaptează la ce merge efectiv.
+- [build 12 dec] M1 se arată în 20 s ca „editor de lume → live pe telefon”, cu refuzul din Backstage ca moment-cheie; nu se pronunță „AR” până când lumea publicată nu apare în cameră.
+- [build 12 dec] Arată milestone-ul juriului înainte de următoarea schimbare de schemă: o tabelă nouă șterge baza de dev și demo-ul dispare câteva minute.
+- [build 12 dec] Primul contor real din admin (jucători, colectări) se face imediat după claim, nu la felia de metrici: până atunci impactul (30%) nu are nicio dovadă.
+- [build 12 dec] Verificările invizibile pe scenă (precizia GPS) vin după bucla vizibilă; cât nu sunt pornite, nu se afirmă „trebuie să fii lângă cufăr”.
+- [build 12 dec] URL public + cod de eveniment cunoscut = oricine poate umfla contoarele: bază curată și cifrele „înainte” notate chiar înaintea demo-ului; scrcpy și al doilea tunel se instalează până la 17:00.
+- [build 12 dec] O funcție de decor cerută în timpul zilei (avatarul) se face din piese pregătite în fundal și se leagă doar în timpul câștigat față de plan; se plătește din duel, niciodată din M2/M3.
+- [build 12 dec] Avatarul se arată 6–8 s ca „publicul de pe hartă, lângă premiu”, cu creatorul deja deschis și un avatar salvat ca rezervă; în pitch nu se pronunță „Snapchat” sau „Bitmoji”.
+- [build 12 dec] Pe harta participantului apare doar propria poziție; o mulțime de avataruri în film se etichetează „ilustrație”. Ce trebuie să apară în filme trebuie să fie pe ecran la capturile de la 17:15.
