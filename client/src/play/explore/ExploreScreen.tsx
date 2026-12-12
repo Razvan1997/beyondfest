@@ -58,6 +58,25 @@ const STAGE_READY_MS = 8000
 const AR_FROM_METERS = 60
 /** GPS rougher than this cannot give a direction to trust over a few metres: the AR object goes straight ahead. */
 const ROUGH_GPS_METERS = 20
+/** "Ești aproape" (no arrow) only after it held this long, so a rough GPS reading does not blink the arrows away. */
+const CLOSE_HOLD_MS = 4_000
+/** The accuracy that counts for "too close to tell the way": a worse one would hide the arrows across a small festival. */
+const CLOSE_ACCURACY_CAP = 25
+
+/** True once `value` has been true for `afterMs` without a break; false at once when it is not. */
+function useHeldTrue(value: boolean, afterMs: number): boolean {
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (!value) {
+      setHeld(false)
+      return
+    }
+    const timer = window.setTimeout(() => setHeld(true), afterMs)
+    return () => window.clearTimeout(timer)
+  }, [value, afterMs])
+  return value && held
+}
+
 /** Other things this close get a faint beam of their own on the camera screen (two at most). */
 const NEARBY_BEAM_METERS = 150
 
@@ -184,7 +203,10 @@ export default function ExploreScreen({
   if (arRange !== arArmed) setArArmed(arRange)
 
   // A few metres away the position is too rough to say which way the thing is: no arrow, only "close".
-  const almostThere = Boolean(position) && !inReach && distance !== null && tooCloseToPoint(distance, position?.accuracyMeters ?? 0)
+  // Only once that has held for a few seconds, and an indoor accuracy of ±40 m does not count as more
+  // than ±25 m: a rough reading now and then must not make the arrows blink in and out.
+  const closeNow = Boolean(position) && !inReach && distance !== null && tooCloseToPoint(distance, Math.min(position?.accuracyMeters ?? 0, CLOSE_ACCURACY_CAP))
+  const almostThere = useHeldTrue(closeNow, CLOSE_HOLD_MS)
   const bearing = spawn && position && !inReach && !almostThere ? bearingDegrees(position, spawn.position) : null
   const turn = bearing !== null && compass.heading !== null ? turnDegrees(bearing, compass.heading) : null
   // The sign on screen is remembered, so it only changes once the angle has clearly left its range.

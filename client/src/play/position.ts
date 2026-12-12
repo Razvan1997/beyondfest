@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Festival, LatLng, PlayerPosition } from '@/shared/world'
 
 const DEMO_KEY = 'bf.demo-position'
@@ -69,6 +69,11 @@ function readDemo(): LatLng | null {
  * and is never saved; the demo position is a point the participant chose on the map, kept for the
  * browser tab so a reload does not lose it.
  */
+/** A reading rougher than this, and twice as rough as the last one kept, is skipped for a while. */
+const ROUGH_FIX_METERS = 25
+/** How long a fine reading holds against rough ones; after that the rough one is taken. */
+const ROUGH_HOLD_MS = 12_000
+
 export function usePlayerLocation(festival: Festival | undefined): PlayerLocation {
   const supported = typeof navigator !== 'undefined' && 'geolocation' in navigator
   const [gps, setGps] = useState<GpsState>(supported ? 'off' : 'unsupported')
@@ -96,11 +101,22 @@ export function usePlayerLocation(festival: Festival | undefined): PlayerLocatio
     }
   }, [supported])
 
+  // The last reading kept: a much rougher one right after it is skipped (see below).
+  const kept = useRef<{ at: number; accuracy: number } | null>(null)
+
   useEffect(() => {
     if (!watching || !supported) return
     const watch = navigator.geolocation.watchPosition(
       (found) => {
         setGps('on')
+        // Indoors the phone mixes fine GPS fixes with rough Wi-Fi or cell ones (±40 m and more): a rough
+        // one right after a fine one would throw the position about and hide the arrows for a moment.
+        // It is skipped, unless nothing better has come for a while.
+        const now = Date.now()
+        const accuracy = found.coords.accuracy
+        const last = kept.current
+        if (last && now - last.at < ROUGH_HOLD_MS && accuracy > Math.max(ROUGH_FIX_METERS, last.accuracy * 2)) return
+        kept.current = { at: now, accuracy }
         setReading({
           lat: found.coords.latitude,
           lng: found.coords.longitude,
