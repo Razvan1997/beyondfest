@@ -75,7 +75,7 @@ export function ChestRulesEditor({ rules, festival, nowUtc, limits, onChange }: 
         </div>
         {moment !== null && (
           <>
-            <div className="grid grid-cols-[minmax(0,1fr)_3.4rem_auto_3.4rem] items-center gap-1.5">
+            <div className="grid grid-cols-[minmax(0,1fr)_3.4rem_auto_3.4rem] items-center gap-1.5 max-lg:grid-cols-[minmax(0,1fr)_4.75rem_auto_4.75rem]">
               <select aria-label="Ziua" className={picker} onChange={(event) => setMoment(event.target.value, `${hours}:${minutes}`)} value={day}>
                 {days.map((candidate) => (
                   <option key={candidate} value={candidate}>

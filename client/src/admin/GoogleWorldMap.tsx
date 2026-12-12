@@ -148,7 +148,8 @@ function Canvas({ festival, zones, spawns, placing, selectedId, onMapClick, onSe
           zIndex={spawn.id === selectedId ? 30 : 10}
         >
           <div className="flex flex-col items-center">
-            <span dangerouslySetInnerHTML={{ __html: markerHtml(spawn.kind, spawn.status, spawn.id === selectedId) }} />
+            {/* bf-we-hit: on a phone the area that answers a tap is wider than the disc (worldEditor.css). */}
+            <span className="bf-we-hit relative inline-flex" dangerouslySetInnerHTML={{ __html: markerHtml(spawn.kind, spawn.status, spawn.id === selectedId) }} />
             {spawn.note && (
               <span className="mt-1 rounded-full border border-border bg-background/90 px-2 font-mono text-[11px] leading-[17px] font-bold whitespace-nowrap text-foreground tabular-nums shadow-lg">
                 {spawn.note}
@@ -175,8 +176,8 @@ function Controls({ style, onStyle }: { style: MapStyle; onStyle: (style: MapSty
       aria-pressed={style === value}
       className={
         style === value
-          ? 'h-8 rounded-lg bg-primary px-3 text-[13px] font-bold text-primary-foreground'
-          : 'h-8 rounded-lg px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground'
+          ? 'h-10 rounded-lg bg-primary px-3 text-[13px] font-bold text-primary-foreground lg:h-8'
+          : 'h-10 rounded-lg px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground lg:h-8'
       }
       onClick={() => onStyle(value)}
       type="button"
@@ -187,11 +188,13 @@ function Controls({ style, onStyle }: { style: MapStyle; onStyle: (style: MapSty
 
   return (
     <>
-      <div className="absolute top-3 left-3 flex gap-1 rounded-xl border border-border bg-background/90 p-1 shadow-lg">
+      {/* On a phone the organizer's counters run along the top edge: the switch sits under them. */}
+      <div className="absolute top-14 left-3 flex gap-1 rounded-xl border border-border bg-background/90 p-1 shadow-lg lg:top-3">
         {option('satellite', 'Satelit')}
         {option('roadmap', 'Hartă')}
       </div>
-      <div className="absolute right-3 bottom-7 flex flex-col overflow-hidden rounded-xl border border-border bg-background/90 shadow-lg">
+      {/* Two fingers zoom on a phone; the buttons are for a mouse. */}
+      <div className="absolute right-3 bottom-7 hidden flex-col overflow-hidden rounded-xl border border-border bg-background/90 shadow-lg lg:flex">
         <button aria-label="Apropie" className="size-10 text-xl font-bold hover:bg-secondary" onClick={() => zoomBy(1)} type="button">
           +
         </button>

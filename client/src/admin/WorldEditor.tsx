@@ -1,14 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Ellipsis, LocateFixed, Plus, SlidersHorizontal, X } from 'lucide-react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { apiGet, apiPost, describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
 import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
+import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
+import '@/admin/worldEditor.css'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
 import { clearSession, withSession } from '@/shared/session'
 import { Wordmark } from '@/shared/ui'
 import {
   festivalAt,
   formatOpenings,
+  festivalHour,
   formatTokens,
   markerHtml,
   organizerNote,
@@ -32,6 +36,14 @@ const kinds: ResourceKind[] = ['Chest', 'Collectible', 'Npc']
 
 type Notice = { tone: 'error' | 'ok'; text: string }
 
+/** On a phone the side panels are bottom sheets; this is the one that is open. */
+type Sheet = 'catalog' | 'more' | 'properties'
+
+/** "Pune aici": reading the phone's position, or why it or the server said no. Never the position itself. */
+type Here = { state: 'idle' } | { state: 'reading' } | { state: 'refused'; text: string; accuracyMeters: number | null }
+
+const IDLE: Here = { state: 'idle' }
+
 function unpublishedLabel(count: number): string {
   if (count === 0) return 'Totul e publicat'
   return count === 1 ? '1 schimbare nepublicată' : `${count} schimbări nepublicate`
@@ -50,7 +62,23 @@ function gives(entry: CatalogEntry): string {
   return entry.kind === 'Chest' ? `${formatTokens(entry.defaultTokens)} · conținut la alegere` : formatTokens(entry.defaultTokens)
 }
 
-/** The organizer's world editor: catalog on the left, the map in the middle, properties on the right. */
+/** What the chest being placed holds, in one line: "20 de jetoane · Tricou · apare la 22:00 · primii 3". */
+function contentSummary(content: ChestContent, prize: Prize | null, festival: Festival): string {
+  return [
+    formatTokens(content.tokens),
+    prize?.name,
+    content.availableFromUtc && `apare la ${festivalHour(content.availableFromUtc, festival.timeZoneId)}`,
+    content.maxClaims != null && (content.maxClaims === 1 ? 'doar primul' : `primii ${content.maxClaims.toLocaleString('ro-RO')}`),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/**
+ * The organizer's world editor. From 1024 px up: catalog on the left, the map in the middle,
+ * properties on the right. On a phone: the map fills the screen, a bar at the bottom opens the
+ * same two panels as bottom sheets.
+ */
 export default function WorldEditor() {
   const queryClient = useQueryClient()
   const world = useQuery({
@@ -68,6 +96,30 @@ export default function WorldEditor() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [googleFailed, setGoogleFailed] = useState(false)
   const onGoogleUnavailable = useCallback(() => setGoogleFailed(true), [])
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  // What the left panel shows as a sheet. Kept while it slides away, so it does not change on the way down.
+  const [leftView, setLeftView] = useState<'catalog' | 'more'>('catalog')
+  const [here, setHere] = useState<Here>(IDLE)
+  const placingNow = useRef<string | null>(null)
+
+  useEffect(() => {
+    placingNow.current = placingKey
+    setHere(IDLE)
+  }, [placingKey])
+
+  // Google reports a key it does not accept for this address by calling this global function.
+  useEffect(() => {
+    if (!googleMapsKey) return
+    const globals = window as unknown as { gm_authFailure?: () => void }
+    const previous = globals.gm_authFailure
+    globals.gm_authFailure = () => {
+      previous?.()
+      setGoogleFailed(true)
+    }
+    return () => {
+      globals.gm_authFailure = previous
+    }
+  }, [])
 
   useEffect(() => {
     if (!notice) return
@@ -76,14 +128,21 @@ export default function WorldEditor() {
   }, [notice])
 
   useEffect(() => {
-    if (!placingKey) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setPlacingKey(null)
+    if (!placingKey && !sheet) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // An open sheet closes first; the next press gives up placing.
+      if (sheet && window.matchMedia('(max-width: 1023.98px)').matches) setSheet(null)
+      else setPlacingKey(null)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [placingKey])
+  }, [placingKey, sheet])
 
   const setWorld = (next: AdminWorld) => queryClient.setQueryData(WORLD_KEY, next)
   const fail = (error: unknown) => setNotice({ tone: 'error', text: describeError(error) })
+  const zoneNameNow = (zoneId: string) =>
+    queryClient.getQueryData<AdminWorld>(WORLD_KEY)?.zones.find((zone) => zone.id === zoneId)?.name ?? 'zonă'
 
   const place = useMutation({
     mutationFn: (input: { resourceKey: string; position: LatLng; content?: ChestContent }) =>
@@ -94,7 +153,8 @@ export default function WorldEditor() {
       refresh()
       setPlacingKey(null)
       setSelectedId(spawn.id)
-      setNotice(null)
+      setSheet(null)
+      setNotice({ tone: 'ok', text: `${spawn.name}: ciornă în ${zoneNameNow(spawn.zoneId)}. Apasă „Publică” ca s-o vadă participanții.` })
     },
     onError: fail,
   })
@@ -110,7 +170,10 @@ export default function WorldEditor() {
 
   const remove = useMutation({
     mutationFn: (spawnId: string) => withSession('admin', (token) => apiPost('/api/admin/spawns/remove', { spawnId }, token)),
-    onSuccess: setWorld,
+    onSuccess: (next) => {
+      setWorld(next)
+      setSheet(null)
+    },
     onError: fail,
   })
 
@@ -129,6 +192,56 @@ export default function WorldEditor() {
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
   const zoneName = (zoneId: string) => zones.find((zone) => zone.id === zoneId)?.name ?? '—'
   const useGoogle = googleMapsKey !== null && !googleFailed
+  const leftOpen = sheet === 'catalog' || sheet === 'more'
+
+  const openLeft = (view: 'catalog' | 'more') => {
+    setLeftView(view)
+    setSheet(view)
+  }
+  const select = (spawnId: string) => {
+    setPlacingKey(null)
+    setSelectedId(spawnId)
+    setSheet('properties')
+  }
+  const pick = (entry: CatalogEntry) => {
+    setSelectedId(null)
+    setPlacingKey(entry.key === placingKey ? null : entry.key)
+    setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null, availableFromUtc: null, maxClaims: null })
+    setSheet(null)
+  }
+
+  /** Puts the resource being placed where the organizer's phone is: one reading, sent in this one request, kept nowhere. */
+  const placeHere = async () => {
+    if (!placing || place.isPending || here.state === 'reading') return
+    const target = placing
+    setHere({ state: 'reading' })
+    try {
+      const fix = await readPhonePosition()
+      if (placingNow.current !== target.key) return
+      setHere(IDLE)
+      place.mutate(
+        { resourceKey: target.key, position: fix.position, content: target.kind === 'Chest' ? content : undefined },
+        {
+          onSuccess: (spawn) =>
+            setNotice({
+              tone: 'ok',
+              text:
+                `${spawn.name}: ciornă în ${zoneNameNow(spawn.zoneId)}, la poziția telefonului (${accuracyLabel(fix.accuracyMeters)}).` +
+                (fix.accuracyMeters > LOOSE_ACCURACY_METERS ? ' Precizie slabă: verifică pe hartă unde a ajuns.' : ' Apasă „Publică”.'),
+            }),
+          // The server's reason, as it came, next to how precise the reading was.
+          onError: (error) => setHere({ state: 'refused', text: describeError(error), accuracyMeters: fix.accuracyMeters }),
+        },
+      )
+    } catch (error) {
+      if (placingNow.current !== target.key) return
+      setHere({
+        state: 'refused',
+        text: error instanceof PhonePositionError ? error.message : 'Poziția telefonului nu a putut fi citită. Încearcă din nou.',
+        accuracyMeters: null,
+      })
+    }
+  }
 
   const mapProps = {
     festival,
@@ -137,10 +250,7 @@ export default function WorldEditor() {
     spawns: spawns.map((spawn) => ({ ...spawn, note: organizerNote(spawn, festival.timeZoneId) })),
     selectedId,
     placing: placing ? { kind: placing.kind, radiusMeters: placing.defaultRadiusMeters } : null,
-    onSelect: (spawnId: string) => {
-      setPlacingKey(null)
-      setSelectedId(spawnId)
-    },
+    onSelect: select,
     onMapClick: (position: LatLng) => {
       if (placing) {
         // Only a chest's content is the organizer's choice; the server checks it against its limits.
@@ -152,8 +262,8 @@ export default function WorldEditor() {
   }
 
   return (
-    <main className="flex h-full flex-col">
-      <header className="flex h-[54px] shrink-0 items-center gap-4 border-b border-border bg-card px-5">
+    <main className="bf-we relative flex h-full flex-col overflow-hidden">
+      <header className="hidden h-[54px] shrink-0 items-center gap-4 border-b border-border bg-card px-5 lg:flex">
         <Wordmark className="text-lg" />
         <span className="border-l border-border pl-4 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
           {festival.name}
@@ -189,115 +299,163 @@ export default function WorldEditor() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[292px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-card p-4">
-          <h2 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Catalog</h2>
-          <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-background p-1">
-            {kinds.map((kind) => (
+        <aside
+          className="bf-we-sheet flex w-[292px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-border bg-card p-4"
+          data-open={leftOpen}
+        >
+          <SheetHeader onClose={() => setSheet(null)} title={leftView === 'catalog' ? 'Adaugă pe hartă' : festival.name} />
+
+          <div className={leftView === 'catalog' ? 'flex flex-col gap-3' : 'flex flex-col gap-3 max-lg:hidden'}>
+            <h2 className="hidden text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase lg:block">Catalog</h2>
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-background p-1">
+              {kinds.map((kind) => (
+                <button
+                  className={
+                    kind === tab
+                      ? 'h-9 rounded-lg bg-primary text-sm font-bold text-primary-foreground'
+                      : 'h-9 rounded-lg text-sm font-semibold text-muted-foreground hover:text-foreground'
+                  }
+                  key={kind}
+                  onClick={() => setTab(kind)}
+                  type="button"
+                >
+                  {resourceKindLabel[kind]}
+                </button>
+              ))}
+            </div>
+
+            {catalog
+              .filter((entry) => entry.kind === tab)
+              .map((entry) => {
+                const active = entry.key === placingKey
+                return (
+                  <button
+                    aria-pressed={active}
+                    className={
+                      active
+                        ? 'relative flex items-center gap-3 rounded-xl border border-primary bg-primary/10 p-3 text-left'
+                        : 'relative flex items-center gap-3 rounded-xl border border-border bg-background p-3 text-left hover:border-input'
+                    }
+                    key={entry.key}
+                    onClick={() => pick(entry)}
+                    type="button"
+                  >
+                    <MarkerArt kind={entry.kind} status="Published" />
+                    <span className="min-w-0">
+                      <span className="block truncate font-bold">{entry.name}</span>
+                      <span className="block text-sm text-muted-foreground">{gives(entry)}</span>
+                      <PrizeLine prize={findPrize(entry.defaultPrizeKey)} />
+                    </span>
+                    {active && (
+                      <span className="absolute -top-2 right-3 rounded-full bg-primary px-2 text-[11px] font-bold text-primary-foreground">
+                        se plasează
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            <p className="text-sm text-muted-foreground">
+              <span className="lg:hidden">Alege o resursă, apoi atinge harta într-o zonă sau pune-o unde ești tu.</span>
+              <span className="hidden lg:inline">Alege o resursă, apoi dă click pe hartă.</span>
+            </p>
+          </div>
+
+          <div className={leftView === 'more' ? 'flex flex-col gap-3' : 'flex flex-col gap-3 max-lg:hidden'}>
+            <div className="flex flex-col gap-2 rounded-xl bg-background p-3 lg:hidden">
+              <span className="text-sm font-bold text-warn">Festival demo: amplasament și zone fictive</span>
+              <span className="text-[13px] leading-snug text-muted-foreground">
+                Festivalul și zonele sunt date de test, așezate peste un loc ales pentru demo.
+                {!useGoogle && ' Harta de sub ele e OpenStreetMap.'}
+              </span>
+              <LiveBadge state={live} />
+            </div>
+
+            <div className="flex items-center justify-between lg:mt-2 lg:border-t lg:border-border lg:pt-4">
+              <h2 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Pe hartă</h2>
+              <span className="font-mono text-sm text-muted-foreground tabular-nums">{spawns.length}</span>
+            </div>
+            {spawns.length === 0 && <p className="text-sm text-muted-foreground">Nimic plasat încă.</p>}
+            <ul className="flex flex-col gap-1">
+              {spawns.map((spawn) => (
+                <li key={spawn.id}>
+                  <button
+                    className={
+                      spawn.id === selectedId
+                        ? 'flex w-full items-center gap-1 rounded-lg bg-secondary px-2 py-1.5 text-left'
+                        : 'flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-left hover:bg-secondary/60'
+                    }
+                    onClick={() => select(spawn.id)}
+                    type="button"
+                  >
+                    <MarkerArt kind={spawn.kind} small status={spawn.status} />
+                    <span className={spawn.status === 'Disabled' ? 'min-w-0 flex-1 truncate font-semibold text-muted-foreground' : 'min-w-0 flex-1 truncate font-semibold'}>
+                      {spawn.name}
+                    </span>
+                    {spawn.maxClaims != null ? (
+                      <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Câți l-au deschis, din câți pot">
+                        {spawn.claimCount}/{spawn.maxClaims}
+                      </span>
+                    ) : (
+                      spawn.claimCount > 0 && (
+                        <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Participanți care l-au colectat">
+                          ×{spawn.claimCount}
+                        </span>
+                      )
+                    )}
+                    <StatusBadge status={spawn.status} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-col gap-3 border-t border-border pt-3 lg:hidden">
+              <Legend />
               <button
-                className={
-                  kind === tab
-                    ? 'h-9 rounded-lg bg-primary text-sm font-bold text-primary-foreground'
-                    : 'h-9 rounded-lg text-sm font-semibold text-muted-foreground hover:text-foreground'
-                }
-                key={kind}
-                onClick={() => setTab(kind)}
+                className="h-11 rounded-xl border border-input text-sm font-bold text-muted-foreground"
+                onClick={() => clearSession('admin')}
                 type="button"
               >
-                {resourceKindLabel[kind]}
+                Ieși din consolă
               </button>
-            ))}
+            </div>
           </div>
-
-          {catalog
-            .filter((entry) => entry.kind === tab)
-            .map((entry) => {
-              const active = entry.key === placingKey
-              return (
-                <button
-                  aria-pressed={active}
-                  className={
-                    active
-                      ? 'relative flex items-center gap-3 rounded-xl border border-primary bg-primary/10 p-3 text-left'
-                      : 'relative flex items-center gap-3 rounded-xl border border-border bg-background p-3 text-left hover:border-input'
-                  }
-                  key={entry.key}
-                  onClick={() => {
-                    setSelectedId(null)
-                    setPlacingKey(active ? null : entry.key)
-                    setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null, availableFromUtc: null, maxClaims: null })
-                  }}
-                  type="button"
-                >
-                  <MarkerArt kind={entry.kind} status="Published" />
-                  <span className="min-w-0">
-                    <span className="block truncate font-bold">{entry.name}</span>
-                    <span className="block text-sm text-muted-foreground">{gives(entry)}</span>
-                    <PrizeLine prize={findPrize(entry.defaultPrizeKey)} />
-                  </span>
-                  {active && (
-                    <span className="absolute -top-2 right-3 rounded-full bg-primary px-2 text-[11px] font-bold text-primary-foreground">
-                      se plasează
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          <p className="text-sm text-muted-foreground">Alege o resursă, apoi dă click pe hartă.</p>
-
-          <div className="mt-2 flex items-center justify-between border-t border-border pt-4">
-            <h2 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Pe hartă</h2>
-            <span className="font-mono text-sm text-muted-foreground tabular-nums">{spawns.length}</span>
-          </div>
-          {spawns.length === 0 && <p className="text-sm text-muted-foreground">Nimic plasat încă.</p>}
-          <ul className="flex flex-col gap-1">
-            {spawns.map((spawn) => (
-              <li key={spawn.id}>
-                <button
-                  className={
-                    spawn.id === selectedId
-                      ? 'flex w-full items-center gap-1 rounded-lg bg-secondary px-2 py-1.5 text-left'
-                      : 'flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-left hover:bg-secondary/60'
-                  }
-                  onClick={() => {
-                    setPlacingKey(null)
-                    setSelectedId(spawn.id)
-                  }}
-                  type="button"
-                >
-                  <MarkerArt kind={spawn.kind} small status={spawn.status} />
-                  <span className={spawn.status === 'Disabled' ? 'min-w-0 flex-1 truncate font-semibold text-muted-foreground' : 'min-w-0 flex-1 truncate font-semibold'}>
-                    {spawn.name}
-                  </span>
-                  {spawn.maxClaims != null ? (
-                    <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Câți l-au deschis, din câți pot">
-                      {spawn.claimCount}/{spawn.maxClaims}
-                    </span>
-                  ) : (
-                    spawn.claimCount > 0 && (
-                      <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Participanți care l-au colectat">
-                        ×{spawn.claimCount}
-                      </span>
-                    )
-                  )}
-                  <StatusBadge status={spawn.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
         </aside>
 
         <section className="relative min-w-0 flex-1 bg-map">
           <div className="absolute inset-0">
             {useGoogle ? (
-              <Suspense fallback={<p className="p-6 text-muted-foreground">Se încarcă harta…</p>}>
-                <GoogleWorldMap apiKey={googleMapsKey} onUnavailable={onGoogleUnavailable} {...mapProps} />
-              </Suspense>
+              <MapGuard onError={onGoogleUnavailable}>
+                <Suspense fallback={<p className="p-6 text-muted-foreground">Se încarcă harta…</p>}>
+                  <GoogleWorldMap apiKey={googleMapsKey} onUnavailable={onGoogleUnavailable} {...mapProps} />
+                </Suspense>
+              </MapGuard>
             ) : (
               <LeafletWorldMap {...mapProps} />
             )}
           </div>
 
-          <div className="pointer-events-none absolute top-3 right-3 z-[1000] flex flex-col items-end gap-2">
+          {/* Phone: the counters, in one row that scrolls sideways over the map. */}
+          <div className="bf-we-chips absolute inset-x-0 top-0 z-[1000] flex gap-2 overflow-x-auto px-3 py-2 lg:hidden">
+            <Chip tone="warn">Locație demo</Chip>
+            <Chip>
+              <span className={`size-2 rounded-full ${liveDot[live]}`} />
+              {liveText[live]}
+            </Chip>
+            <Chip>
+              Jucători <Count value={stats.players} />
+            </Chip>
+            <Chip>
+              Colectări <Count value={stats.claims} />
+              {stats.demoLocationClaims > 0 && <span className="text-muted-foreground">({stats.demoLocationClaims} cu locație demo)</span>}
+            </Chip>
+            <Chip>
+              Premii acordate <Count value={stats.prizesGranted} />
+              {stats.prizesGranted > 0 && <span className="text-muted-foreground">(premii demo)</span>}
+            </Chip>
+            {!useGoogle && <Chip>{googleMapsKey ? 'Google Maps indisponibil · OpenStreetMap' : 'Hartă OpenStreetMap'}</Chip>}
+          </div>
+
+          <div className="pointer-events-none absolute top-3 right-3 z-[1000] hidden flex-col items-end gap-2 lg:flex">
             <span
               className="rounded-full border border-warn/60 bg-background/85 px-3 py-1 text-[12px] font-bold text-warn"
               title="Festivalul și zonele sunt date de test, așezate peste un loc ales pentru demo."
@@ -310,34 +468,33 @@ export default function WorldEditor() {
               </span>
             )}
           </div>
-          <div className="pointer-events-none absolute bottom-9 left-3 z-[1000]">
-            <Legend />
-          </div>
-
-          {notice && (
-            <p
-              className={
-                notice.tone === 'error'
-                  ? 'absolute top-3 left-1/2 z-[1000] -translate-x-1/2 rounded-lg border border-destructive bg-background/95 px-4 py-2 text-sm font-semibold text-destructive'
-                  : 'absolute top-3 left-1/2 z-[1000] -translate-x-1/2 rounded-lg border border-ok/60 bg-background/95 px-4 py-2 text-sm font-semibold text-ok'
-              }
-              role={notice.tone === 'error' ? 'alert' : 'status'}
-            >
-              {notice.text}
-            </p>
+          {/* Not while placing: the hint with its button takes that strip of the map. */}
+          {!placing && (
+            <div className="pointer-events-none absolute bottom-9 left-3 z-[1000] hidden lg:block">
+              <Legend />
+            </div>
           )}
 
           {placing && (
-            <p className="pointer-events-none absolute bottom-8 left-1/2 z-[1000] -translate-x-1/2 rounded-lg border border-border bg-popover/95 px-4 py-2 text-sm font-semibold">
-              {place.isPending ? 'Se verifică pe server…' : 'Click pe hartă pentru a plasa'}
-              <span className="text-muted-foreground"> · </span>
-              <kbd className="rounded border border-input px-1.5 py-0.5 font-mono text-[11px]">Esc</kbd> anulează
-            </p>
+            <PlacingBar
+              busy={place.isPending}
+              here={here}
+              kind={placing.kind}
+              name={placing.name}
+              onCancel={() => setPlacingKey(null)}
+              onContent={placing.kind === 'Chest' ? () => setSheet('properties') : undefined}
+              onHere={() => void placeHere()}
+              summary={placing.kind === 'Chest' ? contentSummary(content, findPrize(content.prizeKey), festival) : gives(placing)}
+            />
           )}
         </section>
 
-        <aside className="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4">
-          <h2 className="border-b border-border pb-3 font-bold">Proprietăți</h2>
+        <aside
+          className="bf-we-sheet flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4"
+          data-open={sheet === 'properties'}
+        >
+          <SheetHeader onClose={() => setSheet(null)} title={placing ? 'Ce pui pe hartă' : 'Proprietăți'} />
+          <h2 className="hidden border-b border-border pb-3 font-bold lg:block">Proprietăți</h2>
 
           {placing && (
             <>
@@ -375,11 +532,21 @@ export default function WorldEditor() {
                 Poți plasa doar în zonele festivalului. Serverul verifică poziția: în zonele neautorizate și în afara zonelor refuză.
               </p>
               <button
-                className="mt-auto h-11 rounded-xl border border-input text-sm font-bold hover:bg-secondary"
-                onClick={() => setPlacingKey(null)}
+                className="h-12 rounded-xl bg-primary text-sm font-bold text-primary-foreground lg:hidden"
+                onClick={() => setSheet(null)}
                 type="button"
               >
-                Anulează plasarea · Esc
+                Gata · alege locul pe hartă
+              </button>
+              <button
+                className="mt-auto h-11 rounded-xl border border-input text-sm font-bold hover:bg-secondary"
+                onClick={() => {
+                  setPlacingKey(null)
+                  setSheet(null)
+                }}
+                type="button"
+              >
+                Anulează plasarea<span className="hidden lg:inline"> · Esc</span>
               </button>
             </>
           )}
@@ -401,7 +568,206 @@ export default function WorldEditor() {
           )}
         </aside>
       </div>
+
+      {/* Phone: what the organizer does most, under the thumb. */}
+      <nav aria-label="Acțiuni pe hartă" className="bf-we-bar flex shrink-0 items-stretch gap-2 border-t border-border bg-card px-3 pt-2 lg:hidden">
+        <button
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-input text-[15px] font-bold"
+          onClick={() => openLeft('catalog')}
+          type="button"
+        >
+          <Plus aria-hidden className="size-5" />
+          Adaugă
+        </button>
+        <button
+          className={
+            unpublishedChanges > 0
+              ? 'h-12 flex-[1.35] rounded-xl bg-primary text-[15px] font-bold text-primary-foreground disabled:opacity-60'
+              : 'h-12 flex-[1.35] rounded-xl border border-border text-sm font-semibold text-muted-foreground'
+          }
+          disabled={unpublishedChanges === 0 || publish.isPending}
+          onClick={() => publish.mutate()}
+          type="button"
+        >
+          {publish.isPending ? 'Se publică…' : unpublishedChanges > 0 ? `Publică (${unpublishedChanges})` : 'Totul e publicat'}
+        </button>
+        <button
+          aria-label="Mai mult: ce e pe hartă, legendă, ieșire"
+          className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl border border-input"
+          onClick={() => openLeft('more')}
+          type="button"
+        >
+          <Ellipsis aria-hidden className="size-6" />
+        </button>
+      </nav>
+
+      <button
+        aria-label="Închide panoul"
+        className="bf-we-scrim lg:hidden"
+        data-open={sheet !== null}
+        onClick={() => setSheet(null)}
+        tabIndex={sheet === null ? -1 : 0}
+        type="button"
+      />
+
+      {notice && (
+        <p
+          className={
+            notice.tone === 'error'
+              ? 'bf-we-notice absolute top-3 left-1/2 z-[1300] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-xl border border-destructive bg-background/95 px-4 py-2 text-sm font-semibold text-destructive shadow-2xl lg:top-[66px] lg:max-w-xl'
+              : 'bf-we-notice absolute top-3 left-1/2 z-[1300] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-xl border border-ok/60 bg-background/95 px-4 py-2 text-sm font-semibold text-ok shadow-2xl lg:top-[66px] lg:max-w-xl'
+          }
+          key={notice.text}
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+        >
+          {notice.text}
+        </p>
+      )}
     </main>
+  )
+}
+
+/** Catches a map that breaks while drawing (Google Maps refusing the key, for one), so the page shows the other map instead of nothing. */
+class MapGuard extends Component<{ onError: () => void; children: ReactNode }, { broken: boolean }> {
+  state = { broken: false }
+
+  static getDerivedStateFromError() {
+    return { broken: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError()
+  }
+
+  render() {
+    return this.state.broken ? null : this.props.children
+  }
+}
+
+/** The top of a bottom sheet on a phone: a grip, what the sheet is, and a way out. Not drawn from 1024 px up. */
+function SheetHeader({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-1 bg-card px-4 pt-2 pb-2 lg:hidden">
+      <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-input" />
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="min-w-0 truncate text-lg font-extrabold">{title}</h2>
+        <button aria-label="Închide" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary" onClick={onClose} type="button">
+          <X aria-hidden className="size-5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Chip({ children, tone }: { children: ReactNode; tone?: 'warn' }) {
+  return (
+    <span
+      className={
+        tone === 'warn'
+          ? 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-warn/60 bg-background/90 px-3 text-[13px] font-bold whitespace-nowrap text-warn shadow-lg'
+          : 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background/90 px-3 text-[13px] font-semibold whitespace-nowrap shadow-lg'
+      }
+    >
+      {children}
+    </span>
+  )
+}
+
+function Count({ value }: { value: number }) {
+  return <span className="font-mono font-bold tabular-nums">{value.toLocaleString('ro-RO')}</span>
+}
+
+/**
+ * Shown while a resource is being placed. On a phone it is a card over the bottom of the map: what
+ * is being placed, the hint, "put it where I stand" and a way out. From 1024 px up it is the small
+ * hint under the map, with the same button next to it.
+ */
+function PlacingBar({
+  name,
+  kind,
+  summary,
+  busy,
+  here,
+  onHere,
+  onContent,
+  onCancel,
+}: {
+  name: string
+  kind: ResourceKind
+  summary: string
+  busy: boolean
+  here: Here
+  onHere: () => void
+  /** Opens what the chest holds; only a chest has something to choose. */
+  onContent?: () => void
+  onCancel: () => void
+}) {
+  const reading = here.state === 'reading'
+  return (
+    <div className="bf-we-placing absolute inset-x-3 bottom-3 z-[1000] flex flex-col gap-2.5 rounded-2xl border border-border bg-popover/95 p-3 shadow-2xl lg:inset-x-auto lg:bottom-8 lg:left-1/2 lg:w-max lg:max-w-[min(92%,46rem)] lg:-translate-x-1/2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 lg:rounded-xl lg:px-4 lg:py-2">
+      <div className="flex items-center gap-3 lg:hidden">
+        <MarkerArt kind={kind} status="Draft" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-extrabold">{name}</span>
+          <span className="block truncate text-[13px] text-muted-foreground">{summary}</span>
+        </span>
+        {onContent && (
+          <button
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-input px-3 text-sm font-bold"
+            onClick={onContent}
+            type="button"
+          >
+            <SlidersHorizontal aria-hidden className="size-4" />
+            Conținut
+          </button>
+        )}
+      </div>
+
+      <p className="text-sm font-semibold" role="status">
+        {busy ? (
+          'Se verifică pe server…'
+        ) : reading ? (
+          'Se citește poziția telefonului…'
+        ) : (
+          <>
+            <span className="lg:hidden">Atinge harta într-o zonă</span>
+            <span className="hidden lg:inline">
+              Click pe hartă pentru a plasa
+              <span className="text-muted-foreground"> · </span>
+              <kbd className="rounded border border-input px-1.5 py-0.5 font-mono text-[11px]">Esc</kbd> anulează
+            </span>
+          </>
+        )}
+      </p>
+
+      <div className="flex gap-2">
+        <button
+          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-primary bg-primary/10 px-3 text-sm font-bold text-primary disabled:opacity-50 lg:h-9 lg:flex-none lg:rounded-lg"
+          disabled={busy || reading}
+          onClick={onHere}
+          type="button"
+        >
+          {reading ? (
+            <span aria-hidden className="bf-we-seek size-4 rounded-full border-2 border-primary/30 border-t-primary" />
+          ) : (
+            <LocateFixed aria-hidden className="size-4" />
+          )}
+          Pune aici · poziția mea
+        </button>
+        <button className="h-11 rounded-xl border border-input px-4 text-sm font-bold lg:hidden" onClick={onCancel} type="button">
+          Anulează
+        </button>
+      </div>
+
+      {here.state === 'refused' && (
+        <p className="basis-full text-[13px] leading-snug font-semibold text-destructive" role="alert">
+          {here.accuracyMeters !== null && (
+            <span className="font-mono font-bold text-foreground tabular-nums">poziția telefonului, {accuracyLabel(here.accuracyMeters)} · </span>
+          )}
+          {here.text}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -646,13 +1012,14 @@ function StatusBadge({ status }: { status: SpawnStatus }) {
   return <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold ${tone}`}>{spawnStatusLabel[status]}</span>
 }
 
+const liveDot: Record<LiveState, string> = { live: 'bg-ok', connecting: 'bg-warn', offline: 'bg-destructive' }
+const liveText: Record<LiveState, string> = { live: 'Live', connecting: 'Se conectează…', offline: 'Fără legătură live' }
+
 function LiveBadge({ state }: { state: LiveState }) {
-  const [dot, text] =
-    state === 'live' ? ['bg-ok', 'Live'] : state === 'connecting' ? ['bg-warn', 'Se conectează…'] : ['bg-destructive', 'Fără legătură live']
   return (
     <span className="flex items-center gap-2 text-sm font-semibold" role="status">
-      <span className={`size-2.5 rounded-full ${dot}`} />
-      {text}
+      <span className={`size-2.5 rounded-full ${liveDot[state]}`} />
+      {liveText[state]}
     </span>
   )
 }
