@@ -28,6 +28,17 @@ public enum ApiErrorCode
     QuestNotFound,
     QuestClosed,
     SpawnInUse,
+    DuelNotFound,
+    DuelClosed,
+    AlreadyInDuel,
+    OpponentBusy,
+    StakeUnavailable,
+    DuelInvalid,
+    NotEnoughQuestions,
+    QuestionNotOpen,
+    AnswerInvalid,
+    QuestionNotFound,
+    QuestionInvalid,
 }
 
 /// <summary>
