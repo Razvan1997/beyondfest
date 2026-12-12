@@ -54,7 +54,7 @@ public sealed class OrganizerDraftTests(ServerFactory factory) : IClassFixture<S
     }
 
     private static Task<HttpResponseMessage> WriteAsync(HttpClient client, WriteDraftRequest request) =>
-        client.PostAsJsonAsync("/api/admin/quest-drafts/manual", request);
+        client.PostAsJsonAsync("/api/admin/quest-drafts/manual", request, ServerFactory.Json);
 
     private static Task<HttpResponseMessage> ApproveAsync(HttpClient admin, Guid draftId) =>
         admin.PostAsJsonAsync("/api/admin/quest-drafts/approve", new DraftDecisionRequest(draftId));

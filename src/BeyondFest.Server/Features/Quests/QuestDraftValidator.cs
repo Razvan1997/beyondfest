@@ -21,6 +21,18 @@ public enum DraftProblemCode
     RewardOverBudget,
     UnknownPrize,
     PrizeOutOfStock,
+
+    /// <summary>A presence quest asks for fewer than one minute, more than the limit, or more than its window.</summary>
+    DwellOutOfRange,
+
+    /// <summary>The number of winners is below one or above the limit.</summary>
+    WinnersOutOfRange,
+
+    /// <summary>Winners × reward goes past what one quest may cost.</summary>
+    CostOverBudget,
+
+    /// <summary>A steps quest asks for fewer or more steps than allowed.</summary>
+    StepsOutOfRange,
 }
 
 /// <summary>One reason a draft cannot be published, in words for the organizer.</summary>
@@ -51,6 +63,20 @@ public static class QuestDraftValidator
 
     public static readonly TimeSpan MaxWindow = TimeSpan.FromHours(6);
 
+    /// <summary>The longest stay a presence quest may ask for.</summary>
+    public const int MaxDwellMinutes = 120;
+
+    /// <summary>The fewest steps a steps quest may ask for: low enough to show it live.</summary>
+    public const int MinSteps = 50;
+
+    public const int MaxSteps = 20000;
+
+    /// <summary>The most participants one quest may reward: a crowd at a concert must not mean a crowd of winners.</summary>
+    public const int MaxWinners = 20;
+
+    /// <summary>The most tokens one quest may give in all: winners × reward.</summary>
+    public const int MaxQuestCost = 500;
+
     public static IReadOnlyList<DraftProblem> Validate(QuestDraftContent draft, DraftWorld world)
     {
         var problems = new List<DraftProblem>();
@@ -72,20 +98,53 @@ public static class QuestDraftValidator
         }
 
         var objective = draft.Objective;
-        if (objective.Kind != ObjectiveKind.Collect)
+        var window = draft.Window;
+        switch (objective.Kind)
         {
-            Add(DraftProblemCode.ObjectiveNotSupported, "Tipul de obiectiv nu e suportat încă. Azi se pot juca doar misiunile de colectare.");
-        }
+            case ObjectiveKind.Collect:
+                var resource = Catalog.FindResource(objective.ResourceKey);
+                if (resource is null || resource.Kind != ResourceKind.Collectible)
+                {
+                    Add(DraftProblemCode.UnknownResource, "Obiectul de colectat nu există în catalog.");
+                }
 
-        var resource = Catalog.FindResource(objective.ResourceKey);
-        if (resource is null || resource.Kind != ResourceKind.Collectible)
-        {
-            Add(DraftProblemCode.UnknownResource, "Obiectul de colectat nu există în catalog.");
-        }
+                if (objective.Count < 1 || objective.Count > MaxTargets || objective.Positions.Count != objective.Count)
+                {
+                    Add(DraftProblemCode.CountOutOfRange, $"O misiune cere între 1 și {MaxTargets} obiecte, fiecare cu locul lui.");
+                }
 
-        if (objective.Count < 1 || objective.Count > MaxTargets || objective.Positions.Count != objective.Count)
-        {
-            Add(DraftProblemCode.CountOutOfRange, $"O misiune cere între 1 și {MaxTargets} obiecte, fiecare cu locul lui.");
+                break;
+
+            case ObjectiveKind.Attend:
+                if (!string.IsNullOrEmpty(objective.ResourceKey) || objective.Positions.Count > 0)
+                {
+                    Add(DraftProblemCode.ObjectiveNotSupported, "O misiune de prezență nu pune obiecte pe hartă.");
+                }
+
+                var windowMinutes = (window.EndsUtc - window.StartsUtc).TotalMinutes;
+                if (objective.Count < 1 || objective.Count > MaxDwellMinutes || (windowMinutes > 0 && objective.Count > windowMinutes))
+                {
+                    Add(DraftProblemCode.DwellOutOfRange, $"Prezența cere între 1 și {MaxDwellMinutes} de minute, cel mult cât ține intervalul misiunii.");
+                }
+
+                break;
+
+            case ObjectiveKind.Steps:
+                if (!string.IsNullOrEmpty(objective.ResourceKey) || objective.Positions.Count > 0)
+                {
+                    Add(DraftProblemCode.ObjectiveNotSupported, "O misiune de pași nu pune obiecte pe hartă.");
+                }
+
+                if (objective.Count < MinSteps || objective.Count > MaxSteps)
+                {
+                    Add(DraftProblemCode.StepsOutOfRange, $"Pașii: între {MinSteps} și {Count(MaxSteps)}.");
+                }
+
+                break;
+
+            default:
+                Add(DraftProblemCode.ObjectiveNotSupported, "Tipul de obiectiv nu e suportat.");
+                break;
         }
 
         var zone = world.Zones.FirstOrDefault(candidate => candidate.Key == objective.ZoneKey);
@@ -103,7 +162,6 @@ public static class QuestDraftValidator
             Add(DraftProblemCode.PositionOutsideZone, $"Cel puțin un obiect ar ajunge în afara zonei {zone.Name}.");
         }
 
-        var window = draft.Window;
         if (window.EndsUtc <= window.StartsUtc || window.EndsUtc <= world.NowUtc || window.EndsUtc > world.FestivalEndsUtc)
         {
             Add(DraftProblemCode.WindowInvalid, "Intervalul misiunii nu e valid: trebuie să se termine în viitor, înainte de sfârșitul festivalului.");
@@ -121,6 +179,16 @@ public static class QuestDraftValidator
         else if (reward.Tokens > MaxRewardTokens)
         {
             Add(DraftProblemCode.RewardOverBudget, $"Recompensă peste buget: {Count(reward.Tokens)} de jetoane, maximum {MaxRewardTokens}.");
+        }
+
+        if (reward.MaxWinners < 1 || reward.MaxWinners > MaxWinners)
+        {
+            Add(DraftProblemCode.WinnersOutOfRange, $"Câștigători: între 1 și {MaxWinners}.");
+        }
+        else if (reward.Tokens >= MinRewardTokens && reward.Tokens <= MaxRewardTokens && reward.Tokens * reward.MaxWinners > MaxQuestCost)
+        {
+            Add(DraftProblemCode.CostOverBudget,
+                $"Cost maxim peste buget: {reward.MaxWinners} × {reward.Tokens} = {Count(reward.MaxWinners * reward.Tokens)} de jetoane, maximum {MaxQuestCost}.");
         }
 
         if (reward.PrizeKey is not null)

@@ -30,6 +30,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddBeyondFestAuth();
 builder.Services.AddSingleton<WorldNotifier>();
+builder.Services.AddSingleton<PresenceTracker>();
+builder.Services.AddSingleton<StepTracker>();
 builder.Services.AddSingleton<IQuestGenerator, ScriptedQuestGenerator>();
 builder.Services.Configure<GameSettings>(builder.Configuration.GetSection("Game"));
 
@@ -95,6 +97,7 @@ app.MapAnnouncements();
 app.MapClaims();
 app.MapInventory();
 app.MapQuests();
+app.MapQuestPositions();
 app.MapAdminQuests();
 app.MapExchange();
 app.MapDuels();

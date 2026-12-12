@@ -43,6 +43,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<QuestCompletion> QuestCompletions => Set<QuestCompletion>();
 
+    public DbSet<QuestStepCount> QuestStepCounts => Set<QuestStepCount>();
+
     public DbSet<Announcement> Announcements => Set<Announcement>();
 
     public DbSet<ExchangeOffer> ExchangeOffers => Set<ExchangeOffer>();
@@ -193,8 +195,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             quest.Property(q => q.Status).HasConversion<string>();
             quest.Property(q => q.ObjectiveKind).HasConversion<string>();
             // The validator's budget, repeated where no code path can go around it.
-            quest.ToTable(table => table.HasCheckConstraint(
-                "CK_Quests_Reward", $"\"RewardTokens\" >= {QuestDraftValidator.MinRewardTokens} AND \"RewardTokens\" <= {QuestDraftValidator.MaxRewardTokens}"));
+            quest.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Quests_Reward", $"\"RewardTokens\" >= {QuestDraftValidator.MinRewardTokens} AND \"RewardTokens\" <= {QuestDraftValidator.MaxRewardTokens}");
+                table.HasCheckConstraint(
+                    "CK_Quests_Winners", $"\"MaxWinners\" >= 1 AND \"MaxWinners\" <= {QuestDraftValidator.MaxWinners}");
+            });
             quest.HasOne<Festival>().WithMany().HasForeignKey(q => q.FestivalId).OnDelete(DeleteBehavior.Restrict);
             quest.HasOne<Spawn>().WithMany().HasForeignKey(q => q.NpcSpawnId).OnDelete(DeleteBehavior.Restrict);
             quest.HasOne<Zone>().WithMany().HasForeignKey(q => q.ZoneId).OnDelete(DeleteBehavior.Restrict);
@@ -206,6 +213,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             acceptance.HasIndex(a => a.PlayerId);
             acceptance.HasOne<Quest>().WithMany().HasForeignKey(a => a.QuestId).OnDelete(DeleteBehavior.Restrict);
             acceptance.HasOne<Player>().WithMany().HasForeignKey(a => a.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuestStepCount>(count =>
+        {
+            count.HasIndex(c => new { c.QuestId, c.PlayerId }).IsUnique();
+            count.HasOne<Quest>().WithMany().HasForeignKey(c => c.QuestId).OnDelete(DeleteBehavior.Restrict);
+            count.HasOne<Player>().WithMany().HasForeignKey(c => c.PlayerId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<QuestCompletion>(completion =>

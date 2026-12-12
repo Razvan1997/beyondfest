@@ -20,9 +20,13 @@ public enum DraftSource
 
 /// <summary>
 /// A mission as the organizer writes it in the form: the character on the map that offers it, what
-/// the character says, what to collect, how many and in which zone, and the reward. The window is
-/// given in minutes from now, counted on the server's clock. Where exactly the objects go inside
-/// the zone is chosen by the server.
+/// the character says, the task, the zone, the window and the reward.
+/// <c>Kind</c> <c>Collect</c>: collect <c>Count</c> of <c>ResourceKey</c> in the zone; where exactly the
+/// objects go is chosen by the server. <c>Attend</c>: stay <c>Count</c> minutes in the zone.
+/// <c>Steps</c>: walk about <c>Count</c> steps in the festival; without a zone, the character's own zone is used.
+/// <c>MaxWinners</c>: only the first this many participants who finish it are rewarded.
+/// The window is either given in minutes from now, counted on the server's clock, or as two moments
+/// (<c>StartsUtc</c> and <c>EndsUtc</c>, both or neither), for "between 22:00 and 00:00".
 /// </summary>
 public sealed record WriteDraftRequest(
     string? Title,
@@ -34,7 +38,11 @@ public sealed record WriteDraftRequest(
     int StartsInMinutes,
     int DurationMinutes,
     int RewardTokens,
-    string? RewardPrizeKey = null);
+    string? RewardPrizeKey = null,
+    ObjectiveKind Kind = ObjectiveKind.Collect,
+    DateTime? StartsUtc = null,
+    DateTime? EndsUtc = null,
+    int MaxWinners = DraftReward.DefaultWinners);
 
 /// <summary>
 /// The second source of quest drafts, next to the prepared scenarios: the organizer's own form.
@@ -76,14 +84,41 @@ public static partial class OrganizerDrafts
                 $"Titlul are cel mult {MaxTitleLength} de caractere, iar replica personajului cel mult {MaxDialogueLength}."));
         }
 
-        // The window is counted from the server's clock, whatever the organizer's phone shows.
+        if ((request.StartsUtc is null) != (request.EndsUtc is null))
+        {
+            return TypedResults.UnprocessableEntity(ApiError.Of(
+                ApiErrorCode.DraftInvalid, "Intervalul are nevoie de ambele capete: începutul și sfârșitul."));
+        }
+
+        // Relative minutes are counted from the server's clock, whatever the organizer's phone shows.
         // Out-of-range minutes are kept within what a date can hold; the validator judges the result.
         var now = time.GetUtcNow().UtcDateTime;
-        var starts = now.AddMinutes(Math.Clamp(request.StartsInMinutes, -MinutesInAYear, MinutesInAYear));
-        var ends = starts.AddMinutes(Math.Clamp(request.DurationMinutes, -MinutesInAYear, MinutesInAYear));
+        var starts = request.StartsUtc is { } absoluteStart
+            ? DateTime.SpecifyKind(absoluteStart.ToUniversalTime(), DateTimeKind.Utc)
+            : now.AddMinutes(Math.Clamp(request.StartsInMinutes, -MinutesInAYear, MinutesInAYear));
+        var ends = request.EndsUtc is { } absoluteEnd
+            ? DateTime.SpecifyKind(absoluteEnd.ToUniversalTime(), DateTimeKind.Utc)
+            : starts.AddMinutes(Math.Clamp(request.DurationMinutes, -MinutesInAYear, MinutesInAYear));
 
-        var zone = festival.Zones.FirstOrDefault(candidate => candidate.Key == request.ZoneKey);
-        var places = Math.Clamp(request.Count, 0, QuestDraftValidator.MaxTargets);
+        // The keys as they are stored: the zone looked up and the zone written are the same one.
+        var npcKey = request.NpcKey?.Trim() ?? string.Empty;
+        var zoneKey = request.ZoneKey?.Trim() ?? string.Empty;
+        if (request.Kind == ObjectiveKind.Steps && zoneKey.Length == 0)
+        {
+            // Steps count anywhere in the festival; the quest still belongs to where its character stands.
+            var npcZoneId = await db.Spawns.AsNoTracking()
+                .Where(s => s.FestivalId == festival.Id && s.Status == SpawnStatus.Published && s.ResourceKey == npcKey)
+                .OrderBy(s => s.PublishedUtc).ThenBy(s => s.CreatedUtc)
+                .Select(s => s.ZoneId)
+                .FirstOrDefaultAsync(cancellation);
+            zoneKey = festival.Zones.FirstOrDefault(candidate => candidate.Id == npcZoneId)?.Key ?? string.Empty;
+        }
+
+        var zone = festival.Zones.FirstOrDefault(candidate => candidate.Key == zoneKey);
+        var collect = request.Kind == ObjectiveKind.Collect;
+
+        // Only a collecting quest places objects.
+        var places = collect ? Math.Clamp(request.Count, 0, QuestDraftValidator.MaxTargets) : 0;
 
         // What is already on the map (the character itself, chests, other quests' objects): the new
         // objects keep away from it where the zone has room, so nothing lands at the character's feet.
@@ -99,18 +134,38 @@ public static partial class OrganizerDrafts
 
         var content = new QuestDraftContent(
             title,
-            request.NpcKey?.Trim() ?? string.Empty,
+            npcKey,
             dialogue,
             Intent,
-            new DraftObjective(ObjectiveKind.Collect, request.ResourceKey?.Trim() ?? string.Empty, request.Count, request.ZoneKey?.Trim() ?? string.Empty, positions),
+            new DraftObjective(
+                request.Kind,
+                collect ? request.ResourceKey?.Trim() ?? string.Empty : string.Empty,
+                request.Count,
+                zoneKey,
+                positions),
             new DraftWindow(starts, ends),
-            new DraftReward(request.RewardTokens, string.IsNullOrWhiteSpace(request.RewardPrizeKey) ? null : request.RewardPrizeKey.Trim()));
+            new DraftReward(
+                request.RewardTokens,
+                string.IsNullOrWhiteSpace(request.RewardPrizeKey) ? null : request.RewardPrizeKey.Trim(),
+                request.MaxWinners));
 
-        // A character offers one quest at a time, so one written draft waits per character: writing again replaces it.
-        var waiting = await db.QuestDrafts
+        // A character offers one quest at a time, so one written draft waits per character: writing
+        // again replaces it. Under the write lock, so a double tap leaves one draft, and the delete only
+        // takes a draft still waiting: one approved in the meantime stays approved.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+        var waiting = (await db.QuestDrafts.AsNoTracking()
             .Where(d => d.FestivalId == festival.Id && d.ScenarioId == SourceId && d.Status == DraftStatus.Pending)
-            .ToListAsync(cancellation);
-        db.QuestDrafts.RemoveRange(waiting.Where(d => QuestDrafts.Read(d.ContentJson).NpcKey == content.NpcKey));
+            .Select(d => new { d.Id, d.ContentJson })
+            .ToListAsync(cancellation))
+            .Where(d => QuestDrafts.Read(d.ContentJson).NpcKey == content.NpcKey)
+            .Select(d => d.Id)
+            .ToList();
+        if (waiting.Count > 0)
+        {
+            await db.QuestDrafts
+                .Where(d => waiting.Contains(d.Id) && d.Status == DraftStatus.Pending)
+                .ExecuteDeleteAsync(cancellation);
+        }
 
         var draft = new QuestDraft
         {
@@ -124,6 +179,7 @@ public static partial class OrganizerDrafts
         };
         db.QuestDrafts.Add(draft);
         await db.SaveChangesAsync(cancellation);
+        await transaction.CommitAsync(cancellation);
 
         return TypedResults.Ok(AdminQuestEndpoints.ToView(
             draft, festival, await AdminQuestEndpoints.DraftWorldAsync(db, festival, now, cancellation)));
