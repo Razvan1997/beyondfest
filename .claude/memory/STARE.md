@@ -62,9 +62,23 @@ cd client && npx --no-install tsc -b
 
 Scripturile citesc parola de organizator din user-secrets și nu o afișează. **Un server Production refuză să pornească pe o bază făcută de alt build** (hash-ul schemei din `PRAGMA user_version`).
 
+## Predare și prejurizare (afiș primit de owner la 16:00, formularul dash.hackstage.ai/submit)
+
+- **Azi, 20:00–22:00, prejurizare:** se încarcă ce e gata (link online, video, prezentare) în linkul din codul QR de la check-in (vine și pe e-mail), cu categoria aleasă și ideea în două fraze. Juriul și mentorii vin la masă (G172): **3 minute demo + 2 minute întrebări**. Nu e eliminatoriu, dar contează parțial la selecția pentru finală.
+- **Afișul spune „Lucrați în continuare peste noapte”.** E prima confirmare scrisă de la organizator că se poate lucra peste noapte (vezi regula din `CLAUDE.md`). Decide owner-ul.
+- **Mâine, 10:00:** Stop Code și predarea finală, în același link. Dacă se schimbă complet ideea, echipa e descalificată.
+- **Câmpurile formularului:**
+  - repo GitHub **public** (obligatoriu; acum e privat, iar trecerea pe public o face doar owner-ul, după `/submit`);
+  - link de demo deschis de juriu;
+  - video (opțional);
+  - descriere ≤ 280 de caractere;
+  - stack (opțional);
+  - **prezentare PDF obligatorie** (în total până la 5 fișiere).
+- **Nimic nu se postează fără OK-ul owner-ului** (16:10).
+
 ## Decizii în vigoare
 
-- **15:12 (owner, `/motion`, altă sesiune):** un singur film „wow” de maximum 30 s (16:9, 1080p60), scenariul A „Cufărul uitat”, muzică compusă în cod, pe drumul A (motorul RGScreens `world-launch`, în worktree-ul `../RGScreens-beyondfest`, branch `beyondfest-pitch`); sursele se copiază în `pitch/film-source/`. Îl face `bf-motion-designer`. **15:30 (owner):** filmul arată ideea și scopul **din perspectiva festivalierului**: doar ecranele participantului, fără consola organizatorului, Game Master sau metrici. Cufărul uitat e salvat de o misiune primită de festivalier pe telefon. **15:40 (owner):** fără filmare de pe telefon (scrcpy). Momentele AR sunt **animate**: scenă de festival ilustrată + modelele 3D reale ale aplicației + HUD-ul real din capturile `/play`, cu eticheta „Illustration · real app screens & 3D models” pe scenele compuse.
+- **15:12 (owner, `/motion`, altă sesiune):** un singur film „wow” de maximum 30 s (16:9, 1080p60), scenariul A „Cufărul uitat”, muzică compusă în cod, pe drumul A (motorul RGScreens `world-launch`, în worktree-ul `../RGScreens-beyondfest`, branch `beyondfest-pitch`); sursele se copiază în `pitch/film-source/`. Îl face `bf-motion-designer`. **15:30 (owner):** filmul arată ideea și scopul **din perspectiva festivalierului**: doar ecranele participantului, fără consola organizatorului, Game Master sau metrici. Cufărul uitat e salvat de o misiune primită de festivalier pe telefon. **15:40 (owner):** fără filmare de pe telefon (scrcpy). Momentele AR sunt **animate**: scenă de festival ilustrată + modelele 3D reale ale aplicației + HUD-ul real din capturile `/play`, cu eticheta „Illustration · real app screens & 3D models” pe scenele compuse. **16:07: filmul e GATA**: `pitch/out/beyondfest-intro-26s-1080p60.mp4` (26 s, 1080p60, `bt709`, AAC, −14,1 LUFS; foaia de cadre și 8 still-uri lângă el; în afara git-ului), verificat pe fișier de agent și de sesiunea „Prezentare motion”. Sursele sunt în `pitch/film-source/` (commit-uri `f15f9c9`, `f9a182e`); worktree-ul RGScreens `beyondfest-pitch` are commit-uri locale, neîmpinse. Ecranele de telefon sunt vederea de cameră reală (cu „fără AR”), pentru că HUD-ul AR nu se poate captura pe PC. De făcut la `/release`: copiat pe laptop și pe stick, rulat o dată pe ecran complet.
 - **~14:50 (owner): misiunile personajelor dintr-un catalog.** Organizatorul doar alege tipul și parametrii: prezență, pași, colecție, serie de dueluri. **Fiecare misiune are „Câștigători: primii N”** (1–20; N × recompensă ≤ 500), pentru că la un concert sunt mulți oameni și organizatorul nu vrea să dea multe premii.
   - Pașii se estimează pe server din distanța GPS: fără pedometru, fără istoric de poziții.
   - Turul zonelor și Întrebarea personajului au fost propuse, dar nu sunt alese.
