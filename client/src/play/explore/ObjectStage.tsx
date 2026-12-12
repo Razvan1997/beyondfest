@@ -17,8 +17,12 @@ const MAX_HEIGHT_SHARE = 0.3
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
-// The AR session of the floor mode. Real WebXR only: the desktop emulator stays off, so a browser
-// without AR is never shown as having it. Same session set-up as the AR test page (hit-test and
+// Development emulator only: the emulator replaces WebXR only where the browser has none, and a
+// desktop Chrome has one (without AR). Hiding it lets the emulator install itself. Never in a build.
+if (XR_EMULATED) Object.defineProperty(navigator, 'xr', { value: undefined, configurable: true })
+
+// The AR session of the floor mode. Real WebXR only: the desktop emulator stays off (except `?xr-emulate`
+// in development, labelled on screen), so a browser without AR is never shown as having it. Same session set-up as the AR test page (hit-test and
 // dom-overlay optional, everything a phone does not have switched off).
 const store = createXRStore({
   emulate: XR_EMULATED ? { type: 'metaQuest3', inject: true, syntheticEnvironment: 'living_room' } : false,
@@ -36,6 +40,27 @@ const store = createXRStore({
   gaze: false,
   transientPointer: false,
 })
+
+// Development emulator only, never in a build. Its control panel draws with another copy of three.js
+// and throws on every frame before the page's own frame runs, so the panel is left out; a test script
+// moves the emulated phone instead: `__bfXrStore.getState().emulator.position.set(x, 1.6, z)`.
+if (XR_EMULATED) {
+  Object.assign(window, { __bfXrStore: store })
+  const dropPanel = () => {
+    const device = store.getState().emulator as unknown as Record<symbol, unknown> | undefined
+    if (!device) return false
+    for (const key of Object.getOwnPropertySymbols(device)) {
+      const inner = device[key]
+      if (typeof inner === 'object' && inner !== null && 'devui' in inner) Object.assign(inner, { devui: undefined })
+    }
+    return true
+  }
+  if (!dropPanel()) {
+    const stop = store.subscribe(() => {
+      if (dropPanel()) stop()
+    })
+  }
+}
 
 /** How the screen starts and stops the floor mode. It exists once the 3D part has loaded. */
 export type FloorApi = {
@@ -202,6 +227,7 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
       if (!group) return
       const found = results.length > 0 && getWorldMatrix(hitMatrix, results[0])
       if (found) hitMatrix.decompose(group.position, group.quaternion, ignoredScale)
+      else if (XR_EMULATED) return // the emulator keeps its stand-in point (below) or its last hit
       if (found !== surfaceFound.current) {
         surfaceFound.current = found
         setHasSurface(found)
@@ -210,6 +236,15 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
     'viewer',
     'plane',
   )
+
+  // Development emulator only: until its room answers the ray, a floor point 2.6 m ahead stands in, to
+  // try placing, walking up and the 2 m rule on a desktop. Never in a build.
+  useFrame(() => {
+    if (!XR_EMULATED || surfaceFound.current || !reticle.current) return
+    reticle.current.position.set(0, 0, -2.6)
+    surfaceFound.current = true
+    setHasSurface(true)
+  })
 
   useXRInputSourceEvent(
     'all',

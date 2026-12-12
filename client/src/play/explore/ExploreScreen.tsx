@@ -341,11 +341,6 @@ export default function ExploreScreen({
               Încearcă AR (pe podea)
             </button>
           )}
-          {floorError && !floorActive && (
-            <p className="text-sm text-muted-foreground" role="alert">
-              Modul AR nu a pornit pe acest telefon. Poți continua aici, în modul cameră.
-            </p>
-          )}
         </div>
       ) : !position ? (
         <NoPosition location={location} onOpenMap={onOpenMap} spawn={spawn} />
@@ -492,9 +487,9 @@ function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, chil
     phase === 'searching'
       ? 'Îndreaptă telefonul spre podea și mișcă-l încet.'
       : phase === 'ready'
-        ? 'Atinge ecranul ca să așezi obiectul pe podea.'
+        ? `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
         : !reach?.near
-          ? `Mergi până la cercul de pe podea${reach ? `: ${formatNear(reach.distance)}` : ''}`
+          ? `Mergi până la cercul de pe podea${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}`
           : npc
             ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
             : 'Atinge obiectul ca să-l deschizi.'
@@ -504,7 +499,7 @@ function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, chil
       <div className="flex flex-col items-center gap-2">
         <div className="pointer-events-auto flex w-full items-start justify-between gap-2" ref={blockSceneTap}>
           <div className="flex flex-col items-start gap-2">
-            <NoteChip>AR · obiectul stă pe podea</NoteChip>
+            <NoteChip>{npc ? 'AR · personajul stă pe podea' : 'AR · obiectul stă pe podea'}</NoteChip>
             {demoOn && <NoteChip>Locație demo</NoteChip>}
             {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
           </div>

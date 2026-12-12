@@ -37,8 +37,10 @@ export function floorDistance(a: { x: number; z: number }, b: { x: number; z: nu
 }
 
 /** "~3,4 m": one decimal, the Romanian way. */
-export function formatNear(meters: number): string {
-  return `~${meters.toLocaleString('ro-RO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m`
+export function formatNear(meters: number, round: 'nearest' | 'up' = 'nearest'): string {
+  // 'up' for a distance still too far: 2.04 m reads "~2,1 m", never "~2,0 m" next to "from 2 m".
+  const shown = round === 'up' ? Math.ceil(meters * 10 - 1e-9) / 10 : meters
+  return `~${shown.toLocaleString('ro-RO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m`
 }
 
 /**
@@ -64,7 +66,7 @@ export function gateLine(gate: CloseGate, target: 'object' | 'character'): strin
     case 'measured':
       if (gate.distance === null) return `Așază ${thing} pe podea, apoi apropie-te la 2 m.`
       if (gate.near) return target === 'character' ? 'Ești aproape. Vorbește cu personajul.' : 'Ești aproape. Atinge obiectul.'
-      return `Apropie-te: ${formatNear(gate.distance)} (de la 2 m ${act}).`
+      return `Apropie-te: ${formatNear(gate.distance, 'up')} (de la 2 m ${act}).`
     case 'start-ar':
       return target === 'character' ? 'Vorbești cu personajul în AR, de la 1–2 m.' : 'Se deschide în AR, de la 1–2 m.'
     case 'gps':
