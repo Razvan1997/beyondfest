@@ -109,6 +109,7 @@ public sealed class OrganizerDraftTests(ServerFactory factory) : IClassFixture<S
         Assert.Equal(ObjectiveKind.Collect, draft.Content.Objective.Kind);
         Assert.Equal(2, draft.Content.Objective.Positions.Count);
         Assert.All(draft.Content.Objective.Positions, position => Assert.True(Geo.IsInside(position, zone.Polygon)));
+        Assert.All(draft.Content.Objective.Positions, position => Assert.True(Geo.DistanceMeters(position, mira.Position) >= 7.5));
         Assert.InRange(draft.Content.Window.StartsUtc, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
         Assert.Equal(TimeSpan.FromMinutes(60), draft.Content.Window.EndsUtc - draft.Content.Window.StartsUtc);
         Assert.Equal(before, await InDatabaseAsync(isolated, async db =>
@@ -291,6 +292,13 @@ public sealed class OrganizerDraftTests(ServerFactory factory) : IClassFixture<S
                 Assert.Equal(places, DraftPlacement.Spread(zone, zones, count));
             }
         }
+
+        // What is already on the map is left alone: nothing lands on the character that offers the quest.
+        var chill = zones.Single(zone => zone.Key == "chill-zone");
+        var character = DraftPlacement.Spread(chill, zones, 1)[0];
+        var around = DraftPlacement.Spread(chill, zones, QuestDraftValidator.MaxTargets, [character]);
+        Assert.All(around, place => Assert.True(Geo.DistanceMeters(place, character) >= 7.5, "an object at the character's feet"));
+        Assert.All(around, place => Assert.True(Geo.IsInside(place, chill.Polygon)));
 
         // A zone that accepts nothing still gets places inside it, so the validator blames the zone, not the places.
         var backstage = zones.Single(zone => zone.Key == "backstage");

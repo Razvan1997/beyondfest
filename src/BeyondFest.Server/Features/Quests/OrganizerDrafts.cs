@@ -84,10 +84,18 @@ public static partial class OrganizerDrafts
 
         var zone = festival.Zones.FirstOrDefault(candidate => candidate.Key == request.ZoneKey);
         var places = Math.Clamp(request.Count, 0, QuestDraftValidator.MaxTargets);
+
+        // What is already on the map (the character itself, chests, other quests' objects): the new
+        // objects keep away from it where the zone has room, so nothing lands at the character's feet.
+        var taken = await db.Spawns.AsNoTracking()
+            .Where(s => s.FestivalId == festival.Id && s.Status == SpawnStatus.Published)
+            .OrderBy(s => s.Id)
+            .Select(s => new LatLng(s.Lat, s.Lng))
+            .ToListAsync(cancellation);
         IReadOnlyList<LatLng> positions = zone is null
             // An unknown zone has no inside; the validator names the zone as the problem.
             ? Enumerable.Repeat(new LatLng(festival.CenterLat, festival.CenterLng), places).ToList()
-            : DraftPlacement.Spread(zone, festival.Zones, places);
+            : DraftPlacement.Spread(zone, festival.Zones, places, taken);
 
         var content = new QuestDraftContent(
             title,
@@ -131,8 +139,9 @@ public static partial class OrganizerDrafts
 }
 
 /// <summary>
-/// Chooses where a quest's objects go inside a zone. The same zone and the same number always give
-/// the same places: near the middle of the zone, away from its edge, apart from each other.
+/// Chooses where a quest's objects go inside a zone. The same zone, the same number and the same
+/// map always give the same places: near the middle of the zone, away from its edge, apart from
+/// each other and from what is already placed there.
 /// </summary>
 public static class DraftPlacement
 {
@@ -142,11 +151,14 @@ public static class DraftPlacement
     /// <summary>Kept from the zone's edge, so an object is not on the line between two zones.</summary>
     private const double EdgeMarginMeters = 3;
 
+    /// <summary>Kept from what is already on the map, where the zone has room for it.</summary>
+    private const double ClearOfOthersMeters = 8;
+
     private const double FinestStepMeters = 3;
 
     private const int MostStepsPerSide = 48;
 
-    public static IReadOnlyList<LatLng> Spread(Zone zone, IReadOnlyList<Zone> zones, int count)
+    public static IReadOnlyList<LatLng> Spread(Zone zone, IReadOnlyList<Zone> zones, int count, IReadOnlyList<LatLng>? taken = null)
     {
         if (count < 1 || zone.Polygon.Count < 3)
         {
@@ -170,6 +182,10 @@ public static class DraftPlacement
             return Geo.IsInside(point, zone.Polygon) && (!accepts || Geo.IsPlacementAllowed(point, shapes));
         }
 
+        var others = (taken ?? []).Select(point => Geo.MetersFrom(origin, point)).ToList();
+        bool Clear((double East, double North) place) =>
+            others.All(other => Square(other.East - place.East) + Square(other.North - place.North) >= Square(ClearOfOthersMeters));
+
         var inside = new List<(double East, double North)>();
         var roomy = new List<(double East, double North)>();
         for (var northMeters = south; northMeters <= north; northMeters += step)
@@ -190,12 +206,16 @@ public static class DraftPlacement
             }
         }
 
-        var usable = roomy.Count >= count ? roomy : inside;
-        if (usable.Count == 0)
+        if (inside.Count == 0)
         {
             // A sliver of a zone the grid cannot hit: its middle, which the validator checks like any other place.
             return Enumerable.Repeat(origin, count).ToList();
         }
+
+        // The best ground that still holds every object: away from the edge and from what is placed,
+        // then giving up the distance to what is placed, then the distance to the edge.
+        List<(double East, double North)>[] grounds = [roomy.Where(Clear).ToList(), roomy, inside.Where(Clear).ToList(), inside];
+        var usable = grounds.First(ground => ground.Count >= count || ReferenceEquals(ground, inside));
 
         // The middle of the usable ground, not of the corners: in an L-shaped zone those differ.
         var (middleEast, middleNorth) = (usable.Average(place => place.East), usable.Average(place => place.North));
