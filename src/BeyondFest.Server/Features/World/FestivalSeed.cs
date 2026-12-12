@@ -59,6 +59,7 @@ public static class FestivalSeed
     {
         ApplyFestival(db, center);
         ApplyPrizeStock(db);
+        ExchangeSeed.Apply(db, FestivalId);
     }
 
     /// <summary>

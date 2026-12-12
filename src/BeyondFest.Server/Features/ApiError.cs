@@ -28,6 +28,16 @@ public enum ApiErrorCode
     QuestNotFound,
     QuestClosed,
     SpawnInUse,
+    OfferNotFound,
+    OfferInvalid,
+    OfferOutOfStock,
+    ExchangeEmpty,
+    ExchangeInvalid,
+    ExchangePending,
+    ExchangeNotEnoughTokens,
+    ExchangePrizeUnavailable,
+    ExchangeNotFound,
+    ExchangeAlreadyDecided,
 }
 
 /// <summary>
