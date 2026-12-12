@@ -4,6 +4,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { apiGet, apiPost, describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
 import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
+import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
 import '@/admin/worldEditor.css'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
@@ -193,6 +194,8 @@ export default function WorldEditor() {
   const zoneName = (zoneId: string) => zones.find((zone) => zone.id === zoneId)?.name ?? '—'
   const useGoogle = googleMapsKey !== null && !googleFailed
   const leftOpen = sheet === 'catalog' || sheet === 'more'
+  // A map frames the festival once, when it is created. When the festival is moved, the map is made again around it.
+  const placeKey = `${festival.center.lat.toFixed(6)},${festival.center.lng.toFixed(6)}`
 
   const openLeft = (view: 'catalog' | 'more') => {
     setLeftView(view)
@@ -370,6 +373,22 @@ export default function WorldEditor() {
               <LiveBadge state={live} />
             </div>
 
+            {/* On a phone right under the label, two taps from the map; on a desktop at the end of the column. */}
+            <div className="lg:order-last lg:mt-2 lg:border-t lg:border-border lg:pt-4">
+              <MoveFestival
+                onMoved={(next, accuracyMeters) => {
+                  setWorld(next)
+                  setSheet(null)
+                  setSelectedId(null)
+                  setPlacingKey(null)
+                  setNotice({
+                    tone: 'ok',
+                    text: `Festivalul demo e acum la poziția telefonului tău (${accuracyLabel(accuracyMeters)}). Participanții îl văd acolo.`,
+                  })
+                }}
+              />
+            </div>
+
             <div className="flex items-center justify-between lg:mt-2 lg:border-t lg:border-border lg:pt-4">
               <h2 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Pe hartă</h2>
               <span className="font-mono text-sm text-muted-foreground tabular-nums">{spawns.length}</span>
@@ -426,17 +445,19 @@ export default function WorldEditor() {
             {useGoogle ? (
               <MapGuard onError={onGoogleUnavailable}>
                 <Suspense fallback={<p className="p-6 text-muted-foreground">Se încarcă harta…</p>}>
-                  <GoogleWorldMap apiKey={googleMapsKey} onUnavailable={onGoogleUnavailable} {...mapProps} />
+                  <GoogleWorldMap apiKey={googleMapsKey} key={placeKey} onUnavailable={onGoogleUnavailable} {...mapProps} />
                 </Suspense>
               </MapGuard>
             ) : (
-              <LeafletWorldMap {...mapProps} />
+              <LeafletWorldMap key={placeKey} {...mapProps} />
             )}
           </div>
 
           {/* Phone: the counters, in one row that scrolls sideways over the map. */}
           <div className="bf-we-chips absolute inset-x-0 top-0 z-[1000] flex gap-2 overflow-x-auto px-3 py-2 lg:hidden">
-            <Chip tone="warn">Locație demo</Chip>
+            <Chip onClick={() => openLeft('more')} tone="warn">
+              Locație demo
+            </Chip>
             <Chip>
               <span className={`size-2 rounded-full ${liveDot[live]}`} />
               {liveText[live]}
@@ -659,17 +680,18 @@ function SheetHeader({ title, onClose }: { title: string; onClose: () => void })
   )
 }
 
-function Chip({ children, tone }: { children: ReactNode; tone?: 'warn' }) {
+/** One counter or label in the phone's top row. With `onClick` it is a button (taller to the touch than it looks). */
+function Chip({ children, tone, onClick }: { children: ReactNode; tone?: 'warn'; onClick?: () => void }) {
+  const look =
+    tone === 'warn'
+      ? 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-warn/60 bg-background/90 px-3 text-[13px] font-bold whitespace-nowrap text-warn shadow-lg'
+      : 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background/90 px-3 text-[13px] font-semibold whitespace-nowrap shadow-lg'
+  if (!onClick) return <span className={look}>{children}</span>
   return (
-    <span
-      className={
-        tone === 'warn'
-          ? 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-warn/60 bg-background/90 px-3 text-[13px] font-bold whitespace-nowrap text-warn shadow-lg'
-          : 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background/90 px-3 text-[13px] font-semibold whitespace-nowrap shadow-lg'
-      }
-    >
+    <button className={`${look} relative after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']`} onClick={onClick} type="button">
       {children}
-    </span>
+      <span aria-hidden>›</span>
+    </button>
   )
 }
 
