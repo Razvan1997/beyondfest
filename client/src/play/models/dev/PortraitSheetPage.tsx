@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { type BufferGeometry, type Material, Mesh, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { type AvatarLook, avatarPieces } from '../avatar/avatarParts'
 import { renderAvatarPortrait } from '../avatar/portrait'
 import type { SheetReport } from './sheetReport'
+import { describe, drawSharedDirectly, gpuName, milliseconds, readPixels, sharedListeners, watchContexts } from './stillChecks'
 
 /**
  * Development only: `?key=avatar-portrait` on the preview server. Portraits made by the real
@@ -50,92 +50,11 @@ interface Result {
   error?: string
 }
 
-type AnyContext = ReturnType<HTMLCanvasElement['getContext']>
-
-/** Records every WebGL context the page creates, and can make WebGL unavailable. */
-function watchContexts() {
-  const original = HTMLCanvasElement.prototype.getContext
-  const contexts: WebGLRenderingContext[] = []
-  const aliveWhenCreated: number[] = []
-  let blocked = false
-  const alive = (): number => contexts.filter((context) => !context.isContextLost()).length
-  const patched = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]): AnyContext {
-    const webgl = type.includes('webgl')
-    if (webgl && blocked) return null
-    const before = alive()
-    const context = (original as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => AnyContext).call(this, type, ...rest)
-    if (webgl && context && !contexts.includes(context as WebGLRenderingContext)) {
-      contexts.push(context as WebGLRenderingContext)
-      aliveWhenCreated.push(before)
-    }
-    return context
-  }
-  HTMLCanvasElement.prototype.getContext = patched as typeof original
-  return {
-    contexts,
-    aliveWhenCreated,
-    alive,
-    block(value: boolean) {
-      blocked = value
-    },
-    restore() {
-      HTMLCanvasElement.prototype.getContext = original
-    },
-  }
-}
-
-/** `dispose` listeners on the shared (cached) geometry and materials of the test looks. */
-function sharedListeners(): { objects: number; listeners: number } {
-  const seen = new Set<BufferGeometry | Material>()
-  for (const { look } of LOOKS) {
-    for (const piece of avatarPieces(look)) {
-      seen.add(piece.geometry)
-      seen.add(piece.material)
-    }
-  }
-  let listeners = 0
-  for (const object of seen) {
-    listeners += (object as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.dispose?.length ?? 0
-  }
-  return { objects: seen.size, listeners }
-}
-
-/** The mistake the portrait avoids: a short-lived renderer that draws the shared objects themselves. */
-function drawSharedDirectly(look: AvatarLook): void {
-  const canvas = document.createElement('canvas')
-  canvas.width = 64
-  canvas.height = 64
-  const renderer = new WebGLRenderer({ canvas, alpha: true })
-  const scene = new Scene()
-  for (const piece of avatarPieces(look)) scene.add(new Mesh(piece.geometry, piece.material))
-  const camera = new PerspectiveCamera(30, 1, 0.05, 30)
-  camera.position.set(0, 0.2, 1)
-  renderer.render(scene, camera)
-  renderer.dispose()
-  renderer.forceContextLoss()
-}
-
-function gpuName(): string {
-  const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2')
-  if (!gl) return 'no WebGL'
-  const info = gl.getExtension('WEBGL_debug_renderer_info')
-  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown renderer'
-  gl.getExtension('WEBGL_lose_context')?.loseContext()
-  return name
-}
+/** The shared geometry and materials of the test looks. */
+const lookPieces = () => LOOKS.map(({ look }) => avatarPieces(look))
 
 async function measure(url: string): Promise<Picture> {
-  const image = new Image()
-  image.src = url
-  await image.decode()
-  const canvas = document.createElement('canvas')
-  canvas.width = image.naturalWidth
-  canvas.height = image.naturalHeight
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) throw new Error('no 2D canvas')
-  context.drawImage(image, 0, 0)
-  const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+  const { data, width, height } = await readPixels(url)
   const alpha = (x: number, y: number): number => data[(y * width + x) * 4 + 3]
   let topRowMax = 0
   let sideMax = 0
@@ -154,14 +73,11 @@ async function measure(url: string): Promise<Picture> {
   }
 }
 
-const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-const milliseconds = (value: number): string => `${value.toFixed(0)} ms`
-
 async function run(): Promise<Result> {
   const gpu = gpuName()
   const watch = watchContexts()
   try {
-    const before = sharedListeners()
+    const before = sharedListeners(lookPieces())
 
     // 1. Every picture asked for at once: the line must draw them one at a time.
     const started = performance.now()
@@ -180,7 +96,7 @@ async function run(): Promise<Result> {
     const drawn = watch.contexts.length
     const mostAlive = Math.max(...watch.aliveWhenCreated)
     const aliveAfter = watch.alive()
-    const after = sharedListeners()
+    const after = sharedListeners(lookPieces())
 
     // 2. The same looks again: the same pictures, and no new WebGL context.
     const againStarted = performance.now()
@@ -207,8 +123,8 @@ async function run(): Promise<Result> {
     const aliveAtEnd = watch.alive()
 
     // 4. The control: the same count after a renderer that draws the shared objects directly.
-    drawSharedDirectly(LOOKS[0].look)
-    const control = sharedListeners()
+    drawSharedDirectly(avatarPieces(LOOKS[0].look))
+    const control = sharedListeners(lookPieces())
 
     const pictures = await Promise.all(urls.map(measure))
     const wrongSize = pictures.filter((picture, index) => picture.width !== asked[index].size || picture.height !== asked[index].size).length

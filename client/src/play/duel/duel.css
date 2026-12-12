@@ -1,0 +1,616 @@
+/* Duel: the duel page, the challenge sheet and the incoming challenge. Every class starts with bf-duel-.
+   Colours come from the theme: lime (--primary) is the participant, violet (--type-npc) the other
+   player, gold (--wealth) the tokens, red (--destructive) a mistake. */
+
+.bf-duel-arena {
+  background:
+    radial-gradient(90% 46% at 0% 0%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 70%),
+    radial-gradient(90% 46% at 100% 0%, color-mix(in srgb, var(--type-npc) 20%, transparent), transparent 70%),
+    var(--background);
+}
+
+/* ── the two players ─────────────────────────────────────────────────────────────────────── */
+
+.bf-duel-ring-me,
+.bf-duel-ring-them {
+  border-radius: 999px;
+  padding: 3px;
+  background: var(--primary);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.bf-duel-ring-them {
+  background: var(--type-npc);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--type-npc) 45%, transparent);
+}
+
+.bf-duel-ring-me[data-out='true'],
+.bf-duel-ring-them[data-out='true'] {
+  background: var(--surface-3);
+  box-shadow: none;
+  filter: grayscale(0.85);
+}
+
+.bf-duel-from-left {
+  animation: bf-duel-from-left 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.bf-duel-from-right {
+  animation: bf-duel-from-right 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+@keyframes bf-duel-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-36px) scale(0.9);
+  }
+}
+
+@keyframes bf-duel-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(36px) scale(0.9);
+  }
+}
+
+.bf-duel-vs {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid var(--input);
+  background: var(--card);
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  animation: bf-duel-vs-in 0.5s 0.18s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.bf-duel-vs > span {
+  background: linear-gradient(100deg, var(--primary), var(--type-npc));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bf-duel-vs::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  animation: bf-duel-ripple 2.4s 0.7s ease-out infinite;
+}
+
+@keyframes bf-duel-vs-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-25deg);
+  }
+}
+
+@keyframes bf-duel-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+/* ── mistakes: three slots that fill in ──────────────────────────────────────────────────── */
+
+.bf-duel-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid var(--input);
+  color: transparent;
+}
+
+.bf-duel-mark[data-on='true'] {
+  border-color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 20%, transparent);
+  color: var(--destructive);
+  animation: bf-duel-stamp 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+@keyframes bf-duel-stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.1) rotate(-18deg);
+  }
+}
+
+/* ── the clock of a question ─────────────────────────────────────────────────────────────── */
+
+.bf-duel-timer {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.bf-duel-timer-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transform-origin: left center;
+  animation: bf-duel-drain linear both;
+  transition: background-color 0.3s;
+}
+
+.bf-duel-timer[data-low='true'] .bf-duel-timer-fill {
+  background: var(--destructive);
+}
+
+.bf-duel-timer[data-stopped='true'] .bf-duel-timer-fill {
+  animation-play-state: paused;
+  background: var(--surface-3);
+}
+
+@keyframes bf-duel-drain {
+  from {
+    transform: scaleX(var(--bf-duel-from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.bf-duel-seconds[data-low='true'] {
+  color: var(--destructive);
+  animation: bf-duel-tick 1s ease-in-out infinite;
+}
+
+@keyframes bf-duel-tick {
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+/* ── the question and its four options ───────────────────────────────────────────────────── */
+
+.bf-duel-question {
+  animation: bf-duel-rise 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes bf-duel-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.bf-duel-option {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  border-radius: 18px;
+  border: 1.5px solid var(--input);
+  background: var(--card);
+  padding: 10px 14px 10px 10px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.25;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s,
+    opacity 0.2s,
+    transform 0.1s;
+  animation: bf-duel-rise 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.bf-duel-option:nth-child(1) {
+  animation-delay: 0.06s;
+}
+
+.bf-duel-option:nth-child(2) {
+  animation-delay: 0.11s;
+}
+
+.bf-duel-option:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.bf-duel-option:nth-child(4) {
+  animation-delay: 0.21s;
+}
+
+.bf-duel-option:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.bf-duel-letter {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 800;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.bf-duel-option[data-state='chosen'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+}
+
+.bf-duel-option[data-state='chosen'] .bf-duel-letter {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.bf-duel-option[data-state='right'] {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 15%, var(--card));
+  animation: bf-duel-pop 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.bf-duel-option[data-state='right'] .bf-duel-letter {
+  background: var(--ok);
+  color: #06210f;
+}
+
+.bf-duel-option[data-state='wrong'] {
+  border-color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 14%, var(--card));
+  animation: bf-duel-shake 0.42s ease both;
+}
+
+.bf-duel-option[data-state='wrong'] .bf-duel-letter {
+  background: var(--destructive);
+  color: #2a0808;
+}
+
+.bf-duel-option[data-state='dim'] {
+  opacity: 0.42;
+}
+
+@keyframes bf-duel-pop {
+  40% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes bf-duel-shake {
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.bf-duel-verdict {
+  animation: bf-duel-rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The count before the first question. */
+.bf-duel-ready {
+  animation: bf-duel-ready 1s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+@keyframes bf-duel-ready {
+  from {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.25;
+    transform: scale(0.86);
+  }
+}
+
+.bf-duel-dots > span {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: bf-duel-dot 1.1s ease-in-out infinite;
+}
+
+.bf-duel-dots > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.bf-duel-dots > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes bf-duel-dot {
+  0%,
+  70%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+/* ── what is at stake ────────────────────────────────────────────────────────────────────── */
+
+.bf-duel-coin {
+  display: inline-block;
+  flex: none;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #fff3b0, var(--wealth) 45%, #b8860b 100%);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, #7a5a00 55%, transparent),
+    0 1px 3px rgb(0 0 0 / 40%);
+}
+
+.bf-duel-chip {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--input);
+  background: var(--card);
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 750;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.bf-duel-chip[aria-pressed='true'] {
+  border-color: var(--wealth);
+  background: color-mix(in srgb, var(--wealth) 16%, var(--card));
+  color: var(--wealth);
+}
+
+.bf-duel-object {
+  display: flex;
+  width: 100%;
+  min-height: 60px;
+  align-items: center;
+  gap: 12px;
+  border-radius: 18px;
+  border: 1.5px solid var(--input);
+  background: var(--card);
+  padding: 8px 12px 8px 8px;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.bf-duel-object[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+
+.bf-duel-check {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 999px;
+  border: 1.5px solid var(--input);
+  color: transparent;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.bf-duel-object[aria-pressed='true'] .bf-duel-check {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* ── an incoming challenge ───────────────────────────────────────────────────────────────── */
+
+.bf-duel-incoming {
+  animation: bf-duel-incoming 0.42s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+
+@keyframes bf-duel-incoming {
+  from {
+    opacity: 0;
+    transform: translateY(48px) scale(0.96);
+  }
+}
+
+.bf-duel-pill {
+  animation: bf-duel-rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.bf-duel-expiry {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.bf-duel-expiry > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--muted-foreground);
+  transform-origin: left center;
+  animation: bf-duel-drain linear both;
+}
+
+/* ── the result ──────────────────────────────────────────────────────────────────────────── */
+
+.bf-duel-title {
+  animation: bf-duel-title 0.6s cubic-bezier(0.2, 1.4, 0.3, 1) both;
+}
+
+@keyframes bf-duel-title {
+  from {
+    opacity: 0;
+    transform: scale(0.55) translateY(18px);
+  }
+}
+
+.bf-duel-won {
+  color: var(--primary);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.bf-duel-lost {
+  color: var(--destructive);
+}
+
+.bf-duel-burst {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.bf-duel-burst > i {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--primary);
+  opacity: 0;
+  animation: bf-duel-burst 1.1s 0.15s cubic-bezier(0.1, 0.8, 0.2, 1) both;
+}
+
+.bf-duel-burst > i:nth-child(3n + 1) {
+  background: var(--wealth);
+  border-radius: 999px;
+}
+
+.bf-duel-burst > i:nth-child(3n + 2) {
+  background: var(--type-npc);
+}
+
+@keyframes bf-duel-burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--bf-duel-angle)) translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--bf-duel-angle)) translateY(calc(var(--bf-duel-reach) * -1)) scale(0.4) rotate(160deg);
+  }
+}
+
+/* A number that counts up to its value. Where the browser cannot animate a number, it shows the value. */
+@property --bf-duel-n {
+  syntax: '<integer>';
+  initial-value: 0;
+  inherits: false;
+}
+
+.bf-duel-count {
+  --bf-duel-n: var(--bf-duel-to);
+  counter-reset: bf-duel-n var(--bf-duel-n);
+  animation: bf-duel-count 1.3s 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.bf-duel-count::after {
+  content: counter(bf-duel-n);
+}
+
+@keyframes bf-duel-count {
+  from {
+    --bf-duel-n: 0;
+  }
+  to {
+    --bf-duel-n: var(--bf-duel-to);
+  }
+}
+
+.bf-duel-prize {
+  animation: bf-duel-pop-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.bf-duel-prize:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.bf-duel-prize:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.bf-duel-prize:nth-child(n + 4) {
+  animation-delay: 0.36s;
+}
+
+@keyframes bf-duel-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(10px);
+  }
+}
+
+/* Motion is decoration here, except the clock: that one keeps running, as a plain bar. */
+@media (prefers-reduced-motion: reduce) {
+  .bf-duel-from-left,
+  .bf-duel-from-right,
+  .bf-duel-vs,
+  .bf-duel-vs::after,
+  .bf-duel-mark[data-on='true'],
+  .bf-duel-seconds[data-low='true'],
+  .bf-duel-question,
+  .bf-duel-option,
+  .bf-duel-option[data-state='right'],
+  .bf-duel-option[data-state='wrong'],
+  .bf-duel-verdict,
+  .bf-duel-ready,
+  .bf-duel-dots > span,
+  .bf-duel-incoming,
+  .bf-duel-pill,
+  .bf-duel-title,
+  .bf-duel-burst > i,
+  .bf-duel-count,
+  .bf-duel-prize {
+    animation: none;
+  }
+
+  .bf-duel-option {
+    transition: none;
+  }
+}

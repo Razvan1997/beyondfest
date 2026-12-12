@@ -44,6 +44,17 @@ public enum ApiErrorCode
     ExchangePrizeUnavailable,
     ExchangeNotFound,
     ExchangeAlreadyDecided,
+    DuelNotFound,
+    DuelClosed,
+    AlreadyInDuel,
+    OpponentBusy,
+    StakeUnavailable,
+    DuelInvalid,
+    NotEnoughQuestions,
+    QuestionNotOpen,
+    AnswerInvalid,
+    QuestionNotFound,
+    QuestionInvalid,
 }
 
 /// <summary>

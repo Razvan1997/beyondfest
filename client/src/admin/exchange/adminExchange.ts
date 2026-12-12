@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { apiGet, apiPost } from '@/api/client'
+import { useGameHub } from '@/api/hub'
 import type { components } from '@/api/schema'
 import { withSession } from '@/shared/session'
 
@@ -10,16 +12,30 @@ export type SaveOffer = components['schemas']['SaveOfferRequest']
 
 export const adminExchangeKey = ['admin-exchange'] as const
 
+/** How often the overview is read again while the hub is connected: only a safety net. */
+const SLOW_POLL_MS = 30_000
+/** The same, while the hub is not connected and nothing announces a change. */
+const FAST_POLL_MS = 5000
+
 /**
- * The ladder, the numbers and the latest handovers. No hub message tells the organizer that a
- * participant made an exchange, so the numbers are read again every few seconds.
+ * The ladder, the numbers and the latest handovers. The server announces every exchange that is
+ * created, given up or decided (`ExchangeChanged` on the hub), and the overview is read again then;
+ * the slow poll only covers a notice that got lost.
  */
 export function useAdminExchange() {
+  const queryClient = useQueryClient()
+  const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: adminExchangeKey }), [queryClient])
+  const live = useGameHub('admin', { exchangeChanged: refresh })
   return useQuery({
     queryKey: adminExchangeKey,
     queryFn: () => withSession('admin', (token) => apiGet('/api/admin/exchange', token)),
-    refetchInterval: 5000,
+    refetchInterval: live === 'live' ? SLOW_POLL_MS : FAST_POLL_MS,
   })
+}
+
+/** The exchange behind a code, read again quietly: for a card that is already on the screen. */
+export function readExchange(code: string) {
+  return withSession('admin', (token) => apiPost('/api/admin/exchange/lookup', { code }, token))
 }
 
 /** Writes an offer: a new one, or an existing one when it carries its id. The server checks every field. */

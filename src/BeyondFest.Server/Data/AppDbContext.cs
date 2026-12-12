@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BeyondFest.Server.Features.Duels;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.Quests;
@@ -49,6 +50,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<PrizeExchange> Exchanges => Set<PrizeExchange>();
 
     public DbSet<ExchangeLine> ExchangeLines => Set<ExchangeLine>();
+
+    public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
+
+    public DbSet<Duel> Duels => Set<Duel>();
+
+    public DbSet<DuelSeat> DuelSeats => Set<DuelSeat>();
+
+    public DbSet<DuelStakeItem> DuelStakeItems => Set<DuelStakeItem>();
+
+    public DbSet<DuelAnswer> DuelAnswers => Set<DuelAnswer>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -269,6 +280,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             line.HasOne<ExchangeOffer>().WithMany().HasForeignKey(l => l.OfferId).OnDelete(DeleteBehavior.Restrict);
             line.HasOne<PrizeGrant>().WithMany().HasForeignKey(l => l.PrizeGrantId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        // Duels and the organizer's questions: the mappings live with the feature (Features/Duels/Duel.cs).
+        DuelModel.Configure(modelBuilder);
     }
 }
 
