@@ -180,6 +180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/quests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetQuests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quests/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptQuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dev/client-log": {
         parameters: {
             query?: never;
@@ -260,10 +292,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/quests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminQuests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/quest-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GenerateQuestDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/quest-drafts/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ApproveQuestDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/quest-drafts/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RejectQuestDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptQuestRequest: {
+            /** Format: uuid */
+            questId: string;
+            position: components["schemas"]["PositionSample"];
+        };
         AdminLoginRequest: {
             password: string;
         };
@@ -271,6 +372,41 @@ export interface components {
             token: string;
             /** Format: date-time */
             expiresUtc: string;
+        };
+        AdminQuestsResponse: {
+            mode: components["schemas"]["GeneratorMode"];
+            scenarios: components["schemas"]["QuestScenario"][];
+            drafts: components["schemas"]["QuestDraftView"][];
+            quests: components["schemas"]["AdminQuestView"][];
+            rules: components["schemas"]["QuestRules"];
+            /** Format: date-time */
+            serverUtc: string;
+        };
+        AdminQuestView: {
+            /** Format: uuid */
+            id: string;
+            scenarioId: string;
+            title: string;
+            npcName: string;
+            zoneName: string;
+            resourceName: string;
+            /** Format: int32 */
+            targetCount: number;
+            /** Format: int32 */
+            rewardTokens: number;
+            rewardPrizeName: null | string;
+            status: components["schemas"]["QuestStatus"];
+            isOpen: boolean;
+            /** Format: date-time */
+            startsUtc: string;
+            /** Format: date-time */
+            endsUtc: string;
+            /** Format: date-time */
+            publishedUtc: string;
+            /** Format: int32 */
+            accepted: number;
+            /** Format: int32 */
+            completed: number;
         };
         AdminWorldResponse: {
             festival: components["schemas"]["FestivalView"];
@@ -291,7 +427,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse";
         AvatarChoice: {
             key: string;
             name: string;
@@ -341,6 +477,7 @@ export interface components {
             wealth: number;
             /** Format: date-time */
             claimedUtc: string;
+            quest: null | components["schemas"]["QuestView"];
         };
         ClientLogEntry: {
             /** Format: date-time */
@@ -363,6 +500,37 @@ export interface components {
             /** Format: int32 */
             maxChestTokens: number;
         };
+        DraftDecisionRequest: {
+            /** Format: uuid */
+            draftId: string;
+        };
+        DraftObjective: {
+            kind: components["schemas"]["ObjectiveKind"];
+            resourceKey: string;
+            /** Format: int32 */
+            count: number;
+            zoneKey: string;
+            positions: components["schemas"]["LatLng"][];
+        };
+        DraftProblem: {
+            code: components["schemas"]["DraftProblemCode"];
+            message: string;
+        };
+        /** @enum {unknown} */
+        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock";
+        DraftReward: {
+            /** Format: int32 */
+            tokens: number;
+            prizeKey?: null | string;
+        };
+        /** @enum {unknown} */
+        DraftStatus: "Pending" | "Approved" | "Rejected";
+        DraftWindow: {
+            /** Format: date-time */
+            startsUtc: string;
+            /** Format: date-time */
+            endsUtc: string;
+        };
         FestivalView: {
             /** Format: uuid */
             id: string;
@@ -375,6 +543,12 @@ export interface components {
             center: components["schemas"]["LatLng"];
             perimeter: components["schemas"]["LatLng"][];
         };
+        GenerateDraftRequest: {
+            scenarioId?: null | string;
+            intent?: null | string;
+        };
+        /** @enum {unknown} */
+        GeneratorMode: "Demo";
         HealthResponse: {
             status: string;
             version: string;
@@ -419,6 +593,8 @@ export interface components {
             /** Format: int32 */
             players: number;
         };
+        /** @enum {unknown} */
+        ObjectiveKind: "Collect" | "Attend";
         OwnedItemView: {
             /** Format: uuid */
             id: string;
@@ -429,6 +605,7 @@ export interface components {
             assetKey: string;
             /** Format: date-time */
             acquiredUtc: string;
+            source: components["schemas"]["TokenSource"];
         };
         OwnedPrizeView: {
             /** Format: uuid */
@@ -489,6 +666,90 @@ export interface components {
             /** Format: int32 */
             granted: number;
         };
+        QuestDraftContent: {
+            title: string;
+            npcKey: string;
+            npcDialogue: string;
+            reasoning: string;
+            objective: components["schemas"]["DraftObjective"];
+            window: components["schemas"]["DraftWindow"];
+            reward: components["schemas"]["DraftReward"];
+        };
+        QuestDraftView: {
+            /** Format: uuid */
+            id: string;
+            scenarioId: string;
+            intent: string;
+            status: components["schemas"]["DraftStatus"];
+            content: components["schemas"]["QuestDraftContent"];
+            npcName: null | string;
+            resourceName: null | string;
+            zoneName: null | string;
+            rewardPrizeName: null | string;
+            problems: components["schemas"]["DraftProblem"][];
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            decidedUtc: null | string;
+        };
+        /** @enum {unknown} */
+        QuestPlayerState: "Offered" | "Accepted" | "Completed";
+        QuestPrizeView: {
+            key: string;
+            name: string;
+            sponsor: string;
+            isDemo: boolean;
+        };
+        QuestRules: {
+            /** Format: int32 */
+            minRewardTokens: number;
+            /** Format: int32 */
+            maxRewardTokens: number;
+            /** Format: int32 */
+            maxTargets: number;
+            /** Format: int32 */
+            maxWindowHours: number;
+        };
+        QuestScenario: {
+            id: string;
+            prompt: string;
+        };
+        QuestsResponse: {
+            quests: components["schemas"]["QuestView"][];
+            /** Format: date-time */
+            serverUtc: string;
+        };
+        /** @enum {unknown} */
+        QuestStatus: "Published" | "Ended";
+        QuestView: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: uuid */
+            npcSpawnId: string;
+            npcName: string;
+            npcDialogue: string;
+            objectiveKind: components["schemas"]["ObjectiveKind"];
+            resourceName: string;
+            /** Format: int32 */
+            targetCount: number;
+            /** Format: int32 */
+            collected: number;
+            /** Format: uuid */
+            zoneId: string;
+            zoneName: string;
+            /** Format: date-time */
+            startsUtc: string;
+            /** Format: date-time */
+            endsUtc: string;
+            /** Format: int32 */
+            rewardTokens: number;
+            rewardPrize: null | components["schemas"]["QuestPrizeView"];
+            rewardPrizeGranted: boolean;
+            state: components["schemas"]["QuestPlayerState"];
+            /** Format: date-time */
+            completedUtc: null | string;
+        };
         RemoveSpawnRequest: {
             /** Format: uuid */
             spawnId: string;
@@ -537,7 +798,11 @@ export interface components {
             publishedUtc: null | string;
             /** Format: int32 */
             claimCount: number;
+            /** Format: uuid */
+            questId: null | string;
         };
+        /** @enum {unknown} */
+        TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
         WorldResponse: {
             festival: components["schemas"]["FestivalView"];
             zones: components["schemas"]["ZoneView"][];
@@ -905,6 +1170,77 @@ export interface operations {
             };
         };
     };
+    GetQuests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestsResponse"];
+                };
+            };
+        };
+    };
+    AcceptQuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptQuestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     GetClientLog: {
         parameters: {
             query?: never;
@@ -1040,6 +1376,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     PublishWorld: {
@@ -1058,6 +1403,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+        };
+    };
+    GetAdminQuests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestsResponse"];
+                };
+            };
+        };
+    };
+    GenerateQuestDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestDraftView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ApproveQuestDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RejectQuestDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
