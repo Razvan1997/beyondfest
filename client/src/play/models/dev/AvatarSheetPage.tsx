@@ -37,6 +37,8 @@ interface CellSpec {
   animate?: boolean
   /** Seconds the avatar has lived when the picture is taken. */
   age?: number
+  /** What the props become at an age, as when a player changes an option in the editor. */
+  then?: { at: number; look?: AvatarLook; animate?: boolean }
 }
 
 const BACKGROUNDS: Record<Background, string | null> = { gray: '#8a8d93', dark: '#1a1b20', light: '#f1f1ec', clear: null }
@@ -66,6 +68,8 @@ const cell = (
 ): CellSpec => ({ label, look: look(changes), yaw, framing: 'preview', background, ...extra })
 
 /** Each hairstyle in its own hair colour and on its own skin tone, so the pages cover the colours too. */
+const HEAVY: Partial<AvatarLook> = { hair: 'curly', hairColor: '#f27ab0', outfit: 'hoodie', outfitColor: '#f2c14e', accessory: 'headphones' }
+const LIGHT: Partial<AvatarLook> = { hair: 'bald', outfit: 'tanktop', outfitColor: '#ff7a5c', accessory: 'none', skinColor: '#a86f47' }
 const hairLook = (index: number): Partial<AvatarLook> => ({
   hair: HAIR_KEYS[index],
   hairColor: HAIR_COLORS[index % HAIR_COLORS.length],
@@ -126,6 +130,13 @@ function sheetCells(): CellSpec[] {
     cell('idle · 1.75 s (turned most)', {}, 0, 'dark', { animate: true, age: 1.75 }),
     cell('idle · 5.2 s (turned the other way)', {}, 0, 'dark', { animate: true, age: 5.2 }),
     cell('animate=false · 5.2 s', {}, 0, 'dark', { animate: false, age: 5.2 }),
+
+    // Page 6: props that change while the avatar is on screen.
+    cell('curly + hoodie + headphones, then changed live to ->', HEAVY, 20, 'gray', { age: 1, then: { at: 0.5, look: look(LIGHT) } }),
+    cell('mounted as bald + tanktop (must look the same)', LIGHT, 20),
+    cell('bald + tanktop, then changed live to ->', LIGHT, 20, 'dark', { age: 1, then: { at: 0.5, look: look(HEAVY) } }),
+    cell('mounted as curly + hoodie + headphones (same)', HEAVY, 20, 'dark'),
+    cell('animate true, then false at 1.75 s · picture at 2 s', {}, 0, 'dark', { animate: true, age: 2, then: { at: 1.75, animate: false } }),
   ]
 }
 
@@ -236,12 +247,14 @@ const cameraTarget = new Vector3()
 function SheetScene({
   cells,
   mounted,
+  late,
   version,
   columns,
   cellSize,
 }: {
   cells: CellSpec[]
   mounted: boolean[]
+  late: boolean[]
   version: number
   columns: number
   cellSize: number
@@ -297,7 +310,12 @@ function SheetScene({
             shared.modelGroups[index] = group
           }}
         >
-          {mounted[index] && <AvatarModel {...spec.look} animate={spec.animate ?? false} />}
+          {mounted[index] && (
+            <AvatarModel
+              {...((late[index] && spec.then?.look) || spec.look)}
+              animate={(late[index] ? spec.then?.animate : undefined) ?? spec.animate ?? false}
+            />
+          )}
         </group>
       ))}
     </>
@@ -346,7 +364,7 @@ export default function AvatarSheetPage() {
   const width = columns * cellSize
   const height = Math.ceil(cells.length / columns) * cellSize
 
-  const [live, setLive] = useState<{ version: number; mounted: boolean[] }>({ version: 0, mounted: [] })
+  const [live, setLive] = useState<{ version: number; mounted: boolean[]; late: boolean[] }>({ version: 0, mounted: [], late: [] })
   const [report, setReport] = useState<SheetReport | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const composite = useRef<HTMLCanvasElement>(null)
@@ -367,11 +385,12 @@ export default function AvatarSheetPage() {
       for (let step = 0; step <= steps; step += 1) {
         const time = Math.min(step * STEP, end)
         const next = ages.map((age) => time - (end - age) >= -1e-6)
-        const nextSignature = next.join()
+        const late = cells.map((spec, index) => spec.then !== undefined && time - (end - ages[index]) >= spec.then.at - 1e-6)
+        const nextSignature = next.join() + '|' + late.join()
         if (nextSignature !== signature) {
           signature = nextSignature
           version += 1
-          setLive({ version, mounted: next })
+          setLive({ version, mounted: next, late })
           const deadline = performance.now() + 20000
           const inScene = (): boolean =>
             shared.committed === version &&
@@ -481,7 +500,7 @@ export default function AvatarSheetPage() {
           gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
           style={{ width, height, display: 'block' }}
         >
-          <SheetScene cells={cells} mounted={live.mounted} version={live.version} columns={columns} cellSize={cellSize} />
+          <SheetScene cells={cells} mounted={live.mounted} late={live.late} version={live.version} columns={columns} cellSize={cellSize} />
         </Canvas>
         {!small &&
           cells.map((spec, index) => (

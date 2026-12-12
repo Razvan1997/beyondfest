@@ -22,8 +22,9 @@ import { avatarPieces } from './avatarParts'
  *   accessory  none, sunglasses, cap, headphones, flower_crown, glow_necklace
  * Colours are CSS hex text (#rgb or #rrggbb); anything else falls back to a default colour.
  *
- * One body, one face, one pose. The only rule between options: under a cap, the hair that would stick
- * out of it is left out. The idle motion is a slow sway of the whole bust; `animate={false}` holds it still.
+ * One body, one face, one pose. Two rules between options: under a cap, the hair that would stick
+ * out of it is left out; under headphones, curly hair loses the two curls over the ears.
+ * The idle motion is a slow sway of the whole bust; `animate={false}` holds it still.
  * The geometry and the materials come from avatarParts.ts, shared with the portrait renderer.
  */
 export interface AvatarModelProps {

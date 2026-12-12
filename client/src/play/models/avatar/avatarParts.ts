@@ -19,7 +19,8 @@ import { COLORS, colorMaterial, hexColor, MATERIALS } from '../palette'
  *
  * One body, one face, one pose, no skeleton. A bust from the waist up, facing +Z, centred on the origin,
  * in metres (see AVATAR_BOUNDS). Low-poly, flat colours, the materials and the lights of the AR models.
- * The only rule between options: under a cap, the hair gives up whatever would stick out of it.
+ * Two rules between options: under a cap, the hair gives up whatever would stick out of it;
+ * under headphones, curly hair gives up the two curls over the ears.
  */
 
 export const HAIR_KEYS = ['short', 'long', 'curly', 'bun', 'mohawk', 'bald'] as const
@@ -313,7 +314,11 @@ function onHair(polar: number, around: number, scale = 1): [number, number, numb
 
 const degrees = (value: number): number => (value * Math.PI) / 180
 
-function hair(style: AvatarHair, underCap: boolean): BufferGeometry[] {
+/** What sits on the hair and changes its shape. */
+type Worn = 'nothing' | 'cap' | 'headphones'
+
+function hair(style: AvatarHair, worn: Worn): BufferGeometry[] {
+  const underCap = worn === 'cap'
   if (style === 'bald') return []
   if (style === 'short') return [hairCap()]
 
@@ -345,7 +350,9 @@ function hair(style: AvatarHair, underCap: boolean): BufferGeometry[] {
       curls.push([0, 0])
       for (let index = 0; index < 5; index += 1) curls.push([46, index * 72])
     }
-    for (const around of [75, 125, 180, -125, -75]) curls.push([underCap ? 88 : 82, around])
+    // Headphones take the place of the two curls over the ears, so their cups show.
+    const ring = worn === 'headphones' ? [125, 180, -125] : [75, 125, 180, -125, -75]
+    for (const around of ring) curls.push([underCap ? 88 : 82, around])
     for (const around of [150, -150]) curls.push([116, around])
     return [
       hairCap(),
@@ -628,9 +635,11 @@ export function avatarPieces(look: AvatarLook): AvatarPiece[] {
     add('outfit:jacket:detail', () => parts().detail, luminance(outfitColor) > 0.62 ? MATERIALS.graphite : MATERIALS.warmWhite)
   }
 
-  const underCap = accessory === 'cap'
-  if (hairStyle !== 'bald' && !(hairStyle === 'mohawk' && underCap)) {
-    add(`hair:${hairStyle}:${underCap ? 'cap' : 'free'}`, () => hair(hairStyle, underCap), colorMaterial(hairColor, AVATAR_DEFAULTS.hairColor))
+  // The two rules between options: a cap hides the hair that would stick out of it,
+  // and headphones replace the curls over the ears.
+  const worn: Worn = accessory === 'cap' ? 'cap' : accessory === 'headphones' && hairStyle === 'curly' ? 'headphones' : 'nothing'
+  if (hairStyle !== 'bald' && !(hairStyle === 'mohawk' && worn === 'cap')) {
+    add(`hair:${hairStyle}:${worn}`, () => hair(hairStyle, worn), colorMaterial(hairColor, AVATAR_DEFAULTS.hairColor))
   }
 
   if (accessory === 'sunglasses') {

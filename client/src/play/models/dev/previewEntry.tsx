@@ -3,16 +3,20 @@ import { createRoot } from 'react-dom/client'
 import AvatarSheetPage from './AvatarSheetPage'
 import MarkerRenderPage from './MarkerRenderPage'
 import ModelPreviewPage from './ModelPreviewPage'
+import PortraitSheetPage from './PortraitSheetPage'
 
 // Stand-alone entry of the model contact sheets, served only by `tools/models/preview-server.mjs`
 // (a second dev server, port 5199). The app itself reaches the same page through a dev-only route.
 // `?marker=<name>` shows the map marker of a model instead (tools/models/markers.mjs);
-// `?key=avatar` and `?key=avatar-small` show the sheets of the player's avatar.
+// `?key=avatar` and `?key=avatar-small` show the sheets of the player's avatar,
+// `?key=avatar-portrait` the portraits made by renderAvatarPortrait and the checks on it.
 document.body.style.margin = '0'
 document.body.style.background = '#0c0d11'
 const query = new URLSearchParams(window.location.search)
 const page = query.has('marker') ? (
   <MarkerRenderPage />
+) : query.get('key') === 'avatar-portrait' ? (
+  <PortraitSheetPage />
 ) : (query.get('key') ?? '').startsWith('avatar') ? (
   <AvatarSheetPage />
 ) : (
