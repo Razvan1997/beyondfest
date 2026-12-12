@@ -61,8 +61,28 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
   const [guiding, setGuiding] = useState(() => canGuide && selectedId !== null)
   const arrivedRef = useRef(false)
   // Set when the main map cannot be shown on this phone: the simple one takes over for good.
+  // Set when the main map could not start on this phone: the simple one takes over. It can be tried
+  // again by hand, and is tried again once by itself when the screen comes back into view (a
+  // throttled background tab or a network that came back).
   const [simpleMap, setSimpleMap] = useState(false)
+  const [mapAttempt, setMapAttempt] = useState(0)
   const useSimpleMap = useCallback(() => setSimpleMap(true), [])
+  const retryMap = useCallback(() => {
+    setSimpleMap(false)
+    setMapAttempt((attempt) => attempt + 1)
+  }, [])
+  const retriedOnReturn = useRef(false)
+  useEffect(() => {
+    if (!simpleMap || retriedOnReturn.current) return
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && !retriedOnReturn.current) {
+        retriedOnReturn.current = true
+        retryMap()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [simpleMap, retryMap])
 
   const spawns: MapSpawn[] = useMemo(() => toMapSpawns(world), [world])
   // The arrow on the map points where the phone faces (compass), like a navigation app; while
@@ -127,13 +147,13 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
   }
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[#f1f3f7]">
+    <main className="relative h-dvh w-full overflow-hidden bg-[#14161d]">
       <div className="absolute inset-0">
         {mapProps &&
           (simpleMap ? (
             <LeafletWorldMap {...mapProps} />
           ) : (
-            <MapBoundary onError={useSimpleMap}>
+            <MapBoundary key={mapAttempt} onError={useSimpleMap}>
               <Suspense fallback={<MapNote>Se încarcă harta…</MapNote>}>
                 <PlayMap {...mapProps} camera={camera} onCameraFree={freeCamera} onUnavailable={useSimpleMap} />
               </Suspense>
@@ -169,7 +189,6 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
         {guidance && selected && onOpenCamera && (
           <GuidanceBanner
             compass={facing !== null}
-            demo={Boolean(me?.isDemo)}
             guidance={guidance}
             onOpenCamera={onOpenCamera}
             onStop={stopGuide}
@@ -183,9 +202,18 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
             Locație demo · zone fictive
           </span>
           {simpleMap && (
-            <span className="rounded-full border border-border bg-background/90 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground shadow">
-              Hartă simplă
-            </span>
+            <>
+              <span className="rounded-full border border-border bg-background/90 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground shadow">
+                Hartă simplă
+              </span>
+              <button
+                className="pointer-events-auto flex h-11 items-center rounded-full border border-primary/60 bg-background/95 px-3.5 text-[13px] font-bold text-primary shadow"
+                onClick={retryMap}
+                type="button"
+              >
+                Încearcă harta 3D
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -193,11 +221,11 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1100] flex flex-col gap-2">
         <div className="flex items-end justify-between gap-3 px-3">
           <MapCredit simple={simpleMap} />
-          <div className="pointer-events-auto flex flex-col items-end gap-2">
+          <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
             {floating}
             {me && compass.state === 'needs-permission' && (
               <button
-                className="flex h-12 items-center gap-2 rounded-full border border-border bg-background/95 px-4 text-sm font-bold text-foreground shadow-lg"
+                className="flex h-12 items-center gap-2 rounded-full border border-border bg-background/95 px-4 text-sm font-bold whitespace-nowrap text-foreground shadow-lg"
                 onClick={compass.enable}
                 type="button"
               >
@@ -241,7 +269,7 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
           </div>
         </div>
 
-        <section className="pointer-events-auto rounded-t-3xl border border-b-0 border-border bg-background/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <section className="bf-sheet pointer-events-auto rounded-t-[28px] border border-b-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {selected ? (
             <SelectedSpawnCard
               actions={
@@ -282,7 +310,7 @@ function MapNote({ children }: { children: ReactNode }) {
 function MapCredit({ simple }: { simple: boolean }) {
   const link = 'pointer-events-auto underline-offset-2 hover:underline'
   return (
-    <p className="mb-1 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] leading-4 whitespace-nowrap text-slate-600">
+    <p className="mb-1 min-w-0 rounded-md bg-[#0e0f13]/75 px-1.5 py-0.5 text-[10px] leading-4 text-[#a6abbd]">
       {!simple && (
         <>
           <a className={link} href="https://openfreemap.org" rel="noreferrer" target="_blank">

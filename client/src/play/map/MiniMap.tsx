@@ -36,7 +36,7 @@ export default function MiniMap({ world, me, mode = 'map', className }: MiniMapP
   return (
     <div
       className={cn(
-        'pointer-events-none relative size-[120px] overflow-hidden rounded-2xl border-2 border-background bg-[#f1f3f7] shadow-lg',
+        'pointer-events-none relative size-[120px] overflow-hidden rounded-2xl border-2 border-background bg-[#14161d] shadow-lg',
         className,
       )}
     >

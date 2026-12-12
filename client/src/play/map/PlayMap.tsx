@@ -1,5 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '@/play/map/mapExtras.css'
+import '@/play/map/mapNight.css'
 import {
   LngLatBounds,
   MapLibreMap,
@@ -37,12 +38,17 @@ import { hasTakenArt } from '@/play/map/sprites'
 import type { AvatarLook } from '@/play/avatar/avatar'
 import { markerArtUrl, useMarkerArt } from '@/shared/markerArt'
 import { kindColor, type LatLng, type MapAnnouncement, type MapSpawn, type PlayerPosition, type WorldMapProps } from '@/shared/world'
+import type { Zone } from '@/shared/zones'
 
 // The bundler does not see the library's own worker file, so it is named here.
 setWorkerUrl(workerUrl)
 
-/** If the map has not drawn itself by then, the parent shows the simple map instead. */
-const LOAD_TIMEOUT_MS = 5000
+/**
+ * If the map has not drawn itself by then, the parent shows the simple map instead. Generous on
+ * purpose: on festival 4G the first tiles can take a while, and a calm loading state shows meanwhile.
+ * A real failure (no WebGL, the style not loading) gives up at once.
+ */
+const LOAD_TIMEOUT_MS = 15_000
 /** Room kept free for the top bar and the bottom sheet when the festival is framed. */
 const FRAME_PADDING = { top: 104, bottom: 128, left: 18, right: 18 }
 const PITCH = 48
@@ -216,9 +222,10 @@ export default function PlayMap({
       latest.current.onUnavailable?.()
     }
 
-    // The corner map is flat and north-up: at that size a tilt only costs legibility.
+    // The corner map is flat and north-up: at that size a tilt only costs legibility. The full map
+    // also starts flat, because a flat first frame needs fewer tiles, and tilts once it is drawn.
     const bearing = mini ? 0 : framingBearing(frame, element)
-    const pitch = mini ? 0 : PITCH
+    const pitch = 0
     view.current = { bearing }
 
     let created: MapLibreMap
@@ -250,11 +257,29 @@ export default function PlayMap({
     }
 
     const startedAt = performance.now()
-    const timer = window.setTimeout(() => giveUp(`no first frame after ${LOAD_TIMEOUT_MS} ms`), LOAD_TIMEOUT_MS)
-    created.on('error', (event) => giveUp(event.error))
-    created.on('styleimagemissing', (event) => {
-      const image = event.id === HATCH_IMAGE ? hatchImage() : null
-      if (image && !created.hasImage(HATCH_IMAGE)) {
+    // A hidden tab draws nothing, so its time does not count: the wait starts again when it is seen.
+    let timer = 0
+    const arm = () => {
+      timer = window.setTimeout(() => (document.hidden ? arm() : giveUp(`no first frame after ${LOAD_TIMEOUT_MS} ms`)), LOAD_TIMEOUT_MS)
+    }
+    arm()
+    created.on('error', (event: { error?: unknown; sourceId?: string; tile?: unknown }) => {
+      // A tile that fails to come (a weak network) leaves a hole the next pan fills: not a reason
+      // to give the map up. Only the style itself failing before the first frame is.
+      if (event.sourceId || event.tile) {
+        console.warn('[play map] a tile did not load:', event.error)
+        return
+      }
+      if (!settled) {
+        giveUp(event.error)
+      } else {
+        console.warn('[play map]', event.error)
+      }
+    })
+    // The forbidden zones' hatch is drawn here, the moment the style first asks for it.
+    created.setMissingStyleImageResolver((id) => {
+      const image = id === HATCH_IMAGE && !created.hasImage(HATCH_IMAGE) ? hatchImage() : null
+      if (image) {
         created.addImage(HATCH_IMAGE, image, { pixelRatio: 2 })
       }
     })
@@ -303,6 +328,16 @@ export default function PlayMap({
       // How close this phone and network came to the time limit; read it when tuning the limit.
       console.info(`[play map] ready in ${Math.round(performance.now() - startedAt)} ms`)
       setMap(created)
+      // Drawn flat first; now the festival tilts into view. Whoever moves the camera (the
+      // participant's follow mode) does so on its own, with its own tilt.
+      if (!mini && !latest.current.camera) {
+        created.fitBounds(frame, {
+          padding: latest.current.framePadding,
+          pitch: PITCH,
+          bearing,
+          duration: reducedMotion() ? 0 : 900,
+        })
+      }
     })
 
     return () => {
@@ -588,6 +623,7 @@ export default function PlayMap({
       ref={container}
       style={{ background: playMapPalette.land }}
     >
+      {!map && !mini && <MapLoading perimeter={festival.perimeter} zones={zones} />}
       {stroke && stroke.length > 1 && (
         <svg aria-hidden className="bf-draw">
           <polyline className="bf-draw-casing" points={stroke.map((point) => point.join(',')).join(' ')} />
@@ -596,6 +632,12 @@ export default function PlayMap({
       )}
       {map && (
         <>
+          {/* What stands in a zone, drawn at its middle: a stage, a partner's stand, the prize desk. Under everything else. */}
+          {!mini &&
+            zones.map((zone) => {
+              const art = landmarkArt(zone)
+              return art && zone.isActive ? <Landmark art={art} key={zone.id} map={map} polygon={zone.polygon} /> : null
+            })}
           {me && <MeMarker look={meLook ?? null} map={map} me={me} mini={mini} />}
           {/* The organizer's announcements stand under the resources, so a bubble never hides something to take.
               The corner map of the camera view does not show them. */}
@@ -718,6 +760,95 @@ function MapMarker({ map, position, anchor, layer, flat = false, rotation = 0, c
   }, [layer])
 
   return createPortal(children, element)
+}
+
+/**
+ * Shown over the map while its first tiles come: the festival's own shape, softly breathing, and a
+ * short line. Drawn from the festival's outline alone, so it needs nothing from the network.
+ */
+function MapLoading({ perimeter, zones }: { perimeter: LatLng[]; zones: Zone[] }) {
+  const shape = useMemo(() => {
+    const rings = [perimeter, ...zones.map((zone) => zone.polygon)].filter((ring) => ring.length >= 3)
+    const all = rings.flat()
+    if (all.length === 0) return null
+    const lat0 = all.reduce((sum, point) => sum + point.lat, 0) / all.length
+    const scale = Math.cos((lat0 * Math.PI) / 180)
+    const xs = all.map((point) => point.lng * scale)
+    const ys = all.map((point) => -point.lat)
+    const minX = Math.min(...xs)
+    const minY = Math.min(...ys)
+    const size = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY) || 1
+    const toPoints = (ring: LatLng[]) =>
+      ring.map((point) => `${(((point.lng * scale - minX) / size) * 100).toFixed(1)},${(((-point.lat - minY) / size) * 100).toFixed(1)}`).join(' ')
+    return {
+      perimeter: perimeter.length >= 3 ? toPoints(perimeter) : null,
+      zones: zones.filter((zone) => zone.polygon.length >= 3).map((zone) => ({ id: zone.id, forbidden: zone.kind === 'Forbidden', points: toPoints(zone.polygon) })),
+    }
+  }, [perimeter, zones])
+  return (
+    <div className="bf-map-loading" role="status">
+      {shape && (
+        <svg aria-hidden className="bf-map-loading-shape" viewBox="-6 -6 112 112">
+          {shape.zones.map((zone) => (
+            <polygon className={zone.forbidden ? 'bf-map-loading-off' : undefined} key={zone.id} points={zone.points} />
+          ))}
+          {shape.perimeter && <polygon className="bf-map-loading-edge" points={shape.perimeter} />}
+        </svg>
+      )}
+      <span>Se încarcă harta festivalului…</span>
+    </div>
+  )
+}
+
+/** Which picture marks a zone on the map, if any: every stage, and the partners' corner and the prize desk of the prepared festival. */
+function landmarkArt(zone: Zone): 'stage' | 'sponsor_stand' | 'prize_stand' | null {
+  if (zone.kind === 'Forbidden') return null
+  if (zone.kind === 'Stage') return 'stage'
+  if (zone.key === 'sponsor-corner') return 'sponsor_stand'
+  if (zone.key === 'prize-point') return 'prize_stand'
+  return null
+}
+
+/** The middle of an outline, weighted by the ground it covers, so a long zone's mark sits inside it. */
+function outlineMiddle(polygon: LatLng[]): LatLng {
+  let twice = 0
+  let lat = 0
+  let lng = 0
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const cross = polygon[j].lng * polygon[i].lat - polygon[i].lng * polygon[j].lat
+    twice += cross
+    lng += (polygon[j].lng + polygon[i].lng) * cross
+    lat += (polygon[j].lat + polygon[i].lat) * cross
+  }
+  if (Math.abs(twice) < 1e-14) {
+    return { lat: polygon.reduce((sum, point) => sum + point.lat, 0) / polygon.length, lng: polygon.reduce((sum, point) => sum + point.lng, 0) / polygon.length }
+  }
+  return { lat: lat / (3 * twice), lng: lng / (3 * twice) }
+}
+
+/**
+ * A zone's landmark: a picture standing just above the zone's name, at its middle. Only a sign:
+ * taps go through it to the map and to the name under it. Drawn once the picture has loaded.
+ */
+function Landmark({ map, polygon, art }: { map: MapLibreMap; polygon: LatLng[]; art: string }) {
+  const ready = useMarkerArt(art)
+  const key = JSON.stringify(polygon)
+  // Halfway from the middle to the zone's northern corner: the middle is where the organizer usually
+  // puts a resource, and the resource's picture would hide the landmark.
+  const middle = useMemo(() => {
+    const ring = JSON.parse(key) as LatLng[]
+    const centre = outlineMiddle(ring)
+    const north = ring.reduce((best, point) => (point.lat > best.lat ? point : best), ring[0])
+    return { lat: centre.lat + (north.lat - centre.lat) * 0.5, lng: centre.lng + (north.lng - centre.lng) * 0.5 }
+  }, [key])
+  if (!ready) return null
+  return (
+    <MapMarker anchor="bottom" layer={0} map={map} position={middle}>
+      <span aria-hidden className="bf-lm">
+        <img alt="" draggable={false} src={markerArtUrl(art)} />
+      </span>
+    </MapMarker>
+  )
 }
 
 /**
