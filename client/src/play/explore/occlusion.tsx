@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useXR } from '@react-three/xr'
 import { useEffect, useMemo, useRef } from 'react'
-import { AlwaysDepth, ClampToEdgeWrapping, DataTexture, FloatType, LinearFilter, NearestFilter, RedFormat, ShaderMaterial, type Texture, Vector3 } from 'three'
+import { AlwaysDepth, ClampToEdgeWrapping, DataTexture, FloatType, LinearFilter, Matrix4, NearestFilter, RedFormat, ShaderMaterial, type Texture, Vector3 } from 'three'
 import { OCCLUSION_TEST, OCCLUSION_WANTED, setOcclusion } from './occlusionState'
 
 // Occlusion in AR: real things (a bush, a tree, a person walking past) hide the object when they are in
@@ -27,6 +27,10 @@ export function sessionInitWithDepth(overlayRoot: Element): XRSessionInit {
 /** Real things this close or closer than the object still let it show: the floor under it, depth noise. */
 const BIAS_METERS = 0.12
 const BIAS_SHARE = 0.04
+/** Phone depth gets rougher with distance (about with its square) and the floor is seen at a grazing angle further out: + 0.012·(d−3)² past 3 m. */
+const BIAS_FAR = 0.012
+/** The margin at a real distance of d metres: 0.20 m at 2 m, 0.29 at 4, 0.37 at 5, 0.53 at 6.5, 0.82 at 8.5. */
+const margin = (d: number) => BIAS_METERS + BIAS_SHARE * d + BIAS_FAR * Math.max(0, d - 3) ** 2
 /** Depth outside this range is not trusted (no occlusion there). */
 const MIN_METERS = 0.05
 const MAX_METERS = 20
@@ -62,7 +66,8 @@ void main() {
   if (depthLive < 0.5 || d < ${MIN_METERS.toFixed(2)} || d > ${MAX_METERS.toFixed(1)}) {
     gl_FragDepth = 1.0;
   } else {
-    float z = -(d + ${BIAS_METERS.toFixed(2)} + ${BIAS_SHARE.toFixed(2)} * d);
+    float beyond = max(0.0, d - 3.0);
+    float z = -(d + ${BIAS_METERS.toFixed(2)} + ${BIAS_SHARE.toFixed(2)} * d + ${BIAS_FAR.toFixed(3)} * beyond * beyond);
     gl_FragDepth = clamp(((vP22 * z + vP32) / -z) * 0.5 + 0.5, 0.0, 1.0);
   }
   gl_FragColor = vec4(0.0);
@@ -101,6 +106,8 @@ export function createOcclusionMaterials() {
 }
 
 const objectPoint = new Vector3()
+const viewFromWorld = new Matrix4()
+const viewProjection = new Matrix4()
 
 type Props = {
   /** Where the object's middle is, when it is drawn; null otherwise. */
@@ -120,6 +127,27 @@ export function DepthOcclusion({ target }: Props) {
       return false
     }
   }, [session])
+  // What the phone granted, once per session, for chrome://inspect (nothing else tells why there is no occlusion).
+  useEffect(() => {
+    if (!session) return
+    let usage = '-'
+    let format = '-'
+    try {
+      usage = session.depthUsage ?? '-'
+      format = session.depthDataFormat ?? '-'
+    } catch {
+      // Not granted: reading these throws.
+    }
+    console.info('[occlusion] features', session.enabledFeatures, usage, format)
+  }, [session])
+  const warned = useRef(false)
+  const warnOnce = (error: unknown) => {
+    if (warned.current) return
+    warned.current = true
+    console.warn('[occlusion] depth read failed', error)
+  }
+  // "?ocluzie-test": how long reading the depth takes, logged once a second.
+  const cost = useRef({ total: 0, worst: 0, frames: 0, since: 0 })
   const grid = useRef<{ texture: DataTexture; data: Float32Array; columns: number; rows: number } | null>(null)
   const lastDepthAt = useRef(0)
   const hiddenSince = useRef<number | null>(null)
@@ -147,7 +175,8 @@ export function DepthOcclusion({ target }: Props) {
     let info: XRCPUDepthInformation | null | undefined
     try {
       info = view ? frame.getDepthInformation(view) : null
-    } catch {
+    } catch (error) {
+      warnOnce(error)
       info = null
     }
     if (info && info.width > 0 && info.height > 0) {
@@ -180,29 +209,41 @@ export function DepthOcclusion({ target }: Props) {
       }
       texture.needsUpdate = true
       lastDepthAt.current = now
-      } catch {
+      if (OCCLUSION_TEST) {
+        const spent = performance.now() - now
+        const c = cost.current
+        c.total += spent
+        c.worst = Math.max(c.worst, spent)
+        c.frames += 1
+        if (now - c.since > 1000) {
+          console.info(`[occlusion] depth read ${(c.total / c.frames).toFixed(2)} ms average, ${c.worst.toFixed(2)} ms worst, ${c.frames} frames, grid ${columns}x${rows}`)
+          cost.current = { total: 0, worst: 0, frames: 0, since: now }
+        }
+      }
+      } catch (error) {
         // A frame the depth could not be read in: the last depth stays until it is too old.
+        warnOnce(error)
       }
     }
     const fresh = grid.current !== null && now - lastDepthAt.current < STALE_MS
     materials.uniforms.depthLive.value = fresh ? 1 : 0
-    if (fresh) setOcclusion({ status: 'on' })
+    if (grid.current) setOcclusion({ status: fresh ? 'on' : 'waiting' })
 
     // Is the object's middle behind something real? Same margin as the drawing.
     let hiddenNow = false
     const middle = target.current
-    if (fresh && middle && grid.current) {
-      const camera = state.camera
-      objectPoint.copy(middle).applyMatrix4(camera.matrixWorldInverse)
+    if (fresh && middle && grid.current && view) {
+      // This frame's view (the scene is the session's floor space: the camera has no parent).
+      objectPoint.copy(middle).applyMatrix4(viewFromWorld.fromArray(view.transform.inverse.matrix))
       const ahead = -objectPoint.z
       if (ahead > 0.1) {
-        objectPoint.applyMatrix4(camera.projectionMatrix)
+        objectPoint.applyMatrix4(viewProjection.fromArray(view.projectionMatrix))
         const u = (objectPoint.x + 1) / 2
         const v = (1 - objectPoint.y) / 2
         if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
           const { data, columns, rows } = grid.current
           const real = data[Math.min(rows - 1, Math.floor(v * rows)) * columns + Math.min(columns - 1, Math.floor(u * columns))]
-          hiddenNow = real <= MAX_METERS && real + BIAS_METERS + BIAS_SHARE * real < ahead
+          hiddenNow = real <= MAX_METERS && real + margin(real) < ahead
         }
       }
     }

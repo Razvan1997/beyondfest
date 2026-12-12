@@ -49,17 +49,30 @@ const xrOptions: NonNullable<Parameters<typeof createXRStore>[0]> = {
 }
 const store = createXRStore(xrOptions)
 
-/** Starts AR. If the phone refuses the request because of depth, the same AR again without it (and not asked again in this tab). */
+/**
+ * Starts AR. If the phone refuses the request itself (not something after it started), the same AR again
+ * without depth, in the same tap (Chrome checks the tap, it does not use it up); depth is dropped for the tab
+ * only once that second request works, so a phone that refuses AR for another reason keeps asking for it.
+ */
 async function enterAr() {
+  const withDepth = xrOptions.customSessionInit
   try {
     return await store.enterAR()
   } catch (reason) {
-    const refusedForDepth = reason instanceof Error && (reason.name === 'TypeError' || reason.name === 'NotSupportedError')
-    if (!xrOptions.customSessionInit || !refusedForDepth) throw reason
-    // The store reads its options when AR starts, so dropping the request here is enough.
+    const name = reason instanceof Error ? reason.name : ''
+    const refused = name === 'NotSupportedError' || (name === 'TypeError' && /requestSession/.test((reason as Error).message))
+    if (!withDepth || !refused || store.getState().session) throw reason
+    console.warn('[occlusion] AR refused with depth, retrying without', reason)
     xrOptions.customSessionInit = undefined
-    forgetOcclusion()
-    return store.enterAR()
+    try {
+      const session = await store.enterAR()
+      forgetOcclusion()
+      return session
+    } catch (again) {
+      // Depth was not the cause.
+      xrOptions.customSessionInit = withDepth
+      throw again
+    }
   }
 }
 
