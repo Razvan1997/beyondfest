@@ -53,6 +53,50 @@
     animation: bf-we-rise 0.26s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
+/* A resource in the lists and panels: the picture of the participant's map, on a light tile. */
+.bf-we-art {
+    display: inline-flex;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: #e9edf3;
+}
+
+.bf-we-art-small {
+    width: 32px;
+    height: 32px;
+    margin-right: 8px;
+    border-radius: 9px;
+}
+
+/* The drawn icon (when an object has no picture) is made for the map's size. */
+.bf-we-art .bf-art-fallback {
+    transform: scale(0.8);
+}
+
+.bf-we-art-small .bf-art-fallback {
+    transform: scale(0.5);
+}
+
+.bf-we-art-draft {
+    border: 2px dashed #14150f;
+    background: rgb(233 237 243 / 78%);
+}
+
+.bf-we-art-off {
+    background: #c9ced6;
+}
+
+.bf-we-art-off .bf-art,
+.bf-we-art-off .bf-art-fallback {
+    filter: grayscale(1) opacity(0.55);
+}
+
 @keyframes bf-we-rise {
     from {
         opacity: 0;

@@ -70,9 +70,234 @@
     }
 }
 
+/* announcements: the organizer's notes, each a speech bubble standing at its point */
+.bf-ann {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* Taller to the touch than it looks: the empty strip above the bubble answers a tap too. */
+    padding: 10px 0 0;
+    border: 0;
+    background: none;
+    color: #14150f;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transform-origin: 50% 100%;
+    animation: bf-ann-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+}
+
+.bf-ann-bubble {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 178px;
+    padding: 5px 12px 5px 6px;
+    border: 2px solid #14150f;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 6px 14px rgb(20 21 15 / 24%);
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 16px;
+    text-align: left;
+    transition:
+        max-width 220ms ease,
+        padding 220ms ease,
+        box-shadow 220ms ease;
+}
+
+.bf-ann-art {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    margin: -7px -3px -7px -5px;
+    transform-origin: 30% 70%;
+    animation: bf-ann-call 5s ease-in-out infinite;
+}
+
+.bf-ann-icon {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin-left: 3px;
+    transform-origin: 30% 70%;
+    animation: bf-ann-call 5s ease-in-out infinite;
+}
+
+.bf-ann-body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.bf-ann-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bf-ann-from,
+.bf-ann-hours {
+    color: #5b6472;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.bf-ann-hours {
+    margin-top: 4px;
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 11.5px;
+}
+
+.bf-ann-tail {
+    width: 12px;
+    height: 12px;
+    margin-top: -7px;
+    border-right: 2px solid #14150f;
+    border-bottom: 2px solid #14150f;
+    border-radius: 0 0 3px;
+    background: #ffffff;
+    transform: rotate(45deg);
+}
+
+/* Open: the whole text, on as many lines as it needs, with its hours. */
+.bf-ann-open .bf-ann-bubble {
+    align-items: flex-start;
+    max-width: 248px;
+    padding: 9px 13px 10px 8px;
+    border-color: #14150f;
+    box-shadow:
+        0 0 0 3px #cdf551,
+        0 10px 22px rgb(20 21 15 / 30%);
+    font-size: 13.5px;
+    line-height: 18px;
+}
+
+.bf-ann-open .bf-ann-text {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.bf-ann-open .bf-ann-art {
+    margin: -3px -1px 0 -3px;
+    animation: none;
+}
+
+.bf-ann-open .bf-ann-icon {
+    margin-top: 1px;
+    animation: none;
+}
+
+/* Organizer: the announcement whose details are open, one that participants do not see now, one not saved yet. */
+.bf-ann-selected .bf-ann-bubble {
+    box-shadow:
+        0 0 0 3px #cdf551,
+        0 10px 22px rgb(20 21 15 / 30%);
+}
+
+.bf-ann-dim .bf-ann-bubble,
+.bf-ann-dim .bf-ann-tail {
+    border-color: #7b8494;
+    background: #eef1f5;
+    color: #4b5462;
+}
+
+.bf-ann-draft .bf-ann-bubble {
+    border-style: dashed;
+}
+
+.bf-ann-tag {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #14150f;
+    color: #ffffff;
+    font-size: 10px;
+    line-height: 15px;
+}
+
+/* the organizer's use of the same map (client/src/admin/WorldEditor.tsx) */
+
+/* A place is being picked: a resource is being placed, or an announcement's point chosen. */
+.bf-org-picking .maplibregl-canvas {
+    cursor: crosshair;
+}
+
+/* A draft: on the map for the organizer only, until "Publică". */
+.bf-org-draft .bf-pin-plate {
+    border-style: dashed;
+    border-color: #14150f;
+    background: rgb(255 255 255 / 70%);
+}
+
+.bf-org-draft .bf-pin-art {
+    opacity: 0.82;
+}
+
+/* Taken off the map: participants no longer see it. */
+.bf-org-off .bf-pin-art {
+    animation: none;
+    filter: grayscale(1) opacity(0.5);
+}
+
+.bf-org-off .bf-pin-plate {
+    border-color: #9aa1ad;
+    background: rgb(255 255 255 / 60%);
+}
+
+.bf-org-draft .bf-rule-note {
+    border-style: dashed;
+}
+
+.bf-org-off .bf-rule-note {
+    border-color: #9aa1ad;
+    background: #e9edf3;
+    color: #5b6472;
+}
+
+@keyframes bf-ann-pop {
+    0% {
+        opacity: 0;
+        transform: translateY(8px) scale(0.55);
+    }
+
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* Every few seconds the megaphone calls out. */
+@keyframes bf-ann-call {
+    0%,
+    84%,
+    100% {
+        transform: none;
+    }
+
+    88% {
+        transform: rotate(-13deg) scale(1.1);
+    }
+
+    93% {
+        transform: rotate(9deg) scale(1.1);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .bf-rule-note,
-    .bf-rule-note svg {
+    .bf-rule-note svg,
+    .bf-ann,
+    .bf-ann-art,
+    .bf-ann-icon {
         animation: none;
+    }
+
+    .bf-ann-bubble {
+        transition: none;
     }
 }

@@ -1,8 +1,10 @@
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { useMemo } from 'react'
-import { Circle, MapContainer, Marker, Polygon, Polyline, TileLayer, Tooltip, useMapEvents } from 'react-leaflet'
+import { Circle, MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip, useMapEvents } from 'react-leaflet'
+import { useMarkerArt } from '@/shared/markerArt'
 import {
+  announcementHtml,
   kindColor,
   mapColors,
   MARKER_SIZE,
@@ -23,9 +25,20 @@ function ClickLayer({ onMapClick }: { onMapClick: (position: LatLng) => void }) 
 
 /**
  * The festival on OpenStreetMap tiles: the participant's map, and the organizer's map when
- * Google Maps is not configured. Read-only unless click handlers are given.
+ * the festival's own map cannot start (no WebGL, no tiles). Read-only unless click handlers are given.
  */
-export default function LeafletWorldMap({ festival, zones, spawns, selectedId, onMapClick, onSelect }: WorldMapProps) {
+export default function LeafletWorldMap({
+  festival,
+  zones,
+  spawns,
+  selectedId,
+  announcements = [],
+  selectedAnnouncementId,
+  onAnnouncement,
+  onMapClick,
+  onSelect,
+}: WorldMapProps) {
+  const megaphone = useMarkerArt('announcement')
   const bounds = useMemo(() => L.latLngBounds(festival.perimeter.map(toTuple)), [festival.perimeter])
   const veil = useMemo(() => outsideVeil(festival), [festival])
   const selected = spawns.find((spawn) => spawn.id === selectedId)
@@ -80,6 +93,30 @@ export default function LeafletWorldMap({ festival, zones, spawns, selectedId, o
           radius={selected.radiusMeters}
         />
       )}
+
+      {/* Announcements stand under the resources, so a bubble never hides something that can be taken. */}
+      {announcements.map((announcement) => (
+        <Marker
+          eventHandlers={onAnnouncement ? { click: () => onAnnouncement(announcement.id) } : undefined}
+          icon={L.divIcon({
+            className: '',
+            html: announcementHtml(announcement, announcement.id === selectedAnnouncementId, megaphone),
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          })}
+          key={announcement.id}
+          position={toTuple(announcement.position)}
+          zIndexOffset={announcement.id === selectedAnnouncementId ? 2000 : -2000}
+        >
+          {/* Without a click handler (a participant on the simple map) a tap opens the whole text. */}
+          {!onAnnouncement && (
+            <Popup>
+              <strong>{announcement.text}</strong>
+              {announcement.hours && <div>{announcement.hours}</div>}
+            </Popup>
+          )}
+        </Marker>
+      ))}
 
       {spawns.map((spawn) => (
         <Marker
