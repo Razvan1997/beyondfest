@@ -947,9 +947,9 @@ export default function WorldEditor() {
             </div>
           )}
           {/* "Creează festivalul la locația mea": the prepared festival set down where the organizer is, from the map's bottom edge.
-              Above the map's credit on a phone, between the legend and the round buttons on a computer. */}
+              Above the map's credit on a phone; on a computer beside the round "Unde sunt" button, clear of the legend. */}
           {!placing && !announcing && !zoning && !crowdOnPhone && (
-            <div className="pointer-events-none absolute inset-x-16 bottom-14 z-[1000] mx-auto max-w-[26rem] lg:bottom-4">
+            <div className="pointer-events-none absolute inset-x-16 bottom-14 z-[1000] mx-auto max-w-[26rem] lg:inset-x-auto lg:right-[4.5rem] lg:bottom-3 lg:mx-0 lg:w-[26rem]">
               <MoveFestival onMoved={festivalHere} variant="map" />
             </div>
           )}

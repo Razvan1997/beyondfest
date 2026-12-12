@@ -58,7 +58,14 @@ export function MoveFestival({ onMoved, variant = 'panel' }: { onMoved: (world: 
 
   if (step.name === 'confirm') {
     return (
-      <div className={onMap ? 'flex flex-col gap-3 rounded-2xl border border-warn/60 bg-popover/95 p-3 shadow-2xl' : 'flex flex-col gap-3 rounded-xl border border-warn/60 bg-background p-3'} role="alertdialog">
+      <div
+        className={
+          onMap
+            ? 'pointer-events-auto flex flex-col gap-3 rounded-2xl border border-warn/60 bg-popover/95 p-3 shadow-2xl'
+            : 'flex flex-col gap-3 rounded-xl border border-warn/60 bg-background p-3'
+        }
+        role="alertdialog"
+      >
         <p className="font-extrabold">{onMap ? 'Creezi festivalul aici?' : 'Muți tot festivalul aici?'}</p>
         <p className="text-sm leading-snug">
           {onMap ? 'Același festival demo — zonele, cuferele, personajele, scenariile — se așază' : 'Tot festivalul — zonele, cuferele, personajele — se mută'} cu centrul la poziția telefonului tău (
@@ -90,9 +97,9 @@ export function MoveFestival({ onMoved, variant = 'panel' }: { onMoved: (world: 
   const reading = step.name === 'reading'
   if (onMap) {
     return (
-      <div className="flex flex-col items-center gap-2">
+      <div className="flex flex-col items-center gap-2 lg:items-end">
         {step.name === 'refused' && (
-          <div className="flex w-full items-start gap-2 rounded-2xl border border-destructive/50 bg-popover/95 p-3 shadow-2xl" role="alert">
+          <div className="pointer-events-auto flex w-full items-start gap-2 rounded-2xl border border-destructive/50 bg-popover/95 p-3 shadow-2xl" role="alert">
             <p className="min-w-0 flex-1 text-[13px] leading-snug font-semibold text-destructive">{step.text}</p>
             <button aria-label="Închide" className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-secondary" onClick={() => setStep({ name: 'idle' })} type="button">
               <X aria-hidden className="size-4" />
@@ -100,15 +107,15 @@ export function MoveFestival({ onMoved, variant = 'panel' }: { onMoved: (world: 
           </div>
         )}
         <button
-          className="pointer-events-auto flex h-12 items-center justify-center gap-2 rounded-full border border-primary/60 bg-background/95 px-5 text-sm font-bold text-foreground shadow-lg disabled:opacity-60"
+          className="pointer-events-auto flex min-h-12 items-center justify-center gap-2 rounded-full border border-primary/60 bg-background/95 px-5 py-1.5 text-center text-sm leading-tight font-bold text-balance text-foreground shadow-lg disabled:opacity-60"
           disabled={reading}
           onClick={() => void read()}
           type="button"
         >
           {reading ? (
-            <span aria-hidden className="bf-we-seek size-4 rounded-full border-2 border-foreground/25 border-t-foreground" />
+            <span aria-hidden className="bf-we-seek size-4 shrink-0 rounded-full border-2 border-foreground/25 border-t-foreground" />
           ) : (
-            <MapPinned aria-hidden className="size-4 text-primary" />
+            <MapPinned aria-hidden className="size-4 shrink-0 text-primary" />
           )}
           {reading ? 'Se citește poziția telefonului…' : step.name === 'refused' ? 'Încearcă din nou' : 'Creează festivalul la locația mea'}
         </button>
