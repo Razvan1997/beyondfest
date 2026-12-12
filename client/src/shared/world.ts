@@ -78,6 +78,22 @@ export type WorldMapProps = {
   /** Organizer: a place is being picked on the map (for an announcement), so the cursor says so. */
   pointing?: boolean
   /**
+   * Organizer: one finger (or the mouse) draws an outline on the map instead of moving it. Two
+   * fingers still zoom. Only the festival's own map can do this, not the simple one.
+   */
+  drawing?: boolean
+  /** Organizer: the outline just drawn, as the positions the finger passed over, in order (open, not tidied). */
+  onDrawn?: (stroke: LatLng[]) => void
+  /** Organizer: an outline shown over the zones with a thick lime edge: a zone not saved yet, or the one being looked at. */
+  outline?: { polygon: LatLng[]; forbidden?: boolean } | null
+  /**
+   * Organizer: when given, every corner of `outline` is a handle a finger can take and move, and
+   * this is called with the outline as it is while a corner moves.
+   */
+  onOutlineChange?: (polygon: LatLng[]) => void
+  /** Organizer: a zone's name was tapped on the map. */
+  onZone?: (zoneId: string) => void
+  /**
    * Room kept free around the festival when it is framed, in pixels, for whatever the screen lays
    * over the map. The default suits the participant's screen (a top bar and a bottom sheet).
    */

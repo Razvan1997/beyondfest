@@ -227,6 +227,73 @@
     cursor: crosshair;
 }
 
+/* An outline is being drawn with a finger: the map keeps still under it and what stands on it lets the finger through. */
+.bf-org-drawing .maplibregl-canvas-container,
+.bf-org-drawing .maplibregl-canvas {
+    cursor: crosshair;
+    touch-action: none !important;
+}
+
+.bf-org-drawing [data-bf-marker] {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+/* The line under the finger: thick and lime, with a dark edge so it reads on the bright map. */
+.bf-draw {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.bf-draw polyline {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.bf-draw-casing {
+    stroke: #14150f;
+    stroke-width: 10;
+}
+
+.bf-draw-line {
+    stroke: #cdf551;
+    stroke-width: 6;
+}
+
+/* A corner of the outline being decided: a small dot in a 44 px square that a finger can take hold of. */
+.bf-corner {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    touch-action: none;
+}
+
+.bf-corner span {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #14150f;
+    border-radius: 50%;
+    background: #cdf551;
+    box-shadow: 0 2px 6px rgb(20 21 15 / 40%);
+    transition: transform 120ms ease;
+}
+
+.bf-corner:active {
+    cursor: grabbing;
+}
+
+.bf-corner:active span {
+    transform: scale(1.3);
+}
+
 /* A draft: on the map for the organizer only, until "Publică". */
 .bf-org-draft .bf-pin-plate {
     border-style: dashed;

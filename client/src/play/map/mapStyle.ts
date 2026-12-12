@@ -46,6 +46,7 @@ export const overlaySources = {
   zones: 'bf-zones',
   reach: 'bf-reach',
   me: 'bf-me',
+  outline: 'bf-outline',
 } as const
 
 /** The image the forbidden zones are hatched with; the map component draws it on demand. */
@@ -96,9 +97,24 @@ export function zonesData(zones: Zone[]): Collection {
   return collection(
     zones.map((zone) => ({
       type: 'Feature',
-      properties: { name: zone.name, forbidden: zone.kind === 'Forbidden', active: zone.isActive },
+      properties: { id: zone.id, name: zone.name, forbidden: zone.kind === 'Forbidden', active: zone.isActive },
       geometry: { type: 'Polygon', coordinates: [closedRing(zone.polygon)] },
     })),
+  )
+}
+
+/** The organizer's outline over the zones: a zone not saved yet, or the one being looked at. Empty for participants. */
+export function outlineData(outline: { polygon: LatLng[]; forbidden?: boolean } | null | undefined): Collection {
+  return collection(
+    outline && outline.polygon.length >= 3
+      ? [
+          {
+            type: 'Feature',
+            properties: { forbidden: outline.forbidden === true },
+            geometry: { type: 'Polygon', coordinates: [closedRing(outline.polygon)] },
+          },
+        ]
+      : [],
   )
 }
 
@@ -296,6 +312,13 @@ function layers(): unknown[] {
         'line-width': 2.5,
       },
     },
+    // The organizer's outline: its tint here, its edge further down, over the raised buildings.
+    {
+      id: 'outline-fill',
+      type: 'fill',
+      source: overlaySources.outline,
+      paint: { 'fill-color': ['case', forbidden, p.forbidden, '#cdf551'], 'fill-opacity': 0.3 },
+    },
     {
       id: 'perimeter-glow',
       type: 'line',
@@ -336,6 +359,22 @@ function layers(): unknown[] {
       },
     },
 
+    // The edge of the organizer's outline: thick and lime, with a dark casing so it reads on the bright
+    // map, and drawn over the raised buildings so none of it is hidden while a zone is being decided.
+    {
+      id: 'outline-casing',
+      type: 'line',
+      source: overlaySources.outline,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#14150f', 'line-width': 7.5 },
+    },
+    {
+      id: 'outline-edge',
+      type: 'line',
+      source: overlaySources.outline,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#cdf551', 'line-width': 4.5 },
+    },
     {
       id: 'road-name',
       type: 'symbol',
