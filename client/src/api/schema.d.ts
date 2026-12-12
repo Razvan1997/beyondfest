@@ -532,6 +532,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetExchange"];
+        put?: never;
+        post: operations["CreateExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/exchange/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CancelExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminExchange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exchange/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SaveExchangeOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exchange/offers/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemoveExchangeOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exchange/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LookupExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exchange/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfirmExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/exchange/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RejectExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/questions": {
         parameters: {
             query?: never;
@@ -605,6 +733,15 @@ export interface components {
             questId: string;
             position: components["schemas"]["PositionSample"];
         };
+        AdminExchangeResponse: {
+            offers: components["schemas"]["AdminOfferView"][];
+            counters: components["schemas"]["ExchangeCounters"];
+            recent: components["schemas"]["HandoverView"][];
+            pictureKeys: string[];
+            rules: components["schemas"]["OfferRules"];
+            /** Format: date-time */
+            serverUtc: string;
+        };
         AdminLoginRequest: {
             password: string;
         };
@@ -612,6 +749,26 @@ export interface components {
             token: string;
             /** Format: date-time */
             expiresUtc: string;
+        };
+        AdminOfferView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            costTokens: number;
+            /** Format: int32 */
+            stock: number;
+            /** Format: int32 */
+            reserved: number;
+            /** Format: int32 */
+            handedOver: number;
+            /** Format: int32 */
+            left: number;
+            isActive: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            pictureKey: null | string;
+            isDemo: boolean;
         };
         AdminQuestionsResponse: {
             questions: components["schemas"]["AdminQuestionView"][];
@@ -708,7 +865,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid";
         AvatarChoice: {
             key: string;
             name: string;
@@ -804,6 +961,10 @@ export interface components {
             visibleFromUtc?: null | string;
             /** Format: date-time */
             visibleUntilUtc?: null | string;
+        };
+        CreateExchangeRequest: {
+            offers: components["schemas"]["ExchangeOfferPick"][];
+            prizeGrantIds: string[];
         };
         CurrentDuelResponse: {
             duel: null | components["schemas"]["DuelView"];
@@ -953,6 +1114,87 @@ export interface components {
             /** Format: date-time */
             finishedUtc: null | string;
         };
+        ExchangeCounters: {
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            handedOver: number;
+            /** Format: int32 */
+            tokensExchanged: number;
+            /** Format: int32 */
+            tokensWaiting: number;
+        };
+        ExchangeDecisionRequest: {
+            /** Format: uuid */
+            exchangeId: string;
+        };
+        ExchangeLimits: {
+            /** Format: int32 */
+            maxQuantity: number;
+            /** Format: int32 */
+            maxLines: number;
+        };
+        ExchangeLineView: {
+            /** Format: uuid */
+            offerId: null | string;
+            /** Format: uuid */
+            prizeGrantId: null | string;
+            name: string;
+            pictureKey: null | string;
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int32 */
+            unitCost: number;
+            isDemo: boolean;
+        };
+        ExchangeLookupRequest: {
+            code: string;
+        };
+        ExchangeOfferPick: {
+            /** Format: uuid */
+            offerId: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        ExchangeOfferView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            costTokens: number;
+            /** Format: int32 */
+            left: number;
+            pictureKey: null | string;
+            isDemo: boolean;
+        };
+        ExchangeResponse: {
+            /** Format: int32 */
+            freeTokens: number;
+            /** Format: int32 */
+            heldTokens: number;
+            offers: components["schemas"]["ExchangeOfferView"][];
+            prizes: components["schemas"]["OwnedPrizeView"][];
+            pending: null | components["schemas"]["ExchangeView"];
+            history: components["schemas"]["ExchangeView"][];
+            limits: components["schemas"]["ExchangeLimits"];
+            /** Format: date-time */
+            serverUtc: string;
+        };
+        /** @enum {unknown} */
+        ExchangeStatus: "Pending" | "Confirmed" | "Cancelled" | "Rejected";
+        ExchangeView: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            status: components["schemas"]["ExchangeStatus"];
+            /** Format: int32 */
+            totalTokens: number;
+            lines: components["schemas"]["ExchangeLineView"][];
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            decidedUtc: null | string;
+        };
         FestivalView: {
             /** Format: uuid */
             id: string;
@@ -971,6 +1213,18 @@ export interface components {
         };
         /** @enum {unknown} */
         GeneratorMode: "Demo";
+        HandoverView: {
+            /** Format: uuid */
+            exchangeId: string;
+            nickname: string;
+            avatar: null | components["schemas"]["AvatarLook"];
+            /** Format: int32 */
+            totalTokens: number;
+            /** Format: int32 */
+            pieces: number;
+            /** Format: date-time */
+            decidedUtc: string;
+        };
         HealthResponse: {
             status: string;
             version: string;
@@ -1020,6 +1274,24 @@ export interface components {
         };
         /** @enum {unknown} */
         ObjectiveKind: "Collect" | "Attend";
+        OfferRequest: {
+            /** Format: uuid */
+            offerId: string;
+        };
+        OfferRules: {
+            /** Format: int32 */
+            minNameLength: number;
+            /** Format: int32 */
+            maxNameLength: number;
+            /** Format: int32 */
+            maxCostTokens: number;
+            /** Format: int32 */
+            maxStock: number;
+            /** Format: int32 */
+            maxSortOrder: number;
+            /** Format: int32 */
+            maxOffers: number;
+        };
         OwnedItemView: {
             /** Format: uuid */
             id: string;
@@ -1194,6 +1466,19 @@ export interface components {
         };
         /** @enum {unknown} */
         ResourceKind: "Chest" | "Collectible" | "Npc";
+        SaveOfferRequest: {
+            name: string;
+            /** Format: int32 */
+            costTokens: number;
+            /** Format: int32 */
+            stock: number;
+            isActive: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            pictureKey?: null | string;
+            /** Format: uuid */
+            offerId?: null | string;
+        };
         SaveQuestionRequest: {
             text: string;
             options: string[];
@@ -1262,6 +1547,23 @@ export interface components {
             availableFromUtc: null | string;
             /** Format: int32 */
             maxClaims: null | number;
+        };
+        StandExchangeView: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            status: components["schemas"]["ExchangeStatus"];
+            /** Format: uuid */
+            playerId: string;
+            nickname: string;
+            avatar: null | components["schemas"]["AvatarLook"];
+            /** Format: int32 */
+            totalTokens: number;
+            lines: components["schemas"]["ExchangeLineView"][];
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            decidedUtc: null | string;
         };
         /** @enum {unknown} */
         TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
@@ -2428,6 +2730,331 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminQuestsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeResponse"];
+                };
+            };
+        };
+    };
+    CreateExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CancelExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetAdminExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExchangeResponse"];
+                };
+            };
+        };
+    };
+    SaveExchangeOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOfferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExchangeResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveExchangeOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExchangeResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    LookupExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandExchangeView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ConfirmExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandExchangeView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RejectExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandExchangeView"];
                 };
             };
             /** @description Not Found */

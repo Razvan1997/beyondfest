@@ -45,6 +45,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Announcement> Announcements => Set<Announcement>();
 
+    public DbSet<ExchangeOffer> ExchangeOffers => Set<ExchangeOffer>();
+
+    public DbSet<PrizeExchange> Exchanges => Set<PrizeExchange>();
+
+    public DbSet<ExchangeLine> ExchangeLines => Set<ExchangeLine>();
+
     public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
 
     public DbSet<Duel> Duels => Set<Duel>();
@@ -223,6 +229,56 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             });
             announcement.HasOne<Festival>().WithMany().HasForeignKey(a => a.FestivalId).OnDelete(DeleteBehavior.Restrict);
             announcement.HasOne<Zone>().WithMany().HasForeignKey(a => a.ZoneId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ExchangeOffer>(offer =>
+        {
+            offer.Property(o => o.Name).HasMaxLength(ExchangeRules.MaxNameLength);
+            offer.HasIndex(o => new { o.FestivalId, o.SortOrder });
+            offer.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ExchangeOffers_Cost", "\"CostTokens\" > 0");
+                // The law of the stock: what is set aside plus what was handed over never passes what exists.
+                table.HasCheckConstraint(
+                    "CK_ExchangeOffers_Stock",
+                    "\"Reserved\" >= 0 AND \"HandedOver\" >= 0 AND \"Reserved\" + \"HandedOver\" <= \"Stock\"");
+            });
+            offer.HasOne<Festival>().WithMany().HasForeignKey(o => o.FestivalId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PrizeExchange>(exchange =>
+        {
+            exchange.Property(e => e.Status).HasConversion<string>();
+            exchange.Property(e => e.Code).HasMaxLength(PrizeExchanges.CodeLength);
+            // The code the stand scans or types names one exchange of the festival.
+            exchange.HasIndex(e => new { e.FestivalId, e.Code }).IsUnique();
+            // The law of "one exchange waits at the stand per participant".
+            exchange.HasIndex(e => e.PlayerId, "IX_Exchanges_OnePendingPerPlayer").HasFilter("\"Status\" = 'Pending'").IsUnique();
+            exchange.HasIndex(e => new { e.PlayerId, e.DecidedUtc });
+            exchange.HasIndex(e => new { e.FestivalId, e.Status });
+            exchange.ToTable(table => table.HasCheckConstraint("CK_Exchanges_Total", "\"TotalTokens\" >= 0"));
+            exchange.HasMany(e => e.Lines).WithOne().HasForeignKey(line => line.ExchangeId).OnDelete(DeleteBehavior.Cascade);
+            exchange.HasOne<Festival>().WithMany().HasForeignKey(e => e.FestivalId).OnDelete(DeleteBehavior.Restrict);
+            exchange.HasOne<Player>().WithMany().HasForeignKey(e => e.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExchangeLine>(line =>
+        {
+            line.Property(l => l.Name).HasMaxLength(ExchangeRules.MaxNameLength);
+            // An offer or an object appears once in an exchange.
+            line.HasIndex(l => new { l.ExchangeId, l.OfferId }).IsUnique();
+            line.HasIndex(l => new { l.ExchangeId, l.PrizeGrantId }).IsUnique();
+            line.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ExchangeLines_Quantity", "\"Quantity\" > 0 AND \"UnitCost\" >= 0");
+                // A line is pieces of an offer or one object the participant held, never both and never neither.
+                table.HasCheckConstraint(
+                    "CK_ExchangeLines_OneKind", "(\"OfferId\" IS NULL) <> (\"PrizeGrantId\" IS NULL)");
+                table.HasCheckConstraint(
+                    "CK_ExchangeLines_Object", "\"PrizeGrantId\" IS NULL OR (\"Quantity\" = 1 AND \"UnitCost\" = 0)");
+            });
+            line.HasOne<ExchangeOffer>().WithMany().HasForeignKey(l => l.OfferId).OnDelete(DeleteBehavior.Restrict);
+            line.HasOne<PrizeGrant>().WithMany().HasForeignKey(l => l.PrizeGrantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Duels and the organizer's questions: the mappings live with the feature (Features/Duels/Duel.cs).

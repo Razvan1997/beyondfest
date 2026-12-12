@@ -95,6 +95,7 @@ app.MapClaims();
 app.MapInventory();
 app.MapQuests();
 app.MapAdminQuests();
+app.MapExchange();
 app.MapDuels();
 app.MapClientLog();
 
