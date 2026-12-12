@@ -134,9 +134,9 @@ export function Fighter({
   )
 }
 
-export function VersusBadge() {
+export function VersusBadge({ className }: { className?: string }) {
   return (
-    <span aria-hidden className="bf-duel-vs mt-4">
+    <span aria-hidden className={cn('bf-duel-vs', className)}>
       <span>VS</span>
     </span>
   )

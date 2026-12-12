@@ -112,7 +112,7 @@ function Waiting({ duel }: { duel: Duel }) {
 
 function Note({ children, tone }: { children: ReactNode; tone?: 'live' }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[1500] flex justify-center px-3">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+10.25rem)] z-[1500] flex justify-center px-3">
       <div
         className={`bf-duel-pill pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-2 rounded-full border bg-card/95 py-1 pr-1 pl-4 text-sm font-bold shadow-xl backdrop-blur ${
           tone === 'live' ? 'border-primary' : 'border-border'

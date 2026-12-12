@@ -229,7 +229,7 @@ function Arena({ duel, updatedAt, onLeave }: { duel: Duel; updatedAt: number; on
         <Fighter max={duel.maxMistakes} side={duel.me} size={54} who="me">
           <StakeLine className="justify-center" stake={duel.me.stake} />
         </Fighter>
-        <VersusBadge />
+        <VersusBadge className="mt-4" />
         <Fighter max={duel.maxMistakes} side={them} size={54} who="them">
           <StakeLine className="justify-center" stake={them.stake} />
         </Fighter>
@@ -431,7 +431,7 @@ function Result({ duel, onLeave }: { duel: Duel; onLeave: () => void }) {
 
       <section aria-label="Scor" className="mt-5 flex items-start gap-1">
         <Fighter max={duel.maxMistakes} side={duel.me} size={54} who="me" />
-        <VersusBadge />
+        <VersusBadge className="mt-4" />
         <Fighter max={duel.maxMistakes} side={duel.opponent} size={54} who="them" />
       </section>
 

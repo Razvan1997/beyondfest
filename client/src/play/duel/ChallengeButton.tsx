@@ -183,7 +183,7 @@ function StakePicker({
 
   return (
     <section className="mt-4 rounded-3xl border border-border bg-card/70 p-3.5">
-      <h3 className="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-[13px] font-bold text-muted-foreground">{title}</h3>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {free > 0 ? (

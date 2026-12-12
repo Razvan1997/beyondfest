@@ -11,17 +11,29 @@ export const duelRules =
 
 function Corner({ side, who }: { side: DuelSide; who: 'me' | 'them' }) {
   return (
-    <div className={`flex min-w-0 flex-1 flex-col items-center gap-2 ${who === 'me' ? 'bf-duel-from-left' : 'bf-duel-from-right'}`}>
+    <div className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 ${who === 'me' ? 'bf-duel-from-left' : 'bf-duel-from-right'}`}>
       <span className={who === 'me' ? 'bf-duel-ring-me' : 'bf-duel-ring-them'}>
         <AvatarPortrait className="block" look={side.player.avatar} size={68} />
       </span>
       <span className="max-w-full truncate text-base font-extrabold">{who === 'me' ? 'Tu' : side.player.nickname}</span>
-      <div className="w-full rounded-2xl border border-border bg-background/60 p-2.5 text-left">
-        <p className="mb-1.5 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
-          {who === 'me' ? 'Pui în joc' : 'Pune în joc'}
-        </p>
-        <StakeList emptyText="Nimic" stake={side.stake} />
-      </div>
+    </div>
+  )
+}
+
+/** What one of the two puts at stake, on the full width of the card so names are not cut. */
+function StakePanel({ side, who }: { side: DuelSide; who: 'me' | 'them' }) {
+  return (
+    <div className={`rounded-2xl border border-l-[3px] border-border bg-background/60 p-3 ${who === 'me' ? 'border-l-primary' : 'border-l-type-npc'}`}>
+      <p className="mb-2 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+        {who === 'me' ? (
+          'Tu pui în joc'
+        ) : (
+          <>
+            <span className="tracking-normal text-foreground normal-case">{side.player.nickname}</span> pune în joc
+          </>
+        )}
+      </p>
+      <StakeList emptyText="Nimic" stake={side.stake} />
     </div>
   )
 }
@@ -50,10 +62,15 @@ export function ChallengeCard({ duel, updatedAt }: { duel: Duel; updatedAt: numb
         </h2>
       </div>
 
-      <div className="flex items-start gap-2">
+      <div className="flex items-center gap-2">
         <Corner side={duel.me} who="me" />
         <VersusBadge />
         <Corner side={duel.opponent} who="them" />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <StakePanel side={duel.me} who="me" />
+        <StakePanel side={duel.opponent} who="them" />
       </div>
 
       <p className="text-sm leading-snug text-muted-foreground">
