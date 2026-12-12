@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
 import { formatTokens, type AdminWorld, type LatLng } from '@/shared/world'
+import MissionForm from './MissionForm'
 import {
   gameMasterKey,
   useAdminWorld,
@@ -86,17 +87,18 @@ export default function GameMasterPanel() {
       </header>
       <p className="max-w-3xl text-sm text-muted-foreground">
         Spui ce vrei să obții, primești un draft de misiune, validatorul îl verifică și tu decizi dacă se publică. În modul demo nu se
-        apelează un model AI: răspunsurile sunt scenariile pregătite de echipă. Validatorul și aprobarea sunt cele reale.
+        apelează un model AI: răspunsurile sunt scenariile pregătite de echipă. Poți scrie și tu o misiune, de mână. Validatorul și
+        aprobarea sunt cele reale, pentru amândouă.
       </p>
 
       <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Composer onCreated={setFreshId} scenarios={scenarios} />
+        <Composer onCreated={setFreshId} rules={rules} scenarios={scenarios} world={world.data} />
 
         <div className="flex min-w-0 flex-col gap-4">
           <h2 className={eyebrow}>Drafturi care așteaptă decizia ta</h2>
           {waiting.length === 0 && (
             <p className={`${card} p-4 text-sm text-muted-foreground sm:p-5`}>
-              Niciun draft în așteptare. Alege un scenariu și apasă „Generează draftul”.
+              Niciun draft în așteptare. Alege un scenariu și apasă „Generează draftul”, sau scrie tu o misiune.
             </p>
           )}
           {waiting.map((draft) => (
@@ -124,7 +126,7 @@ export default function GameMasterPanel() {
           <ul className="flex flex-col gap-2">
             {decided.map((draft) => (
               <li className={`${card} flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3`} key={draft.id}>
-                <ScenarioTag id={draft.scenarioId} />
+                <SourceTag scenarioId={draft.scenarioId} source={draft.source} />
                 <span className="min-w-0 flex-1 truncate font-semibold">{draft.content.title}</span>
                 {/* On a phone the verdict goes on its own line, so the title keeps the width. */}
                 <span className="flex w-full items-center justify-between gap-3 sm:w-auto">
@@ -142,12 +144,75 @@ export default function GameMasterPanel() {
   )
 }
 
+/** "zona Chill Zone", but not "zona Zona Partenerilor". */
+function inZone(name: string): string {
+  return /^zon[aă](\s|$)/i.test(name) ? name : `zona ${name}`
+}
+
 function ScenarioTag({ id }: { id: string }) {
   return <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground">{id}</span>
 }
 
+/** Who wrote a draft or a quest: a prepared scenario by its number, or a pen for the organizer's own. */
+function SourceTag({ source, scenarioId }: { source: QuestDraft['source']; scenarioId: string }) {
+  if (source === 'Scenario') return <ScenarioTag id={scenarioId} />
+  return (
+    <span
+      aria-label="Scrisă de organizator"
+      className="flex h-[22px] shrink-0 items-center rounded-md bg-primary/15 px-1.5 text-primary"
+      role="img"
+      title="Scrisă de organizator"
+    >
+      <svg aria-hidden fill="none" height="13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24" width="13">
+        <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+        <path d="m13.5 6.5 4 4" />
+      </svg>
+    </span>
+  )
+}
+
+type ComposerProps = {
+  scenarios: QuestScenario[]
+  rules: QuestRules
+  world: AdminWorld | undefined
+  onCreated: (draftId: string) => void
+}
+
+/**
+ * Where a draft starts, in one of two honest ways: a scenario prepared by the team (the Game
+ * Master in demo mode), or a mission the organizer writes by hand. Both end as a draft in front
+ * of the same validator.
+ */
+function Composer({ scenarios, rules, world, onCreated }: ComposerProps) {
+  const [way, setWay] = useState<'scenario' | 'write'>('scenario')
+  const tab = (active: boolean) =>
+    active
+      ? 'h-11 flex-1 rounded-lg bg-card text-[15px] font-bold shadow'
+      : 'h-11 flex-1 rounded-lg text-[15px] font-semibold text-muted-foreground active:bg-card/60'
+
+  return (
+    <div className={`${card} flex min-w-0 flex-col gap-4 p-4 sm:p-5`}>
+      <div aria-label="Cum pornești un draft" className="flex gap-1 rounded-xl bg-surface-2 p-1" role="group">
+        <button aria-pressed={way === 'scenario'} className={tab(way === 'scenario')} onClick={() => setWay('scenario')} type="button">
+          Scenarii pregătite
+        </button>
+        <button aria-pressed={way === 'write'} className={tab(way === 'write')} onClick={() => setWay('write')} type="button">
+          Scrie o misiune
+        </button>
+      </div>
+      {/* Both stay mounted, so what was typed in one is still there after a look at the other. */}
+      <div className={way === 'scenario' ? 'flex min-w-0 flex-col gap-4' : 'hidden'}>
+        <ScenarioComposer onCreated={onCreated} scenarios={scenarios} />
+      </div>
+      <div className={way === 'write' ? 'min-w-0' : 'hidden'}>
+        <MissionForm onCreated={onCreated} rules={rules} world={world} />
+      </div>
+    </div>
+  )
+}
+
 /** Where the request is written. A prepared scenario is one click; any other text gets the server's honest answer. */
-function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCreated: (draftId: string) => void }) {
+function ScenarioComposer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCreated: (draftId: string) => void }) {
   const generate = useGenerateDraft()
   const [text, setText] = useState('')
   // A scenario stays selected only while the text is exactly its prompt.
@@ -160,7 +225,7 @@ function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCrea
   }
 
   return (
-    <div className={`${card} flex min-w-0 flex-col gap-4 p-4 sm:p-5`}>
+    <>
       <div className="flex flex-col gap-2">
         <label className={eyebrow} htmlFor="gm-intent">
           Ce vrei să obții
@@ -222,14 +287,14 @@ function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCrea
         {generate.isPending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />}
         Generează draftul
       </button>
-    </div>
+    </>
   )
 }
 
 /** The validator's rules, grouped as the organizer thinks of them. A code the list does not know is still shown. */
 function checksFor(rules: QuestRules): { label: string; codes: DraftProblemCode[] }[] {
   return [
-    { label: 'Titlul, replica personajului și motivul sunt completate', codes: ['TextMissing'] },
+    { label: 'Titlul și replica personajului sunt completate', codes: ['TextMissing'] },
     { label: 'Personajul există și e publicat pe hartă', codes: ['UnknownNpc', 'NpcNotOnMap'] },
     {
       label: `Obiectiv suportat, cu cel mult ${rules.maxTargets} obiecte din catalog`,
@@ -347,13 +412,17 @@ function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
       <article className={`${card} ${fresh ? 'bf-rise ring-2 ring-primary/50' : ''} flex flex-col gap-4 p-4 sm:p-5`}>
         <header className="flex flex-col gap-1.5">
           <div className="flex items-start gap-2.5">
-            <ScenarioTag id={draft.scenarioId} />
+            <SourceTag scenarioId={draft.scenarioId} source={draft.source} />
             <h3 className="min-w-0 flex-1 text-lg leading-tight font-extrabold break-words sm:text-xl">{content.title}</h3>
             <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{clock(draft.createdUtc)}</span>
           </div>
-          <p className="text-[13px] font-semibold text-warn">
-            Draft din scenariul {draft.scenarioId}, pregătit de echipă, nu generat de AI.
-          </p>
+          {draft.source === 'Scenario' ? (
+            <p className="text-[13px] font-semibold text-warn">
+              Draft din scenariul {draft.scenarioId}, pregătit de echipă, nu generat de AI.
+            </p>
+          ) : (
+            <p className="text-[13px] font-semibold text-primary">Scrisă de organizator în formular. Locul obiectelor l-a ales serverul.</p>
+          )}
         </header>
 
         <div className="flex flex-col gap-4 sm:flex-row">
@@ -364,7 +433,7 @@ function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
               <span className="mt-1 block rounded-xl rounded-tl-sm bg-surface-2 px-3 py-2 text-sm text-muted-foreground">„{content.npcDialogue}”</span>
             </Fact>
             <Fact label="Obiectiv">
-              {objective} <span className="text-muted-foreground">· zona {draft.zoneName ?? content.objective.zoneKey}</span>
+              {objective} <span className="text-muted-foreground">· {inZone(draft.zoneName ?? content.objective.zoneKey)}</span>
             </Fact>
             <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
               <Fact label="Fereastră">
@@ -383,10 +452,12 @@ function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
           </dl>
         </div>
 
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          <span className="font-bold text-foreground">De ce: </span>
-          {content.reasoning}
-        </p>
+        {draft.source === 'Scenario' && (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            <span className="font-bold text-foreground">De ce: </span>
+            {content.reasoning}
+          </p>
+        )}
 
         <ValidatorReport draft={draft} rules={rules} />
 
@@ -503,7 +574,7 @@ function QuestCard({ quest }: { quest: PublishedQuest }) {
   return (
     <li className={`${card} flex min-w-0 flex-col gap-3 p-4`}>
       <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2">
-        <ScenarioTag id={quest.scenarioId} />
+        <SourceTag scenarioId={quest.scenarioId} source={quest.source} />
         <h3 className="min-w-0 flex-1 basis-40 leading-tight font-extrabold break-words">{quest.title}</h3>
         <span
           className={
