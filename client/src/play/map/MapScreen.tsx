@@ -11,7 +11,8 @@ import { toMapAnnouncements, type LatLng, type MapSpawn, type PlayerPosition, ty
 import type { World } from '@/shared/zones'
 
 // The map library is heavy: it loads only when a participant opens a map.
-const PlayMap = lazy(() => import('@/play/map/PlayMap'))
+/** The 3D map's code, fetched when first shown. A new attempt fetches it again: a download that failed on a weak network is not kept. */
+const loadPlayMap = () => lazy(() => import('@/play/map/PlayMap'))
 
 type MapScreenProps = {
   /** The published world; undefined while it loads. */
@@ -71,6 +72,10 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
     setSimpleMap(false)
     setMapAttempt((attempt) => attempt + 1)
   }, [])
+  const PlayMap = useMemo(() => {
+    void mapAttempt
+    return loadPlayMap()
+  }, [mapAttempt])
   const retriedOnReturn = useRef(false)
   useEffect(() => {
     if (!simpleMap || retriedOnReturn.current) return
@@ -162,7 +167,7 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
         {!world && <MapNote>Se încarcă festivalul…</MapNote>}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[1100] flex flex-col gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[1100] flex flex-col gap-2 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]">
         {(top || onClose) && (
           <div className="flex items-center gap-2">
             {onClose && (
@@ -219,7 +224,7 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1100] flex flex-col gap-2">
-        <div className="flex items-end justify-between gap-3 px-3">
+        <div className="flex items-end justify-between gap-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]">
           <MapCredit simple={simpleMap} />
           <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
             {floating}
@@ -275,10 +280,15 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
               actions={
                 actions ??
                 (canGuide && onOpenCamera ? (
-                  guiding && !selected.claimed ? (
+                  guidance ? (
                     <GuidingNote arrived={arrivedNow} onOpenCamera={onOpenCamera} />
                   ) : (
-                    <SpawnGuide distance={me ? guide(me, selected.position, 0, null, false).distance : null} onGuide={startGuide} spawn={selected} />
+                    <SpawnGuide
+                      distance={me ? guide(me, selected.position, 0, null, false).distance : null}
+                      // Without a position the map cannot guide: the camera asks for the GPS (or the demo position).
+                      onGuide={me ? startGuide : onOpenCamera}
+                      spawn={selected}
+                    />
                   )
                 ) : null)
               }
