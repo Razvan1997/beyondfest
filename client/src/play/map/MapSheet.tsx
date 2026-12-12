@@ -4,7 +4,7 @@ import { PrimaryButton } from '@/shared/ui'
 import { resourceKindLabel, type MapSpawn } from '@/shared/world'
 
 /** A light tile behind each picture, like the map: the dark chests would vanish on the dark sheet. */
-const artTile = 'flex shrink-0 items-center justify-center bg-[#e9edf3]'
+const artTile = 'flex shrink-0 items-center justify-center bg-[radial-gradient(circle_at_50%_40%,#2f3341,#1a1c24)] ring-1 ring-white/10'
 
 type SelectedSpawnCardProps = {
   spawn: MapSpawn
@@ -138,7 +138,10 @@ export function NowOnMap({ spawns, zoneName, open, onToggle, onSelect, ready }: 
       >
         <span aria-hidden className="h-1 w-10 rounded-full bg-border" />
         <span className="flex w-full items-center justify-between">
-          <span className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Pe hartă acum</span>
+          <span className="flex items-center gap-2 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+            <span aria-hidden className="bf-live-dot" />
+            Pe hartă acum
+          </span>
           <span className="flex items-center gap-2 font-mono text-sm text-foreground tabular-nums">
             {spawns.length}
             <svg

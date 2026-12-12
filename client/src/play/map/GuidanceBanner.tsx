@@ -9,8 +9,6 @@ type GuidanceBannerProps = {
   guidance: Guidance
   /** True when the arrow turns with the phone's compass; false: it is drawn relative to north. */
   compass: boolean
-  /** The participant's position is the labelled demo one. */
-  demo: boolean
   onStop: () => void
   onOpenCamera: () => void
 }
@@ -20,7 +18,7 @@ type GuidanceBannerProps = {
  * arrow, how far, how long on foot, and what is waiting there. The way is a straight line and the
  * banner says so. Inside the resource's radius it turns into "Ai ajuns · deschide camera".
  */
-export function GuidanceBanner({ spawn, guidance, compass, demo, onStop, onOpenCamera }: GuidanceBannerProps) {
+export function GuidanceBanner({ spawn, guidance, compass, onStop, onOpenCamera }: GuidanceBannerProps) {
   // One short buzz when the participant arrives, not on every position after that.
   const buzzed = useRef(false)
   useEffect(() => {
@@ -76,7 +74,6 @@ export function GuidanceBanner({ spawn, guidance, compass, demo, onStop, onOpenC
         </span>
         <span className="block truncate text-[11px] font-semibold opacity-60">
           în linie dreaptă{compass ? '' : ` · spre ${cardinal(guidance.bearing)}`}
-          {demo ? ' · de la poziția demo' : ''}
         </span>
       </span>
       <button aria-label="Oprește ghidarea" className="bf-nav-stop" onClick={onStop} type="button">

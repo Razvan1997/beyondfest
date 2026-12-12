@@ -126,27 +126,73 @@
     color: #14150f;
 }
 
+/* The bottom sheet: dark glass with a faint violet light along its top edge. */
+.bf-sheet {
+    border-color: rgb(255 255 255 / 9%);
+    background: linear-gradient(180deg, rgb(30 32 41 / 94%), rgb(14 15 19 / 97%) 60%);
+    box-shadow:
+        0 -14px 34px rgb(0 0 0 / 50%),
+        inset 0 1px 0 rgb(167 139 250 / 28%);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+}
+
+/* "Pe hartă acum": a small light that breathes, because the list is live. */
+.bf-live-dot {
+    position: relative;
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #cdf551;
+    box-shadow: 0 0 8px rgb(205 245 81 / 70%);
+}
+
+.bf-live-dot::after {
+    position: absolute;
+    inset: -4px;
+    border: 2px solid rgb(205 245 81 / 55%);
+    border-radius: 50%;
+    content: '';
+    animation: bf-live 2s ease-out infinite;
+}
+
+@keyframes bf-live {
+    from {
+        opacity: 1;
+        transform: scale(0.4);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.4);
+    }
+}
+
 /* Lies flat on the ground under the selected resource: two rings going out, one after the other. */
 .bf-target-ring {
     position: relative;
     display: block;
-    width: 120px;
-    height: 120px;
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(205 245 81 / 30%), rgb(205 245 81 / 0%) 32%);
     pointer-events: none;
 }
 
 .bf-target-ring span {
     position: absolute;
     inset: 0;
-    border: 3px solid #cdf551;
+    border: 4px solid #cdf551;
     border-radius: 50%;
-    background: radial-gradient(circle, rgb(205 245 81 / 22%), rgb(205 245 81 / 0%) 70%);
+    background: radial-gradient(circle, rgb(205 245 81 / 0%) 45%, rgb(205 245 81 / 26%) 70%);
+    box-shadow: 0 0 18px rgb(205 245 81 / 55%);
     opacity: 0;
     animation: bf-target-pulse 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
 }
 
 .bf-target-ring span + span {
     border-color: #a78bfa;
+    box-shadow: 0 0 18px rgb(167 139 250 / 55%);
     animation-delay: 1.2s;
 }
 
@@ -187,5 +233,10 @@
 
     .bf-target-ring span + span {
         display: none;
+    }
+
+    .bf-live-dot::after {
+        animation: none;
+        opacity: 0;
     }
 }
