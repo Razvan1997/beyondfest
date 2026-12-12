@@ -50,6 +50,8 @@ export type WorldMapProps = {
   onSelect?: (spawnId: string) => void
   /** The participant's own position. Only the participant's map draws it. */
   me?: PlayerPosition | null
+  /** The participant's avatar, drawn as a figure on their position on the big map; null: the default figure. */
+  meLook?: components['schemas']['AvatarLook'] | null
   /** Change it to bring the camera back to the participant, or to the whole festival. */
   recenterKey?: number
   /** Called once when this map cannot be shown, so the parent switches to the simple one. */

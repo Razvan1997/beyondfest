@@ -2,7 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import '@/play/map/mapExtras.css'
 import { LngLatBounds, MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type PositionAnchor } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import {
@@ -19,8 +19,10 @@ import {
   zonesData,
   type OverlayData,
 } from '@/play/map/mapStyle'
+import { MeArrow, MeFigure } from '@/play/map/MeFigure'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import { hasTakenArt } from '@/play/map/sprites'
+import type { AvatarLook } from '@/play/avatar/avatar'
 import { kindColor, type LatLng, type MapSpawn, type PlayerPosition, type WorldMapProps } from '@/shared/world'
 
 // The bundler does not see the library's own worker file, so it is named here.
@@ -65,6 +67,7 @@ export default function PlayMap({
   spawns,
   selectedId,
   me,
+  meLook,
   recenterKey,
   onMapClick,
   onSelect,
@@ -247,7 +250,7 @@ export default function PlayMap({
     >
       {map && (
         <>
-          {me && <MeMarker map={map} me={me} mini={mini} />}
+          {me && <MeMarker look={meLook ?? null} map={map} me={me} mini={mini} />}
           {spawns.map((spawn) => (
             <MapMarker anchor="bottom" key={spawn.id} layer={spawn.id === selectedId ? 4 : 3} map={map} position={spawn.position}>
               {mini ? (
@@ -384,18 +387,41 @@ function MiniPin({ spawn }: { spawn: MapSpawn }) {
 }
 
 /** The participant: a puck lying on the ground, with a wedge showing where the phone points. */
-function MeMarker({ map, me, mini }: { map: MapLibreMap; me: PlayerPosition; mini: boolean }) {
+/**
+ * Where the participant is. On the big map: their avatar standing on the spot and, when the phone
+ * gives a direction, a navigation arrow lying on the ground. On the corner map, and until the
+ * avatar's picture is ready, a plain dot with a light wedge.
+ */
+function MeMarker({ map, me, mini, look }: { map: MapLibreMap; me: PlayerPosition; mini: boolean; look: AvatarLook | null }) {
   const heading = typeof me.heading === 'number' ? me.heading : null
+  const [figureReady, setFigureReady] = useState(false)
+  const onReady = useCallback((ready: boolean) => setFigureReady(ready), [])
+  const asFigure = !mini && figureReady
+
   return (
     <>
-      <MapMarker anchor="center" flat layer={mini ? 5 : 2} map={map} position={me} rotation={heading ?? 0}>
-        <span aria-label="Poziția ta" className={cn('bf-me', mini && 'bf-me-mini')} role="img">
-          {heading !== null && <span aria-hidden className="bf-me-wedge" />}
-          <span aria-hidden className="bf-me-dot" />
-        </span>
-      </MapMarker>
+      {asFigure ? (
+        heading !== null && (
+          <MapMarker anchor="center" flat layer={5} map={map} position={me} rotation={heading}>
+            <MeArrow />
+          </MapMarker>
+        )
+      ) : (
+        <MapMarker anchor="center" flat layer={mini ? 5 : 2} map={map} position={me} rotation={heading ?? 0}>
+          <span aria-label="Poziția ta" className={cn('bf-me', mini && 'bf-me-mini')} role="img">
+            {heading !== null && <span aria-hidden className="bf-me-wedge" />}
+            <span aria-hidden className="bf-me-dot" />
+          </span>
+        </MapMarker>
+      )}
+      {!mini && (
+        // Above every pin, as in a navigation app; it lets taps through to the resources under it.
+        <MapMarker anchor="center" layer={6} map={map} position={me}>
+          <MeFigure look={look} onReady={onReady} />
+        </MapMarker>
+      )}
       {me.isDemo && !mini && (
-        <MapMarker anchor="top" layer={2} map={map} position={me}>
+        <MapMarker anchor="top" layer={6} map={map} position={me}>
           <span className="bf-me-tag">demo</span>
         </MapMarker>
       )}

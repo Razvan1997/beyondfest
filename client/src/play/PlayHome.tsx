@@ -50,8 +50,17 @@ function Festival() {
     void queryClient.invalidateQueries({ queryKey: ['player-inventory'] })
   }, [queryClient])
   const refreshQuests = useCallback(() => void queryClient.invalidateQueries({ queryKey: questsKey }), [queryClient])
-  const refreshDuels = useCallback(() => void queryClient.invalidateQueries({ queryKey: duelsKey }), [queryClient])
-  const refreshExchange = useCallback(() => void queryClient.invalidateQueries({ queryKey: exchangeKey }), [queryClient])
+  // A duel that ends without a winner, or an exchange decided at the stand, unlocks or hands over
+  // what the participant holds while their own screen for it may be closed: the pockets reload too.
+  const refreshDuels = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: duelsKey })
+    void queryClient.invalidateQueries({ queryKey: ['duel-options'] })
+    refreshPlayers()
+  }, [queryClient, refreshPlayers])
+  const refreshExchange = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: exchangeKey })
+    refreshPlayers()
+  }, [queryClient, refreshPlayers])
   const live = useGameHub('player', {
     worldChanged: refreshWorld,
     leaderboardChanged: refreshPlayers,
@@ -154,6 +163,7 @@ function Festival() {
             )
           }
           me={location.position}
+          meLook={me.data?.avatar ?? null}
           onClose={() => setView('camera')}
           onSelect={setTargetId}
           selectedId={targetId}
