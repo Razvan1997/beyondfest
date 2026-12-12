@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import AvatarSheetPage from './AvatarSheetPage'
+import LightBeamSheetPage from './LightBeamSheetPage'
 import MapFigureSheetPage from './MapFigureSheetPage'
 import MarkerRenderPage from './MarkerRenderPage'
 import ModelPreviewPage from './ModelPreviewPage'
@@ -24,6 +25,9 @@ const page = query.has('marker') ? (
   <MapFigureSheetPage />
 ) : (query.get('key') ?? '').startsWith('avatar') ? (
   <AvatarSheetPage />
+) : query.get('key') === 'light-beam' ? (
+  // The light beam over the chest, the tokens and a character, composited over a camera-like picture.
+  <LightBeamSheetPage />
 ) : query.get('key') === 'reward-items' ? (
   // The prizes (RewardItem.tsx), each as the reward of an open chest, with the room around it measured.
   <RewardSheetPage />

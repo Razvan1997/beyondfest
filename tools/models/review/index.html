@@ -126,9 +126,9 @@ figure.zoomed .sheet img { max-width: none; }
 <div class="page">
 
   <header class="top">
-    <div class="stamp">12 decembrie · actualizat la 14:50</div>
+    <div class="stamp">12 decembrie · actualizat la 15:12</div>
     <h1>Resurse 3D pentru AR</h1>
-    <p class="lead">Modelele care apar în camera telefonului, fiecare cu foile ei de contact. <strong>La 14:41 owner-ul le-a văzut pe toate și a spus că par ok; Mira și Leo (sus) au venit după.</strong> Ce rămâne de judecat pe telefon: mărimile machetelor în cameră și lizibilitatea pe harta reală.</p>
+    <p class="lead">Modelele care apar în camera telefonului, fiecare cu foile ei de contact. <strong>La 14:41 owner-ul le-a văzut pe toate și a spus că par ok; raza de lumină, Mira și Leo (sus) au venit după.</strong> Ce rămâne de judecat pe telefon: mărimile machetelor în cameră și lizibilitatea pe harta reală.</p>
   </header>
 
   <ol class="howto" aria-label="Cum lași review">
@@ -138,6 +138,7 @@ figure.zoomed .sheet img { max-width: none; }
   </ol>
 
   <nav class="rail" aria-label="Resurse și starea lor">
+    <a href="#light-beam" data-state="todo"><span class="dot"></span><span class="key-name">raza de lumină</span><small>de văzut</small></a>
     <a href="#npc-more" data-state="todo"><span class="dot"></span><span class="key-name">Mira și Leo</span><small>de văzut</small></a>
     <a href="#map-figure" data-state="ok"><span class="dot"></span><span class="key-name">tu pe hartă</span><small>aprobat</small></a>
     <a href="#items" data-state="ok"><span class="dot"></span><span class="key-name">obiecte din cufere</span><small>aprobat</small></a>
@@ -161,6 +162,35 @@ figure.zoomed .sheet img { max-width: none; }
   </section>
 
   <main class="cards">
+
+    <article class="card" id="light-beam" data-state="todo">
+      <div class="card-head">
+        <h2>Raza de lumină de deasupra obiectului</h2>
+        <span class="key">LightBeam</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Ce e</dt><dd>coloană de lumină transparentă, 7 m înălțime, care iese din obiectul de pe podea</dd></div>
+        <div><dt>Culori</dt><dd>lime la cufăr, aurie la jetoane, violet la personaje</dd></div>
+        <div><dt>Mișcare</dt><dd>benzi moi care urcă și un inel care pulsează pe podea; se oprește la „mișcare redusă”</dd></div>
+        <div><dt>Cost</dt><dd>128 de triunghiuri, un singur material, fără texturi</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> se vede de departe și nu acoperă cufărul? Imaginile sunt compuse peste o imagine care imită camera, cum face Chrome în AR, dar nu sunt camera reală: vizibilitatea ziua și seara, la 10 și 25 m, se judecă pe telefon. Violetul se vede cel mai slab de departe.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Peste cameră</b> · cufăr, jetoane și DJ, la 2 m, 10 m, 25 m și din interiorul razei; stâlpii albi au înălțimea unui om</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/light-beam-1.png" alt="Raza de lumină lime peste cufăr, aurie peste jetoane și violet peste robot, compusă peste o imagine de festival, de aproape, de la 10 și de la 25 de metri și din interior"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Cufărul prin rază</b> · mișcare redusă, cufărul fără rază ca referință, cufărul deschis cu lumina lui, robotul cu raza îngustă și lată, privit de sus</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/light-beam-5.png" alt="Cufărul cu și fără rază, cufărul deschis în rază, robotul în raza de 0,35 și 0,6 metri și cufărul privit de sus"></div>
+      </figure>
+    </article>
 
     <article class="card" id="npc-more" data-state="todo">
       <div class="card-head">
