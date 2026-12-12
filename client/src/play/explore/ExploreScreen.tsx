@@ -5,6 +5,7 @@ import { ClaimAction, RewardCard } from '@/play/Collect'
 import type { ClaimResult } from '@/play/game'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import { distanceMeters, type PlayerLocation } from '@/play/position'
+import { NpcTalk } from '@/play/quests/NpcTalk'
 import { reportClientEvent } from '@/shared/clientLog'
 import { PrimaryButton } from '@/shared/ui'
 import { resourceKindLabel, type Festival, type MapSpawn } from '@/shared/world'
@@ -259,7 +260,12 @@ export default function ExploreScreen({
         </p>
       ) : inReach ? (
         <div className="flex flex-col gap-2.5" ref={claimArea}>
-          <ClaimAction location={location} onClaimed={onClaimed} spawn={spawn} />
+          {/* A character is talked to, here and only here; everything else is opened or picked up. */}
+          {spawn.kind === 'Npc' ? (
+            <NpcTalk key={spawn.id} location={location} onGuide={setTarget} spawn={spawn} spawns={spawns} />
+          ) : (
+            <ClaimAction location={location} onClaimed={onClaimed} spawn={spawn} />
+          )}
           {canOfferFloor && (
             <button className={secondaryButton} onClick={enterFloor} type="button">
               <FloorIcon />
@@ -334,7 +340,8 @@ export default function ExploreScreen({
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col items-start gap-2">
             <AvatarBadge avatar={avatar} live={live} nickname={me?.nickname} onOpen={onOpenProfile} />
-            <div className="flex items-center gap-2">
+            {/* Wraps: next to the mini-map a phone has room for about three of these in a row. */}
+            <div className="flex flex-wrap items-center gap-2">
               <TokenBadge onOpen={onOpenInventory} />
               <RoundButton label="Clasament" onClick={onOpenLeaderboard}>
                 <PodiumIcon />

@@ -2,6 +2,7 @@ import { describeError } from '@/api/client'
 import { useClaim, type ClaimResult, type OwnedItem, type OwnedPrize } from '@/play/game'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import { distanceMeters, nextTo, type PlayerLocation } from '@/play/position'
+import { QuestNote } from '@/play/quests/QuestNote'
 import { PrimaryButton } from '@/shared/ui'
 import { formatTokens, type MapSpawn } from '@/shared/world'
 
@@ -158,6 +159,8 @@ export function RewardCard({ result, title, onClose }: { result: ClaimResult; ti
             <PrizeRow key={prize.id} prize={prize} />
           ))}
         </ul>
+        {/* When the object belongs to a mission: one more counted, or the mission completed and what it gave. */}
+        <QuestNote result={result} />
         <p className="mt-4 flex items-baseline justify-between border-t border-border pt-3">
           <span className="text-sm text-muted-foreground">Ai acum</span>
           <span className="font-mono text-2xl font-bold text-wealth tabular-nums">{formatTokens(result.wealth)}</span>

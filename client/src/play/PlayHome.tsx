@@ -21,6 +21,7 @@ import { toMapSpawns } from '@/play/map/spawns'
 import { PocketSheet, WealthChip, type PocketTab } from '@/play/Pockets'
 import { distanceMeters, usePlayerLocation } from '@/play/position'
 import { questsKey } from '@/play/quests/quests'
+import { QuestButton, QuestSheet } from '@/play/quests/QuestSheet'
 import { clearSession, useSession, withSession } from '@/shared/session'
 import { PrimaryButton, Wordmark } from '@/shared/ui'
 
@@ -68,6 +69,7 @@ function Festival() {
   const [pocket, setPocket] = useState<PocketTab | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [exchangeOpen, setExchangeOpen] = useState(false)
+  const [questsOpen, setQuestsOpen] = useState(false)
   // The avatar editor: opened from the profile, and once by itself for a participant without an avatar.
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [avatarPutOff, setAvatarPutOff] = useState(false)
@@ -119,9 +121,12 @@ function Festival() {
         <ExploreScreen
           avatar={me.data?.avatar ? <AvatarPortrait look={me.data.avatar} size={40} /> : undefined}
           extraBadges={
-            <RoundButton label="Premii" onClick={() => setExchangeOpen(true)}>
-              <GiftIcon />
-            </RoundButton>
+            <>
+              <QuestButton onOpen={() => setQuestsOpen(true)} />
+              <RoundButton label="Premii" onClick={() => setExchangeOpen(true)}>
+                <GiftIcon />
+              </RoundButton>
+            </>
           }
           festival={world.data.festival}
           live={live}
@@ -188,6 +193,9 @@ function Festival() {
         />
       )}
       {exchangeOpen && <ExchangeScreen onClose={() => setExchangeOpen(false)} />}
+      {questsOpen && (
+        <QuestSheet onClose={() => setQuestsOpen(false)} onGuide={setTargetId} position={location.position} spawns={spawns} />
+      )}
       <DuelLayer me={me.data} />
       {profileOpen && (
         <ProfileSheet
