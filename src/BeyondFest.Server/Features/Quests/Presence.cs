@@ -60,13 +60,23 @@ public sealed class PresenceTracker
             : TimeSpan.Zero;
 
     public void Forget(Guid questId, Guid playerId) => _stays.TryRemove((questId, playerId), out _);
+
+    /// <summary>Drops the participant's stays for every quest not in <paramref name="questIds"/>: finished, closed or out of places.</summary>
+    public void ForgetAllBut(Guid playerId, IReadOnlySet<Guid> questIds)
+    {
+        foreach (var key in _stays.Keys.Where(key => key.PlayerId == playerId && !questIds.Contains(key.QuestId)))
+        {
+            _stays.TryRemove(key, out _);
+        }
+    }
 }
 
 /// <summary>
 /// Estimates the distance a participant walks from the positions the phone reports. There is no
 /// pedometer in a browser, and a number sent by the phone would be the phone's word, not the
 /// server's. Only the last counted point of each participant is kept, in memory.
-/// A segment counts only when it is short in time, longer than the GPS noise and at walking speed.
+/// A segment counts only when it is short in time, longer than the noise of both fixes together, and
+/// every sample on the way came at walking speed from the one before.
 /// </summary>
 public sealed class StepTracker
 {
@@ -80,11 +90,15 @@ public sealed class StepTracker
 
     public const double MetersPerStep = 0.75;
 
-    private readonly Dictionary<Guid, Anchor> _anchors = [];
+    /// <summary>One segment counts at most this many seconds of walking at <see cref="MaxSpeedMetersPerSecond"/>.</summary>
+    public const double MaxSegmentSeconds = 10;
+
+    private readonly Dictionary<Guid, Track> _tracks = [];
 
     private readonly Lock _gate = new();
 
-    private readonly record struct Anchor(LatLng Point, DateTime AtUtc, double AccuracyMeters);
+    /// <summary>The last counted point, and the last sample, of one participant.</summary>
+    private readonly record struct Track(LatLng Anchor, double AnchorAccuracy, DateTime AnchorUtc, LatLng Last, DateTime LastUtc);
 
     public static int StepsFor(double meters) => (int)Math.Floor(meters / MetersPerStep);
 
@@ -96,23 +110,39 @@ public sealed class StepTracker
     {
         lock (_gate)
         {
-            if (!_anchors.TryGetValue(playerId, out var anchor) || now - anchor.AtUtc > MaxGap || now < anchor.AtUtc)
+            if (!_tracks.TryGetValue(playerId, out var track) || now - track.LastUtc > MaxGap || now < track.LastUtc)
             {
-                _anchors[playerId] = new Anchor(point, now, accuracyMeters);
+                _tracks[playerId] = new Track(point, accuracyMeters, now, point, now);
                 return (0, now);
             }
 
-            var seconds = (now - anchor.AtUtc).TotalSeconds;
-            var meters = Geo.DistanceMeters(anchor.Point, point);
-
-            // Standing still: the point stays where it was, so slow steps add up once they pass the noise.
-            if (seconds <= 0 || meters < Math.Max(MinMoveMeters, Math.Max(anchor.AccuracyMeters, accuracyMeters)))
+            var sinceLast = (now - track.LastUtc).TotalSeconds;
+            if (sinceLast <= 0)
             {
-                return (0, anchor.AtUtc);
+                // The same moment twice: nothing new happened.
+                return (0, track.AnchorUtc);
             }
 
-            _anchors[playerId] = new Anchor(point, now, accuracyMeters);
-            return meters / seconds <= MaxSpeedMetersPerSecond ? (meters, anchor.AtUtc) : (0, anchor.AtUtc);
+            // Too fast from the sample before: a jump of the GPS (or a ride). Nothing counts, and the walk starts again here.
+            if (Geo.DistanceMeters(track.Last, point) / sinceLast > MaxSpeedMetersPerSecond)
+            {
+                _tracks[playerId] = new Track(point, accuracyMeters, now, point, now);
+                return (0, now);
+            }
+
+            // Standing still: two fixes of one spot can be as far apart as both their errors together.
+            // The counted point stays, so slow steps add up once they pass the noise.
+            var meters = Geo.DistanceMeters(track.Anchor, point);
+            if (meters < Math.Max(MinMoveMeters, track.AnchorAccuracy + accuracyMeters))
+            {
+                _tracks[playerId] = track with { Last = point, LastUtc = now };
+                return (0, track.AnchorUtc);
+            }
+
+            var seconds = (now - track.AnchorUtc).TotalSeconds;
+            var counted = Math.Min(meters, MaxSpeedMetersPerSecond * Math.Min(seconds, MaxSegmentSeconds));
+            _tracks[playerId] = new Track(point, accuracyMeters, now, point, now);
+            return (counted, track.AnchorUtc);
         }
     }
 
@@ -120,7 +150,7 @@ public sealed class StepTracker
     {
         lock (_gate)
         {
-            _anchors.Remove(playerId);
+            _tracks.Remove(playerId);
         }
     }
 }
@@ -174,7 +204,11 @@ public static class QuestPositions
                 && (quest.ObjectiveKind == ObjectiveKind.Attend || quest.ObjectiveKind == ObjectiveKind.Steps)
                 && quest.Status == QuestStatus.Published
                 && !db.QuestCompletions.Any(c => c.QuestId == quest.Id && c.PlayerId == playerId)
+                && db.QuestCompletions.Count(c => c.QuestId == quest.Id) < quest.MaxWinners
             select new { Quest = quest, acceptance.AcceptedUtc }).ToListAsync(cancellation);
+
+        // Stays of quests no longer under way (finished, closed, out of places) are not kept.
+        presence.ForgetAllBut(playerId, mine.Where(row => row.Quest.ObjectiveKind == ObjectiveKind.Attend).Select(row => row.Quest.Id).ToHashSet());
 
         var finished = false;
         if (mine.Count > 0)
@@ -182,6 +216,7 @@ public static class QuestPositions
             var festival = await db.Festivals.AsNoTracking().Include(f => f.Zones).SingleAsync(f => f.Id == festivalId, cancellation);
             var point = new LatLng(sample.Lat, sample.Lng);
             var inFestival = Geo.IsInside(point, festival.Perimeter);
+            var inForbidden = festival.Zones.Any(z => z.IsActive && z.Kind == ZoneKind.Forbidden && Geo.IsInside(point, z.Polygon));
 
             foreach (var row in mine.Where(row => row.Quest.ObjectiveKind == ObjectiveKind.Attend))
             {
@@ -189,7 +224,7 @@ public static class QuestPositions
                 var zone = festival.Zones.FirstOrDefault(z => z.Id == quest.ZoneId);
 
                 // Outside the window, outside the festival or outside the zone: the stay ends here.
-                var inside = quest.IsOpenAt(now) && inFestival && zone is not null && Geo.IsInside(point, zone.Polygon);
+                var inside = quest.IsOpenAt(now) && inFestival && !inForbidden && zone is not null && Geo.IsInside(point, zone.Polygon);
                 var stay = presence.Observe(quest.Id, playerId, inside, now);
                 if (inside && stay >= TimeSpan.FromMinutes(quest.TargetCount))
                 {

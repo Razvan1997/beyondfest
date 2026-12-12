@@ -139,8 +139,16 @@ public static class QuestProgress
     /// holds the write lock: the completion row, the tokens and the prize are saved together.
     /// </summary>
     public static async Task<bool> GrantOnceAsync(
-        AppDbContext db, Quest quest, Guid playerId, DateTime now, CancellationToken cancellation)
+        AppDbContext db, Quest quest, Guid playerId, DateTime now, CancellationToken cancellation, DateTime? doneAtUtc = null)
     {
+        // Read again here, under the caller's write lock: the organizer may have closed the quest since
+        // the caller read it. The objective must have been met while the quest was open.
+        var current = await db.Quests.AsNoTracking().SingleOrDefaultAsync(q => q.Id == quest.Id, cancellation);
+        if (current is null || !current.IsOpenAt(doneAtUtc ?? now))
+        {
+            return false;
+        }
+
         // Checked here, not left to the UNIQUE index: the request around us must not fail because of it.
         if (await db.QuestCompletions.AnyAsync(c => c.QuestId == quest.Id && c.PlayerId == playerId, cancellation))
         {
