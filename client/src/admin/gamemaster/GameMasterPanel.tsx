@@ -73,7 +73,10 @@ export default function GameMasterPanel() {
     )
   }
 
-  const { scenarios, drafts, quests, rules } = state.data
+  const { scenarios, drafts, quests, rules, serverUtc } = state.data
+  // What each character offers right now. A character has one quest at a time, so approving
+  // another one for it closes this one: the organizer is told before deciding, not after.
+  const offered = quests.filter((quest) => quest.status === 'Published' && Date.parse(quest.endsUtc) > Date.parse(serverUtc))
   const newestFirst = [...drafts].sort((a, b) => Date.parse(b.createdUtc) - Date.parse(a.createdUtc))
   const waiting = newestFirst.filter((draft) => draft.status === 'Pending')
   const decided = newestFirst.filter((draft) => draft.status !== 'Pending')
@@ -92,7 +95,7 @@ export default function GameMasterPanel() {
       </p>
 
       <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Composer onCreated={setFreshId} rules={rules} scenarios={scenarios} world={world.data} />
+        <Composer offered={offered} onCreated={setFreshId} rules={rules} scenarios={scenarios} world={world.data} />
 
         <div className="flex min-w-0 flex-col gap-4">
           <h2 className={eyebrow}>Drafturi care așteaptă decizia ta</h2>
@@ -102,7 +105,14 @@ export default function GameMasterPanel() {
             </p>
           )}
           {waiting.map((draft) => (
-            <DraftCard draft={draft} fresh={draft.id === freshId} key={draft.id} rules={rules} world={world.data} />
+            <DraftCard
+              draft={draft}
+              fresh={draft.id === freshId}
+              key={draft.id}
+              replaces={offered.find((quest) => quest.npcName === draft.npcName)}
+              rules={rules}
+              world={world.data}
+            />
           ))}
         </div>
       </div>
@@ -175,6 +185,8 @@ type ComposerProps = {
   scenarios: QuestScenario[]
   rules: QuestRules
   world: AdminWorld | undefined
+  /** The quests the characters offer right now. */
+  offered: PublishedQuest[]
   onCreated: (draftId: string) => void
 }
 
@@ -183,7 +195,7 @@ type ComposerProps = {
  * Master in demo mode), or a mission the organizer writes by hand. Both end as a draft in front
  * of the same validator.
  */
-function Composer({ scenarios, rules, world, onCreated }: ComposerProps) {
+function Composer({ scenarios, rules, world, offered, onCreated }: ComposerProps) {
   const [way, setWay] = useState<'scenario' | 'write'>('scenario')
   const tab = (active: boolean) =>
     active
@@ -205,7 +217,7 @@ function Composer({ scenarios, rules, world, onCreated }: ComposerProps) {
         <ScenarioComposer onCreated={onCreated} scenarios={scenarios} />
       </div>
       <div className={way === 'write' ? 'min-w-0' : 'hidden'}>
-        <MissionForm onCreated={onCreated} rules={rules} world={world} />
+        <MissionForm offered={offered} onCreated={onCreated} rules={rules} world={world} />
       </div>
     </div>
   )
@@ -383,10 +395,12 @@ type DraftCardProps = {
   world: AdminWorld | undefined
   /** Just created: it rises into place so the eye finds it. */
   fresh: boolean
+  /** The quest its character offers now: approving this draft closes it. */
+  replaces: PublishedQuest | undefined
 }
 
 /** One draft: what it proposes, why, what the validator says, and the organizer's two buttons. */
-function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
+function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
   const approve = useDecideDraft('approve')
   const reject = useDecideDraft('reject')
   const { content } = draft
@@ -464,6 +478,13 @@ function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
         {failure && (
           <p className="text-sm font-semibold text-destructive" role="alert">
             {describeError(failure)}
+          </p>
+        )}
+
+        {valid && replaces && (
+          <p className="rounded-xl border border-warn/60 bg-warn/10 px-3.5 py-2.5 text-[13px] leading-snug font-semibold text-warn">
+            {replaces.npcName} oferă acum „{replaces.title}”. Un personaj are o singură misiune: dacă o aprobi pe aceasta, cea de acum se
+            închide.
           </p>
         )}
 

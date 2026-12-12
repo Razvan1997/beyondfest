@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { describeError } from '@/api/client'
 import type { AdminWorld } from '@/shared/world'
-import { useWriteDraft, type QuestRules } from './gamemaster'
+import { useWriteDraft, type PublishedQuest, type QuestRules } from './gamemaster'
 
 const eyebrow = 'text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase'
 // 16 px text everywhere: with a smaller one Safari zooms the page when a field is tapped.
@@ -24,6 +24,8 @@ type MissionFormProps = {
   /** The festival as the organizer has it: who is on the map, the zones, the catalog, the prizes. */
   world: AdminWorld | undefined
   rules: QuestRules
+  /** The quests the characters offer right now: a character has one at a time. */
+  offered: PublishedQuest[]
   /** The server saved the mission as a draft; its card shows the validator's verdict. */
   onCreated: (draftId: string) => void
 }
@@ -33,7 +35,7 @@ type MissionFormProps = {
  * choices, the server saves them as a draft and the same validator judges it. The draft is
  * published only by the organizer's approval, like any other.
  */
-export default function MissionForm({ world, rules, onCreated }: MissionFormProps) {
+export default function MissionForm({ world, rules, offered, onCreated }: MissionFormProps) {
   const write = useWriteDraft()
   const id = useId()
 
@@ -59,6 +61,7 @@ export default function MissionForm({ world, rules, onCreated }: MissionFormProp
   // Until the organizer picks: the first character, and the zone that character stands in.
   const npcKey = npcChoice ?? characters[0]?.resourceKey ?? ''
   const npc = characters.find((spawn) => spawn.resourceKey === npcKey)
+  const current = offered.find((quest) => quest.npcName === npc?.name)
   const zoneKey = zoneChoice ?? zones.find((zone) => zone.id === npc?.zoneId)?.key ?? zones[0]?.key ?? ''
   const resourceKey = resourceChoice ?? collectibles[0]?.key ?? ''
 
@@ -151,6 +154,11 @@ export default function MissionForm({ world, rules, onCreated }: MissionFormProp
               </option>
             ))}
           </select>
+        )}
+        {current && (
+          <p className="text-[13px] leading-snug font-semibold text-warn">
+            Oferă acum „{current.title}”. Un personaj are o singură misiune: când o aprobi pe cea nouă, cea de acum se închide.
+          </p>
         )}
       </Field>
 
