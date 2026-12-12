@@ -60,7 +60,7 @@ type QuestRewardProps = {
   quest: Quest
   /** `promised`: what the mission gives. `received`: what the server gave when it was completed. */
   mode: 'promised' | 'received'
-  /** The number jumps in (the completion moment). */
+  /** The number jumps in and the lines are centred (the completion moment). */
   lively?: boolean
 }
 
@@ -71,9 +71,10 @@ type QuestRewardProps = {
 export function QuestReward({ quest, mode, lively = false }: QuestRewardProps) {
   const prize = quest.rewardPrize
   const prizeMissed = mode === 'received' && prize !== null && !quest.rewardPrizeGranted
+  const row = `flex items-center gap-2 ${lively ? 'justify-center' : ''}`
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="flex items-center gap-2">
+      <p className={row}>
         <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-wealth">
           <span className="size-2.5 rounded-full bg-wealth" />
         </span>
@@ -82,20 +83,27 @@ export function QuestReward({ quest, mode, lively = false }: QuestRewardProps) {
         </span>
       </p>
       {prize && !prizeMissed && (
-        <p className="flex items-center gap-2 text-sm">
-          <span className="flex size-6 shrink-0 items-center justify-center">
-            <SpawnArt assetKey={prize.assetKey} kind="Collectible" size={24} />
+        <p className={`${row} text-sm`}>
+          <span className="flex size-8 shrink-0 items-center justify-center">
+            <SpawnArt assetKey={prize.assetKey} kind="Collectible" size={32} />
           </span>
-          <span className="min-w-0">
-            <span className="font-bold">{prize.name}</span>
-            <span className="text-muted-foreground"> · {prize.sponsor}</span>
-            {mode === 'promised' && <span className="text-muted-foreground"> · cât ține stocul</span>}
-            {prize.isDemo && <span className="font-semibold text-warn"> · premiu demo</span>}
+          <span className="min-w-0 text-left leading-tight">
+            <span className="block">
+              <span className="font-bold">{prize.name}</span>
+              <span className="text-muted-foreground"> · {prize.sponsor}</span>
+            </span>
+            {(prize.isDemo || mode === 'promised') && (
+              <span className="block text-[12px]">
+                {mode === 'promised' && <span className="text-muted-foreground">cât ține stocul</span>}
+                {mode === 'promised' && prize.isDemo && <span className="text-muted-foreground"> · </span>}
+                {prize.isDemo && <span className="font-semibold text-warn">premiu demo</span>}
+              </span>
+            )}
           </span>
         </p>
       )}
       {prizeMissed && prize && (
-        <p className="text-sm text-muted-foreground">
+        <p className={`text-sm text-muted-foreground ${lively ? 'text-center' : ''}`}>
           {prize.name} nu mai era pe stoc: ai primit doar jetoanele.
         </p>
       )}

@@ -150,6 +150,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
           {describeError(accept.error)}
         </p>
       )}
+      {!position && <p className="text-sm text-muted-foreground">Nu știm unde ești acum, deci nu putem trimite acceptul. Pornește GPS-ul sau locația demo.</p>}
       <PrimaryButton
         busy={accept.isPending}
         className="h-[52px]!"

@@ -125,10 +125,10 @@ function Festival() {
           avatar={me.data?.avatar ? <AvatarPortrait look={me.data.avatar} size={40} /> : undefined}
           extraBadges={
             <>
+              <QuestButton onOpen={() => setQuestsOpen(true)} />
               <RoundButton label="Premii" onClick={() => setExchangeOpen(true)}>
                 <GiftIcon />
               </RoundButton>
-              <QuestButton onOpen={() => setQuestsOpen(true)} />
             </>
           }
           festival={world.data.festival}

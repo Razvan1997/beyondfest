@@ -57,7 +57,7 @@ export function QuestSheet({ spawns, position, onGuide, onClose }: QuestSheetPro
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-xl leading-tight font-extrabold">Misiuni</h2>
-            <p className="truncate text-[13px] text-muted-foreground">Le primești de la personajele festivalului.</p>
+            <p className="truncate text-[13px] text-muted-foreground">Ți le dau personajele festivalului.</p>
           </div>
           <button aria-label="Închide" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground" onClick={onClose} type="button">
             <svg aria-hidden fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="2.4" viewBox="0 0 24 24" width="20">
