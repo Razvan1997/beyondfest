@@ -41,9 +41,17 @@ public sealed record SpawnMarker(
 
 /// <summary>
 /// A snapshot of what participants can see. <c>ServerUtc</c> is the only clock the game goes by.
+/// <c>Announcements</c>: the organizer's notes on the map that are shown at this moment.
+/// <c>NextChangeUtc</c>: the next moment at which this snapshot changes by itself (a chest's hour
+/// comes, an announcement starts or stops being shown), or null; the client reads the world again then.
 /// </summary>
 public sealed record WorldResponse(
-    FestivalView Festival, IReadOnlyList<ZoneView> Zones, IReadOnlyList<SpawnMarker> Spawns, DateTime ServerUtc);
+    FestivalView Festival,
+    IReadOnlyList<ZoneView> Zones,
+    IReadOnlyList<SpawnMarker> Spawns,
+    DateTime ServerUtc,
+    IReadOnlyList<AnnouncementView> Announcements,
+    DateTime? NextChangeUtc);
 
 public static class WorldEndpoints
 {
@@ -91,6 +99,15 @@ public static class WorldEndpoints
                 .Select(group => new { SpawnId = group.Key, Count = group.Count() })
                 .ToDictionaryAsync(row => row.SpawnId, row => row.Count, cancellation);
 
+        var announcements = await AnnouncementEndpoints.LoadAsync(db, festival.Id, cancellation);
+
+        // What changes by the clock alone: hours still to come of what this participant can see.
+        var upcoming = spawns.Select(spawn => spawn.AvailableFromUtc)
+            .Concat(announcements.Select(announcement => announcement.VisibleFromUtc))
+            .Concat(announcements.Select(announcement => announcement.VisibleUntilUtc))
+            .Where(moment => moment > now)
+            .ToList();
+
         return TypedResults.Ok(new WorldResponse(
             ToView(festival),
             ToViews(festival.Zones.Where(zone => zone.IsActive)),
@@ -98,7 +115,9 @@ public static class WorldEndpoints
                 .Select(spawn => ToMarker(spawn, claimed.Contains(spawn.Id), opened.GetValueOrDefault(spawn.Id), now))
                 .OfType<SpawnMarker>()
                 .ToList(),
-            now));
+            now,
+            announcements.Where(announcement => announcement.IsVisibleAt(now)).Select(AnnouncementEndpoints.ToView).ToList(),
+            upcoming.Count == 0 ? null : upcoming.Min()));
     }
 
     /// <summary>The festival of the caller's session, with its zones.</summary>

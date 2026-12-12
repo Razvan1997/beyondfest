@@ -59,7 +59,10 @@ public sealed record SpawnView(
 /// </summary>
 public sealed record WorldStats(int Players, int Claims, int DemoLocationClaims, int PrizesGranted);
 
-/// <summary>The editable world: everything, including zones that are switched off and unpublished drafts.</summary>
+/// <summary>
+/// The editable world: everything, including zones that are switched off and unpublished drafts.
+/// <c>Announcements</c>: every announcement pinned on the map, also the ones not shown yet or no longer shown.
+/// </summary>
 public sealed record AdminWorldResponse(
     FestivalView Festival,
     IReadOnlyList<ZoneView> Zones,
@@ -70,7 +73,9 @@ public sealed record AdminWorldResponse(
     int UnpublishedChanges,
     WorldStats Stats,
     DateTime ServerUtc,
-    ClaimLimitRules ClaimLimits);
+    ClaimLimitRules ClaimLimits,
+    IReadOnlyList<AnnouncementView> Announcements,
+    AnnouncementRules AnnouncementRules);
 
 /// <summary>
 /// What the organizer puts in a chest: how many tokens and, optionally, one prize of the catalog.
@@ -296,7 +301,8 @@ public static class AdminWorldEndpoints
         return TypedResults.Ok(await SnapshotAsync(festival, db, time, cancellation));
     }
 
-    private static async Task<AdminWorldResponse> SnapshotAsync(
+    /// <summary>The organizer's whole view of the festival, read again from the database.</summary>
+    public static async Task<AdminWorldResponse> SnapshotAsync(
         Festival festival, AppDbContext db, TimeProvider time, CancellationToken cancellation)
     {
         var spawns = await db.Spawns.AsNoTracking()
@@ -350,7 +356,9 @@ public static class AdminWorldEndpoints
             views.Count(view => view.Status == SpawnStatus.Draft),
             stats,
             time.GetUtcNow().UtcDateTime,
-            new ClaimLimitRules(Catalog.MinChestClaims, Catalog.MaxChestClaims));
+            new ClaimLimitRules(Catalog.MinChestClaims, Catalog.MaxChestClaims),
+            (await AnnouncementEndpoints.LoadAsync(db, festival.Id, cancellation)).Select(AnnouncementEndpoints.ToView).ToList(),
+            new AnnouncementRules(Announcement.MaxTextLength));
     }
 
     private static CatalogEntryView ToEntry(ResourceDefinition resource) => new(

@@ -42,6 +42,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<QuestCompletion> QuestCompletions => Set<QuestCompletion>();
 
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // SQLite returns DateTime with Kind=Unspecified; without this the JSON would lose its "Z".
@@ -194,6 +196,22 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             completion.HasOne<Festival>().WithMany().HasForeignKey(c => c.FestivalId).OnDelete(DeleteBehavior.Restrict);
             completion.HasOne<Quest>().WithMany().HasForeignKey(c => c.QuestId).OnDelete(DeleteBehavior.Restrict);
             completion.HasOne<Player>().WithMany().HasForeignKey(c => c.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Announcement>(announcement =>
+        {
+            announcement.HasIndex(a => a.FestivalId);
+            // Whatever code path writes one: never empty, never longer than a map can show, never ending before it starts.
+            announcement.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Announcements_Text", $"length(\"Text\") >= 1 AND length(\"Text\") <= {Announcement.MaxTextLength}");
+                table.HasCheckConstraint(
+                    "CK_Announcements_Window",
+                    "\"VisibleFromUtc\" IS NULL OR \"VisibleUntilUtc\" IS NULL OR \"VisibleFromUtc\" < \"VisibleUntilUtc\"");
+            });
+            announcement.HasOne<Festival>().WithMany().HasForeignKey(a => a.FestivalId).OnDelete(DeleteBehavior.Restrict);
+            announcement.HasOne<Zone>().WithMany().HasForeignKey(a => a.ZoneId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

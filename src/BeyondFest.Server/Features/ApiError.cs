@@ -30,6 +30,9 @@ public enum ApiErrorCode
     SpawnInUse,
     SpawnNotYetAvailable,
     SpawnExhausted,
+    AnnouncementInvalid,
+    AnnouncementOutsideFestival,
+    AnnouncementNotFound,
 }
 
 /// <summary>
