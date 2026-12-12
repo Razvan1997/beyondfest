@@ -28,9 +28,10 @@ At a festival the crowd moves as one. Everyone piles up at the main stage at the
 | Tool | What it does |
 |---|---|
 | Live map | The festival and its zones (polygons); the same map the festival-goers see |
+| **Crowd now + "Trimite publicul aici"** | Each zone is tinted and labelled with how many festival-goers with the app open are in it right now (numbers only, last 90 s). One button sends the public to a quiet zone: a wave of chests and an announcement that every phone shows with a buzz. A card then shows what happened after the wave, measured on the server: chests opened, by how many people, the first after how long, the zone's count before and now |
 | Place, move, publish | Chests, characters and announcements. Hold and drag to move a resource; phones see it move at once. The server refuses any spot outside the authorized zones (Backstage is forbidden) |
 | Chest content | Tokens plus one prize, an opening time and a maximum number of openings |
-| Zones | Drawn with a finger, renamed, switched off. The server refuses edits that would break the prepared missions or leave an object in a forbidden zone |
+| Zones | Drawn corner by corner with clicks or taps, renamed, switched off. The server refuses edits that would break the prepared missions or leave an object in a forbidden zone |
 | Game Master (demo mode) | Pick a prepared scenario or write a mission → the server validates the draft → the organizer approves → a character offers it. Mission types: collect items, be present in a zone during a time window, walk a number of steps (estimated on the server from GPS distance), win duels in a row (tokens only). Any mission can be limited to the first N winners |
 | Prizes | A prize ladder (tokens → prize) with stock, and a stand view that scans the festival-goer's QR code |
 | Duel questions | Quiz questions written by the organizer, about the festival and its artists |
@@ -111,8 +112,8 @@ We state only what was checked. The build log, with times, is in [`docs/build/PL
 | **Built and covered by automated tests, checked in desktop Chrome at phone width, not yet confirmed on a phone** | the navigation map and guidance; the camera approach (light beam, distance, vibration); the 1–2 m AR reach rule; quiz duels with token and item stakes; the prize ladder and QR exchange at the stand; finger-drawn zones; presence, steps and duel-streak missions; "first N" winners; moving a resource by hold and drag; the camera mode for phones without AR |
 | **Simulated, and labelled in the interface** | The **AI Game Master runs in demo mode with prepared scenarios**: no AI model runs inside the product ("Mod demo — scenarii pregătite"). The demo location ("Locație demo") places you next to an object when you are not at the venue. The camera view without spatial tracking says so ("Cameră · fără tracking spațial"). The light beam shows an approximate direction (compass + GPS). In AR, the object's spot is an estimate from GPS + compass, a few metres off ("Loc estimat din GPS + busolă") |
 | **Fictional** | All demo data: artists, partners, prizes and participants. No real money anywhere |
-| **Not built yet** | **Per-zone counts:** the organizer sees festival-wide totals, not counts per zone or per stand. A real language model behind the Game Master (it would replace one component, `IQuestGenerator`). Reports for partners |
-| **Never kept** | **Position history.** The server holds only each person's last position, in memory; the database stores only derived results such as mission progress. The organizer sees nicknames, tokens and totals, never where someone is |
+| **Not built yet** | A real language model behind the Game Master (it would replace one component, `IQuestGenerator`). Reports for partners. A control-zone comparison that would show how much of a crowd move a wave causes (the card shows only what happened after it) |
+| **Never kept** | **Position history.** For the live crowd view the server holds only the zone each phone was last in and when, in memory, for 90 s; for missions, only the last position, in memory. The database stores only derived results such as mission progress. The organizer sees nicknames, tokens, totals and counts per zone (hidden under an anonymity threshold), never where someone is |
 
 ## Try it
 

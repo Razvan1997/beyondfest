@@ -14,3 +14,6 @@
 - [build 12 dec] O funcție de decor cerută în timpul zilei (avatarul) se face din piese pregătite în fundal și se leagă doar în timpul câștigat față de plan; se plătește din duel, niciodată din M2/M3.
 - [build 12 dec] Avatarul se arată 6–8 s ca „publicul de pe hartă, lângă premiu”, cu creatorul deja deschis și un avatar salvat ca rezervă; în pitch nu se pronunță „Snapchat” sau „Bitmoji”.
 - [build 12 dec] Pe harta participantului apare doar propria poziție; o mulțime de avataruri în film se etichetează „ilustrație”. Ce trebuie să apară în filme trebuie să fie pe ecran la capturile de la 17:15.
+- [build 12 dec] Funcția „wow” pentru organizator se arată ca buclă reală la scară mică (vede → apasă → efect măsurat), nu ca efect simulat la scară mare: o simulare care răspunde la premii arată ipoteza noastră, nu rezultatul.
+- [build 12 dec] Numărul pe zonă se etichetează „festivalieri cu aplicația deschisă”, cu partea din locația demo afișată separat; pragul de anonimat e o setare afișată în legendă, nu ascunsă.
+- [build 12 dec] O funcție nouă de demo înlocuiește un pas existent din pitch (butonul în loc de plasarea manuală), nu adaugă secunde; cardul de impact spune „după val”, niciodată „valul a adus” (cauzalitatea: „zonă de control la pilot”).

@@ -17,5 +17,6 @@
 - [build 12 dec] Rândurile din seed au `Key` stabil cu UNIQUE (FestivalId, Key) și Guid-uri deterministe (`SeedIds.For`); scenariile și testele trimit la chei.
 - [build 12 dec] Vederea de admin are rută separată (`/api/admin/world`); niciodată un DTO a cărui formă depinde de rol.
 - [build 12 dec] Zonele (cel mult 10) se citesc din DB la fiecare verificare, fără cache; JSON-ul poligonului se scrie și se citește într-un singur loc (`PolygonConverter`).
-- [build 12 dec] Erorile de domeniu sunt `ApiError {code, message, suggestions}` tipat, vizibil în `schema.d.ts` (decizia asistentului principal, peste propunerea cu ProblemDetails + extensie); clientul decide după `code`. Erorile de cadru rămân ProblemDetails.
+- [build 12 dec] Erorile de domeniu sunt `ApiError {code, message, suggestions}` tipat, vizibil în `schema.d.ts` (decizia asistentului principal, peste propunerea cu ProblemDetails + extensie); clientul decide după `code`. Erorile de cadru rămân ProblemDetails. O funcție nouă își primește codurile ei (`WaveNotFound`, `WaveInvalid`), nu coduri din alt domeniu.
 - [build 12 dec] Release-ul și laptopul de rezervă au nevoie de `Auth__JwtSigningKey` și `Auth__AdminPassword` ca variabile de mediu; fără ele serverul refuză să pornească.
+- [build 12 dec] Contoare care expiră în timp (mulțimea pe zone): adminul face polling la 5 s cât tab-ul e vizibil, SignalR nu ajută. Un build pentru baza demo live pornește întâi pe o copie a fișierului (schimbarea de model oprește serverul Production).
