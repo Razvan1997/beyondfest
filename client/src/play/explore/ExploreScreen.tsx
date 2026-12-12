@@ -16,6 +16,8 @@ import {
   besideTarget,
   candidates,
   cardinal,
+  closedLine,
+  defaultTarget,
   formatDistance,
   tooCloseToPoint,
   turnDegrees,
@@ -155,9 +157,11 @@ export default function ExploreScreen({
   // A chest that is opening, or an object standing on the floor in AR, stays on screen whatever
   // happens to the list meanwhile: the 3D view must not be taken away under an animation or a session.
   const held = opening?.spawn ?? floorSpawn
-  const active = held ? { spawn: held, distance: position ? distanceMeters(position, held.position) : null } : (wanted ?? list[0] ?? null)
+  const active = held ? { spawn: held, distance: position ? distanceMeters(position, held.position) : null } : (wanted ?? defaultTarget(list))
   const spawn = active?.spawn ?? null
   const distance = active?.distance ?? null
+  // A chest picked on purpose that cannot be opened now: shown with why, and nothing to tap.
+  const closedNow = spawn ? closedLine(spawn) : null
   const inReach = Boolean(held) || (spawn !== null && distance !== null && distance <= spawn.radiusMeters)
 
   // A few metres away the position is too rough to say which way the thing is: no arrow, only "close".
@@ -171,15 +175,16 @@ export default function ExploreScreen({
 
   // The light beams of the walk: the target, bright, and at most two other things close by, faint.
   const accuracy = position?.accuracyMeters ?? 0
-  const beamTargets = useMemo<BeamTarget[]>(() => {
-    if (!spawn || !position || inReach) return []
-    const main = { spawn, bearing: bearingDegrees(position, spawn.position), distance: distanceMeters(position, spawn.position), main: true }
-    const others = list
-      .filter((entry) => entry.spawn.id !== spawn.id && entry.distance !== null && entry.distance <= NEARBY_BEAM_METERS && entry.distance > entry.spawn.radiusMeters)
-      .slice(0, 2)
-      .map((entry) => ({ spawn: entry.spawn, bearing: bearingDegrees(position, entry.spawn.position), distance: entry.distance ?? 0, main: false }))
-    return [main, ...others]
-  }, [spawn, position, inReach, list])
+  const beamTargets: BeamTarget[] =
+    !spawn || !position || inReach
+      ? []
+      : [
+          { spawn, bearing: bearingDegrees(position, spawn.position), distance: distanceMeters(position, spawn.position), main: true },
+          ...list
+            .filter((entry) => entry.spawn.id !== spawn.id && !entry.spawn.closed && entry.distance !== null && entry.distance <= NEARBY_BEAM_METERS && entry.distance > entry.spawn.radiusMeters)
+            .slice(0, 2)
+            .map((entry) => ({ spawn: entry.spawn, bearing: bearingDegrees(position, entry.spawn.position), distance: entry.distance ?? 0, main: false })),
+        ]
   // Below the GPS accuracy there is no arrow (the way is unknown that close), but the beam stays when ahead.
   const beamTurn = beamTargets.length > 0 && compass.heading !== null ? turnDegrees(beamTargets[0].bearing, compass.heading) : null
   const mainInView = beamTurn !== null && (sign ? sign === 'ahead' : Math.abs(beamTurn) <= 30)
@@ -313,12 +318,13 @@ export default function ExploreScreen({
   // A tap on the object: in the camera view of an AR phone it starts the floor mode; otherwise it does
   // what the panel's marked button does, and only when the rule allows it. Read through a ref, because
   // the AR scene keeps the first function it was given.
-  const tapNow = useRef({ gate, enter: enterFloor })
+  const tapNow = useRef({ gate, enter: enterFloor, closed: closedNow !== null })
   useEffect(() => {
-    tapNow.current = { gate, enter: enterFloor }
+    tapNow.current = { gate, enter: enterFloor, closed: closedNow !== null }
   })
   const tapObject = useCallback(() => {
     const now = tapNow.current
+    if (now.closed) return
     if (now.gate.kind === 'start-ar') {
       now.enter()
       return
@@ -364,6 +370,8 @@ export default function ExploreScreen({
         <p aria-live="polite" className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-semibold">
           {opening.stage === 'opening' ? 'Se deschide…' : 'Deschis.'}
         </p>
+      ) : inReach && closedNow ? (
+        <ClosedNote line={closedNow} />
       ) : inReach ? (
         <div className="flex flex-col gap-2.5" ref={claimArea}>
           {gate.kind === 'start-ar' ? (
@@ -448,7 +456,7 @@ export default function ExploreScreen({
       )}
 
       {/* The object can be tapped where it is drawn, like a thing and not only through a button. */}
-      {spawn && inReach && !opening && spawn.kind !== 'Npc' && (
+      {spawn && inReach && !opening && spawn.kind !== 'Npc' && !closedNow && (
         <button
           aria-label={gate.kind === 'start-ar' ? `Vezi pe podea (AR): ${spawn.name}` : `Deschide: ${spawn.name}`}
           className="absolute top-[52%] left-1/2 z-[6] size-44 -translate-x-1/2 -translate-y-1/2 rounded-full"
@@ -612,6 +620,15 @@ function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, chil
   )
 }
 
+/** A chest that cannot be opened now, in reach: why, and when to come back. Nothing to tap. */
+function ClosedNote({ line }: { line: string }) {
+  return (
+    <p aria-live="polite" className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-semibold">
+      {line.startsWith('Se deschide') ? 'Revino atunci: până la ora lui nu se poate deschide.' : 'Și-a dat toate deschiderile; caută alt cufăr.'}
+    </p>
+  )
+}
+
 /**
  * The rule that decides, in one line: measured in AR ("Apropie-te: ~3,4 m"), waiting for AR, or the
  * GPS radius alone on a phone without AR. Lime when the participant may act.
@@ -699,6 +716,9 @@ function TargetHeader({ spawn, distance, inReach, roughlyHere, cue, where, onNex
           {inReach ? resourceKindLabel[spawn.kind] : `Ținta ta · ${resourceKindLabel[spawn.kind]}`}
         </p>
         <h2 className="truncate text-lg leading-tight font-extrabold">{spawn.name}</h2>
+        {closedLine(spawn) && (
+          <p className="mt-0.5 w-fit rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-300">{closedLine(spawn)}</p>
+        )}
         {!inReach && distance !== null && (
           // The big number counts down as the participant walks; a short cue says which way it went.
           <p className="mt-0.5 flex items-baseline gap-2">
