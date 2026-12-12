@@ -45,6 +45,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<QuestStepCount> QuestStepCounts => Set<QuestStepCount>();
 
+    public DbSet<QuestStreak> QuestStreaks => Set<QuestStreak>();
+
+    public DbSet<QuestStreakDuel> QuestStreakDuels => Set<QuestStreakDuel>();
+
     public DbSet<Announcement> Announcements => Set<Announcement>();
 
     public DbSet<ExchangeOffer> ExchangeOffers => Set<ExchangeOffer>();
@@ -221,6 +225,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             count.HasIndex(c => new { c.QuestId, c.PlayerId }).IsUnique();
             count.HasOne<Quest>().WithMany().HasForeignKey(c => c.QuestId).OnDelete(DeleteBehavior.Restrict);
             count.HasOne<Player>().WithMany().HasForeignKey(c => c.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuestStreak>(streak =>
+        {
+            streak.HasIndex(s => new { s.QuestId, s.PlayerId }).IsUnique();
+            streak.Property(s => s.LastBreak).HasConversion<string>();
+            streak.HasOne<Quest>().WithMany().HasForeignKey(s => s.QuestId).OnDelete(DeleteBehavior.Restrict);
+            streak.HasOne<Player>().WithMany().HasForeignKey(s => s.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuestStreakDuel>(counted =>
+        {
+            // A duel counts once for a participant's streak, however often the streak is brought up to date.
+            counted.HasIndex(c => new { c.QuestId, c.PlayerId, c.DuelId }).IsUnique();
+            counted.HasIndex(c => c.DuelId);
+            counted.HasOne<Quest>().WithMany().HasForeignKey(c => c.QuestId).OnDelete(DeleteBehavior.Restrict);
+            counted.HasOne<Player>().WithMany().HasForeignKey(c => c.PlayerId).OnDelete(DeleteBehavior.Restrict);
+            counted.HasOne<Duel>().WithMany().HasForeignKey(c => c.DuelId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<QuestCompletion>(completion =>

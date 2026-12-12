@@ -26,14 +26,30 @@ public enum ObjectiveKind
     /// in memory and only the count in the database.
     /// </summary>
     Steps,
+
+    /// <summary>
+    /// Win <c>Count</c> duels in a row inside the quest's window, counted from the moment the quest
+    /// was accepted. A loss or a draw starts the series again; a duel that was never played changes
+    /// nothing.
+    /// </summary>
+    DuelStreak,
 }
 
 /// <summary>
 /// The task of a draft. <c>Collect</c>: which collectible, how many, in which zone and exactly where.
 /// <c>Attend</c>: <c>Count</c> is the minutes to stay in the zone; no collectible, no positions.
+/// <c>Steps</c>: <c>Count</c> is the steps to walk. <c>DuelStreak</c>: <c>Count</c> is the wins in a
+/// row; <c>DifferentOpponents</c> asks for a new opponent for every win, and <c>OnlyAgainst</c>, when
+/// it is not empty, names the only participants whose duels count.
 /// </summary>
 public sealed record DraftObjective(
-    ObjectiveKind Kind, string ResourceKey, int Count, string ZoneKey, IReadOnlyList<LatLng> Positions);
+    ObjectiveKind Kind,
+    string ResourceKey,
+    int Count,
+    string ZoneKey,
+    IReadOnlyList<LatLng> Positions,
+    bool DifferentOpponents = true,
+    IReadOnlyList<Guid>? OnlyAgainst = null);
 
 /// <summary>When the quest can be played.</summary>
 public sealed record DraftWindow(DateTime StartsUtc, DateTime EndsUtc);
