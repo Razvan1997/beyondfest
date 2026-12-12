@@ -122,7 +122,8 @@ export default function LeafletWorldMap({
         <Marker
           eventHandlers={onSelect ? { click: () => onSelect(spawn.id) } : undefined}
           icon={L.divIcon({
-            className: '',
+            // The organizer's "Mărime" control scales this through a CSS variable (index.css).
+            className: 'bf-leaf-spawn',
             // A chest a participant cannot take right now is drawn like one that is switched off.
             html: markerHtml(spawn.kind, spawn.closed ? 'Disabled' : spawn.status, spawn.id === selectedId, spawn.note),
             iconSize: [MARKER_SIZE, MARKER_SIZE],

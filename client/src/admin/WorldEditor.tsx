@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ellipsis, LocateFixed, Plus, SlidersHorizontal, X } from 'lucide-react'
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { apiGet, apiPost, describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
 import {
@@ -12,6 +12,8 @@ import {
   type AnnouncementDraft,
 } from '@/admin/AnnouncementTool'
 import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
+import { MarkerSizeControl } from '@/admin/MarkerSizeControl'
+import { readMarkerScale } from '@/admin/markerScale'
 import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
 import '@/admin/worldEditor.css'
@@ -122,6 +124,9 @@ export default function WorldEditor() {
   const [phone, setPhone] = useState<PlayerPosition | null>(null)
   const [recenterKey, setRecenterKey] = useState(0)
   const [locating, setLocating] = useState(false)
+  // How big the objects are drawn on this map ("Mărime"): set once here, then changed in place by the control.
+  const mapArea = useRef<HTMLDivElement>(null)
+  const [initialMarkerScale] = useState(readMarkerScale)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   // What the left panel shows as a sheet. Kept while it slides away, so it does not change on the way down.
   const [leftView, setLeftView] = useState<'catalog' | 'more'>('catalog')
@@ -791,7 +796,7 @@ export default function WorldEditor() {
         </aside>
 
         <section className="relative min-w-0 flex-1 bg-map">
-          <div className="absolute inset-0">
+          <div className="absolute inset-0" ref={mapArea} style={{ '--bf-marker-scale': initialMarkerScale } as CSSProperties}>
             {simpleMap ? (
               <LeafletWorldMap key={placeKey} {...mapProps} />
             ) : (
@@ -814,6 +819,13 @@ export default function WorldEditor() {
             >
               <MapCredit />
             </div>
+          )}
+          {!placing && !announcing && !zoning && (
+            <MarkerSizeControl
+              area={mapArea}
+              className={simpleMap ? 'absolute right-3 bottom-3 z-[1000]' : 'absolute right-3 bottom-[4.25rem] z-[1000]'}
+              initial={initialMarkerScale}
+            />
           )}
           {!simpleMap && !placing && !announcing && !zoning && (
             <button
