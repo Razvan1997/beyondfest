@@ -15,6 +15,8 @@ import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
 import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
 import '@/admin/worldEditor.css'
+import { shapeFromStroke } from '@/admin/zoneShape'
+import { DrawBar, ZoneDetails, ZoneForm, ZoneList, ZoneSwatch, type ZoneKind } from '@/admin/ZoneTool'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
 import { clearSession, withSession } from '@/shared/session'
@@ -56,6 +58,8 @@ type Sheet = 'catalog' | 'more' | 'properties'
 type Here = { state: 'idle' } | { state: 'reading' } | { state: 'refused'; text: string; accuracyMeters: number | null }
 
 const IDLE: Here = { state: 'idle' }
+/** A zone being drawn. `zoneId`: the existing zone that gets a new outline, or null for a new zone. */
+type Zoning = { zoneId: string | null; polygon: LatLng[] | null; areaSquareMeters: number; name: string; kind: ZoneKind }
 /** The id the map knows the announcement being written by, until the server gives it a real one. */
 const DRAFT_ANNOUNCEMENT = 'draft'
 
@@ -128,6 +132,13 @@ export default function WorldEditor() {
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null)
   const announcingNow = useRef(false)
   const isAnnouncing = announcing !== null
+  // A zone being drawn: a new one, or a new outline for an existing one. The outline is null until the finger has drawn it.
+  const [zoning, setZoning] = useState<Zoning | null>(null)
+  // While drawing, one finger can be switched to moving the map instead.
+  const [movingMap, setMovingMap] = useState(false)
+  const [zoneError, setZoneError] = useState<string | null>(null)
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
+  const isZoning = zoning !== null
 
   useEffect(() => {
     placingNow.current = placingKey
@@ -142,7 +153,7 @@ export default function WorldEditor() {
   }, [notice])
 
   useEffect(() => {
-    if (!placingKey && !sheet && !isAnnouncing) return
+    if (!placingKey && !sheet && !isAnnouncing && !isZoning) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       // An open sheet closes first; the next press gives up placing.
@@ -150,11 +161,12 @@ export default function WorldEditor() {
       else {
         setPlacingKey(null)
         setAnnouncing(null)
+        setZoning(null)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [placingKey, sheet, isAnnouncing])
+  }, [placingKey, sheet, isAnnouncing, isZoning])
 
   const setWorld = (next: AdminWorld) => queryClient.setQueryData(WORLD_KEY, next)
   const fail = (error: unknown) => setNotice({ tone: 'error', text: describeError(error) })
@@ -227,6 +239,56 @@ export default function WorldEditor() {
     onError: fail,
   })
 
+  // Zones take effect as soon as they are saved: where a resource may be placed is decided from them.
+  const zoneSave = useMutation({
+    mutationFn: (input: { zoneId: string | null; name: string; kind: ZoneKind; polygon: LatLng[] }) =>
+      withSession('admin', (token) =>
+        input.zoneId
+          ? apiPost('/api/admin/zones/update', { zoneId: input.zoneId, polygon: input.polygon }, token)
+          : apiPost('/api/admin/zones', { name: input.name, kind: input.kind, polygon: input.polygon }, token),
+      ),
+    onSuccess: (next, input) => {
+      setWorld(next)
+      setZoning(null)
+      setSheet(null)
+      // A new zone is the last one of the list.
+      const saved = input.zoneId ? next.zones.find((zone) => zone.id === input.zoneId) : next.zones[next.zones.length - 1]
+      setSelectedZoneId(saved?.id ?? null)
+      setNotice({
+        tone: 'ok',
+        text: input.zoneId
+          ? `${saved?.name ?? 'Zona'} are conturul nou. Participanții îl văd acum.`
+          : `Zona „${saved?.name ?? input.name}” e pe hartă. Participanții o văd acum.`,
+      })
+    },
+    // The refusal is written in the zone's form; on a phone that form is a sheet, so it opens.
+    onError: (error) => {
+      setZoneError(describeError(error))
+      setSheet('properties')
+    },
+  })
+
+  const zoneChange = useMutation({
+    mutationFn: (input: { zoneId: string; name?: string; kind?: ZoneKind; isActive?: boolean }) =>
+      withSession('admin', (token) => apiPost('/api/admin/zones/update', input, token)),
+    onSuccess: (next) => {
+      setWorld(next)
+      setZoneError(null)
+    },
+    onError: (error) => setZoneError(describeError(error)),
+  })
+
+  const zoneRemove = useMutation({
+    mutationFn: (zoneId: string) => withSession('admin', (token) => apiPost('/api/admin/zones/remove', { zoneId }, token)),
+    onSuccess: (next) => {
+      setWorld(next)
+      setSelectedZoneId(null)
+      setSheet(null)
+      setNotice({ tone: 'ok', text: 'Zona a fost ștearsă.' })
+    },
+    onError: (error) => setZoneError(describeError(error)),
+  })
+
   if (world.isPending) return <p className="p-6 text-muted-foreground">Se încarcă festivalul…</p>
   if (world.isError) {
     return (
@@ -236,8 +298,23 @@ export default function WorldEditor() {
     )
   }
 
-  const { festival, zones, spawns, catalog, prizes, rules, claimLimits, unpublishedChanges, stats, serverUtc, announcements, announcementRules } =
-    world.data
+  const {
+    festival,
+    zones,
+    spawns,
+    catalog,
+    prizes,
+    rules,
+    claimLimits,
+    unpublishedChanges,
+    stats,
+    serverUtc,
+    announcements,
+    announcementRules,
+    zoneRules,
+  } = world.data
+  const selectedZone = zones.find((zone) => zone.id === selectedZoneId) ?? null
+  const zoningZone = zoning?.zoneId ? (zones.find((zone) => zone.id === zoning.zoneId) ?? null) : null
   const selectedAnnouncement = announcements.find((announcement) => announcement.id === selectedAnnouncementId) ?? null
   const findPrize = (key: string | null | undefined): Prize | null => (key ? (prizes.find((prize) => prize.key === key) ?? null) : null)
   const placing = catalog.find((entry) => entry.key === placingKey) ?? null
@@ -254,6 +331,8 @@ export default function WorldEditor() {
   const select = (spawnId: string) => {
     setPlacingKey(null)
     setAnnouncing(null)
+    setZoning(null)
+    setSelectedZoneId(null)
     setSelectedAnnouncementId(null)
     setSelectedId(spawnId)
     setSheet('properties')
@@ -261,6 +340,8 @@ export default function WorldEditor() {
   const selectAnnouncement = (announcementId: string) => {
     setPlacingKey(null)
     setAnnouncing(null)
+    setZoning(null)
+    setSelectedZoneId(null)
     setSelectedId(null)
     setSelectedAnnouncementId(announcementId)
     setSheet('properties')
@@ -268,6 +349,8 @@ export default function WorldEditor() {
   /** The "Anunț" tool: first a place on the map, then the text. */
   const startAnnouncing = () => {
     setPlacingKey(null)
+    setZoning(null)
+    setSelectedZoneId(null)
     setSelectedId(null)
     setSelectedAnnouncementId(null)
     setAnnounceError(null)
@@ -321,9 +404,62 @@ export default function WorldEditor() {
       setLocating(false)
     }
   }
+  const selectZone = (zoneId: string) => {
+    setPlacingKey(null)
+    setAnnouncing(null)
+    setZoning(null)
+    setSelectedId(null)
+    setSelectedAnnouncementId(null)
+    setZoneError(null)
+    setSelectedZoneId(zoneId)
+    setSheet('properties')
+  }
+  /** "Desenează o zonă", or "Redesenează" for an existing one: the next stroke of the finger is its outline. */
+  const startZone = (zoneId: string | null) => {
+    const zone = zones.find((candidate) => candidate.id === zoneId)
+    setPlacingKey(null)
+    setAnnouncing(null)
+    setSelectedId(null)
+    setSelectedAnnouncementId(null)
+    setSelectedZoneId(zone?.id ?? null)
+    setZoneError(null)
+    setMovingMap(false)
+    setZoning({ zoneId: zone?.id ?? null, polygon: null, areaSquareMeters: 0, name: '', kind: zone?.kind ?? 'Authorized' })
+    setSheet(null)
+  }
+  /** The finger lifted: the stroke becomes the outline the zone will have, or a sentence saying why it cannot. */
+  const drawn = (stroke: LatLng[]) => {
+    if (!zoning) return
+    const shape = shapeFromStroke(stroke, festival.perimeter, zoneRules)
+    if (!shape.ok) {
+      setNotice({ tone: 'error', text: shape.problem })
+      return
+    }
+    // The outline stays in view, as the zone it will be; its name and kind are asked for from the bar under it.
+    setZoning({ ...zoning, polygon: shape.polygon, areaSquareMeters: shape.areaSquareMeters })
+    setZoneError(null)
+  }
+  const saveZone = () => {
+    if (!zoning?.polygon) return
+    setZoneError(null)
+    zoneSave.mutate({ zoneId: zoning.zoneId, name: zoning.name.trim(), kind: zoning.kind, polygon: zoning.polygon })
+  }
+  const drawAgain = () => {
+    if (!zoning) return
+    setZoning({ ...zoning, polygon: null, areaSquareMeters: 0 })
+    setZoneError(null)
+    setMovingMap(false)
+    setSheet(null)
+  }
+  const cancelZone = () => {
+    setZoning(null)
+    setSheet(null)
+  }
   const pick = (entry: CatalogEntry) => {
     setSelectedId(null)
     setAnnouncing(null)
+    setZoning(null)
+    setSelectedZoneId(null)
     setSelectedAnnouncementId(null)
     setPlacingKey(entry.key === placingKey ? null : entry.key)
     setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null, availableFromUtc: null, maxClaims: null })
@@ -373,7 +509,9 @@ export default function WorldEditor() {
     placing: placing ? { kind: placing.kind, radiusMeters: placing.defaultRadiusMeters } : null,
     onSelect: select,
     onMapClick: (position: LatLng) => {
-      if (announcing) {
+      if (zoning) {
+        // A zone is made by drawing, not by a tap.
+      } else if (announcing) {
         announceAt(position)
       } else if (placing) {
         // Only a chest's content is the organizer's choice; the server checks it against its limits.
@@ -381,6 +519,7 @@ export default function WorldEditor() {
       } else {
         setSelectedId(null)
         setSelectedAnnouncementId(null)
+        setSelectedZoneId(null)
       }
     },
     // Every announcement, also the ones participants do not see right now, plus the one being written.
@@ -395,6 +534,16 @@ export default function WorldEditor() {
       if (announcementId !== DRAFT_ANNOUNCEMENT) selectAnnouncement(announcementId)
     },
     pointing: isAnnouncing,
+    // One finger draws the outline, unless it was switched to moving the map.
+    drawing: zoning !== null && zoning.polygon === null && !movingMap,
+    onDrawn: drawn,
+    // The outline drawn and not saved yet; otherwise the zone being redrawn or looked at.
+    outline: zoning?.polygon
+      ? { polygon: zoning.polygon, forbidden: zoning.kind === 'Forbidden' }
+      : (zoningZone ?? selectedZone)
+        ? { polygon: (zoningZone ?? selectedZone)!.polygon, forbidden: (zoningZone ?? selectedZone)!.kind === 'Forbidden' }
+        : null,
+    onZone: zoning || placing || announcing ? undefined : selectZone,
   }
 
   return (
@@ -515,6 +664,32 @@ export default function WorldEditor() {
                 <span className="absolute -top-2 right-3 rounded-full bg-primary px-2 text-[11px] font-bold text-primary-foreground">se pune</span>
               )}
             </button>
+
+            <h2 className="mt-1 border-t border-border pt-4 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Zonă</h2>
+            <button
+              aria-pressed={isZoning && !zoning.zoneId}
+              className={
+                isZoning && !zoning.zoneId
+                  ? 'relative flex items-center gap-3 rounded-xl border border-primary bg-primary/10 p-3 text-left'
+                  : 'relative flex items-center gap-3 rounded-xl border border-border bg-background p-3 text-left hover:border-input disabled:opacity-50'
+              }
+              disabled={simpleMap}
+              onClick={() => (isZoning && !zoning.zoneId ? cancelZone() : startZone(null))}
+              type="button"
+            >
+              <span className="flex size-[52px] shrink-0 items-center justify-center rounded-[14px] bg-[#e9edf3]">
+                <ZoneSwatch kind="Authorized" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate font-bold">Desenează o zonă</span>
+                <span className="block text-sm text-muted-foreground">
+                  {simpleMap ? 'Doar pe harta înclinată, care nu a pornit pe acest dispozitiv.' : 'Îi tragi conturul cu degetul, direct pe hartă'}
+                </span>
+              </span>
+              {isZoning && !zoning.zoneId && (
+                <span className="absolute -top-2 right-3 rounded-full bg-primary px-2 text-[11px] font-bold text-primary-foreground">se desenează</span>
+              )}
+            </button>
           </div>
 
           <div className={leftView === 'more' ? 'flex flex-col gap-3' : 'flex flex-col gap-3 max-lg:hidden'}>
@@ -585,6 +760,8 @@ export default function WorldEditor() {
 
             <AnnouncementList announcements={announcements} nowUtc={serverUtc} onSelect={selectAnnouncement} selectedId={selectedAnnouncementId} />
 
+            <ZoneList onSelect={selectZone} selectedId={selectedZoneId} zones={zones} />
+
             <div className="flex flex-col gap-3 border-t border-border pt-3 lg:hidden">
               <Legend catalog={catalog} />
               <button
@@ -615,7 +792,7 @@ export default function WorldEditor() {
           {!simpleMap && (
             <div
               className={
-                placing || announcing
+                placing || announcing || zoning
                   ? 'pointer-events-none absolute top-14 left-3 z-[900] lg:top-auto lg:bottom-2 lg:left-3'
                   : 'pointer-events-none absolute bottom-2 left-3 z-[900]'
               }
@@ -623,7 +800,7 @@ export default function WorldEditor() {
               <MapCredit />
             </div>
           )}
-          {!simpleMap && !placing && !announcing && (
+          {!simpleMap && !placing && !announcing && !zoning && (
             <button
               aria-label={phone ? 'Arată unde sunt' : 'Arată-mă pe hartă'}
               className="absolute right-3 bottom-3 z-[1000] flex size-12 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-lg disabled:opacity-60"
@@ -676,7 +853,7 @@ export default function WorldEditor() {
             )}
           </div>
           {/* Not while placing: the hint with its button takes that strip of the map. */}
-          {!placing && !announcing && (
+          {!placing && !announcing && !zoning && (
             <div className="pointer-events-none absolute bottom-9 left-3 z-[1000] hidden lg:block">
               <Legend catalog={catalog} />
             </div>
@@ -712,14 +889,55 @@ export default function WorldEditor() {
               summary={announcing.text.trim() || 'Un mesaj scurt, la un loc de pe hartă'}
             />
           )}
+          {zoning && (
+            <DrawBar
+              drawn={zoning.polygon !== null}
+              moving={movingMap}
+              onAgain={drawAgain}
+              onCancel={cancelZone}
+              busy={zoneSave.isPending}
+              // A redrawn zone has nothing more to ask: its main button saves. A new one opens its name and kind.
+              onDetails={() => (zoning.zoneId ? saveZone() : setSheet('properties'))}
+              onToggleMove={() => setMovingMap((moving) => !moving)}
+              zoneName={zoningZone?.name ?? null}
+            />
+          )}
         </section>
 
         <aside
           className="bf-we-sheet flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4"
           data-open={sheet === 'properties'}
         >
-          <SheetHeader onClose={() => setSheet(null)} title={announcing ? 'Anunț nou' : placing ? 'Ce pui pe hartă' : 'Proprietăți'} />
+          <SheetHeader
+            onClose={() => setSheet(null)}
+            title={zoning ? (zoning.zoneId ? 'Contur nou' : 'Zonă nouă') : announcing ? 'Anunț nou' : placing ? 'Ce pui pe hartă' : selectedZone ? 'Zonă' : 'Proprietăți'}
+          />
           <h2 className="hidden border-b border-border pb-3 font-bold lg:block">Proprietăți</h2>
+
+          {zoning &&
+            (zoning.polygon ? (
+              <ZoneForm
+                areaSquareMeters={zoning.areaSquareMeters}
+                busy={zoneSave.isPending}
+                error={zoneError}
+                kind={zoning.kind}
+                maxNameLength={zoneRules.maxNameLength}
+                name={zoning.name}
+                onAgain={drawAgain}
+                onCancel={cancelZone}
+                onChange={(next) => {
+                  setZoning({ ...zoning, ...next })
+                  setZoneError(null)
+                }}
+                onSave={saveZone}
+                zone={zoningZone}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Desenează pe hartă conturul {zoningZone ? `nou pentru ${zoningZone.name}` : 'zonei'}: ține apăsat și trage de jur împrejur. Apoi îi dai
+                {zoningZone ? ' doar „Salvează”.' : ' un nume și alegi ce fel de zonă e.'}
+              </p>
+            ))}
 
           {announcing &&
             (announcing.position ? (
@@ -808,7 +1026,7 @@ export default function WorldEditor() {
             </>
           )}
 
-          {!placing && !announcing && selected && (
+          {!placing && !announcing && !zoning && selected && (
             <SelectedSpawn
               busy={remove.isPending}
               festival={festival}
@@ -820,7 +1038,7 @@ export default function WorldEditor() {
             />
           )}
 
-          {!placing && !announcing && !selected && selectedAnnouncement && (
+          {!placing && !announcing && !zoning && !selected && selectedAnnouncement && (
             <AnnouncementDetails
               announcement={selectedAnnouncement}
               busy={unannounce.isPending}
@@ -831,9 +1049,27 @@ export default function WorldEditor() {
             />
           )}
 
-          {!placing && !announcing && !selected && !selectedAnnouncement && (
+          {!placing && !announcing && !zoning && !selected && !selectedAnnouncement && selectedZone && (
+            <ZoneDetails
+              busy={zoneChange.isPending || zoneRemove.isPending}
+              canDraw={!simpleMap}
+              error={zoneError}
+              // A zone renamed from elsewhere starts the form again from its saved name.
+              key={`${selectedZone.id}:${selectedZone.name}`}
+              maxNameLength={zoneRules.maxNameLength}
+              onActive={(isActive) => zoneChange.mutate({ zoneId: selectedZone.id, isActive })}
+              onKind={(kind) => zoneChange.mutate({ zoneId: selectedZone.id, kind })}
+              onRedraw={() => startZone(selectedZone.id)}
+              onRemove={() => zoneRemove.mutate(selectedZone.id)}
+              onRename={(name) => zoneChange.mutate({ zoneId: selectedZone.id, name })}
+              resources={spawns.filter((spawn) => spawn.zoneId === selectedZone.id && spawn.status !== 'Disabled').length}
+              zone={selectedZone}
+            />
+          )}
+
+          {!placing && !announcing && !zoning && !selected && !selectedAnnouncement && !selectedZone && (
             <p className="text-sm text-muted-foreground">
-              Alege o resursă din catalog ca s-o plasezi, sau un marcaj ori un anunț de pe hartă ca să-i vezi detaliile.
+              Alege o resursă din catalog ca s-o plasezi, sau un marcaj, un anunț ori numele unei zone de pe hartă ca să-i vezi detaliile.
             </p>
           )}
         </aside>

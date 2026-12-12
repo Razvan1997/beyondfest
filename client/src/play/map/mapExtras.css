@@ -227,6 +227,44 @@
     cursor: crosshair;
 }
 
+/* An outline is being drawn with a finger: the map keeps still under it and what stands on it lets the finger through. */
+.bf-org-drawing .maplibregl-canvas-container,
+.bf-org-drawing .maplibregl-canvas {
+    cursor: crosshair;
+    touch-action: none !important;
+}
+
+.bf-org-drawing [data-bf-marker] {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+/* The line under the finger: thick and lime, with a dark edge so it reads on the bright map. */
+.bf-draw {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.bf-draw polyline {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.bf-draw-casing {
+    stroke: #14150f;
+    stroke-width: 10;
+}
+
+.bf-draw-line {
+    stroke: #cdf551;
+    stroke-width: 6;
+}
+
 /* A draft: on the map for the organizer only, until "Publică". */
 .bf-org-draft .bf-pin-plate {
     border-style: dashed;

@@ -1,6 +1,15 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '@/play/map/mapExtras.css'
-import { LngLatBounds, MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type PositionAnchor } from 'maplibre-gl'
+import {
+  LngLatBounds,
+  MapLibreMap,
+  Marker,
+  setWorkerUrl,
+  type GeoJSONSource,
+  type MapMouseEvent,
+  type MapTouchEvent,
+  type PositionAnchor,
+} from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -9,6 +18,7 @@ import {
   accuracyData,
   HATCH_IMAGE,
   hatchImage,
+  outlineData,
   overlaySources,
   perimeterData,
   playMapPalette,
@@ -42,6 +52,27 @@ function festivalBounds(perimeter: LatLng[]): LngLatBounds {
   return perimeter.reduce((bounds, point) => bounds.extend(toLngLat(point)), new LngLatBounds())
 }
 
+/** How much ground an outline covers, in square degrees: only for telling a small zone from a large one (always far below 1). */
+function ringSize(ring: LatLng[]): number {
+  let twice = 0
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    twice += ring[j].lng * ring[i].lat - ring[i].lng * ring[j].lat
+  }
+  return Math.abs(twice) / 2
+}
+
+function isInRing(point: LatLng, ring: LatLng[]): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]
+    const b = ring[j]
+    if (a.lat > point.lat !== b.lat > point.lat && point.lng < ((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng) {
+      inside = !inside
+    }
+  }
+  return inside
+}
+
 /**
  * Which way is up on the screen. A wide festival on an upright phone is turned a quarter, so its
  * long side runs along the screen's long side and everything in it is drawn as large as it can be.
@@ -63,8 +94,9 @@ function framingBearing(frame: LngLatBounds, screen: HTMLElement): number {
  *
  * The organizer's extras are all optional and change nothing when left out: drafts and switched-off
  * resources look their state (`status`), a place being picked changes the cursor (`placing`,
- * `pointing`), and an announcement tells the parent it was tapped (`onAnnouncement`) instead of
- * opening on the map.
+ * `pointing`), an announcement tells the parent it was tapped (`onAnnouncement`) instead of
+ * opening on the map, a zone's name can be tapped (`onZone`), and while `drawing` one finger
+ * draws an outline on the map (`onDrawn`) instead of moving it.
  */
 export default function PlayMap({
   festival,
@@ -76,11 +108,15 @@ export default function PlayMap({
   placing,
   pointing,
   framePadding = FRAME_PADDING,
+  drawing = false,
+  outline,
   me,
   recenterKey,
   onMapClick,
   onSelect,
   onAnnouncement,
+  onDrawn,
+  onZone,
   onUnavailable,
   variant = 'full',
 }: WorldMapProps) {
@@ -89,7 +125,11 @@ export default function PlayMap({
   const [map, setMap] = useState<MapLibreMap | null>(null)
   // The announcement whose whole text is open. A tap anywhere else on the map, or on a resource, folds it back.
   const [openAnnouncementId, setOpenAnnouncementId] = useState<string | null>(null)
+  // Organizer: the line under the finger while an outline is drawn, in screen pixels.
+  const [stroke, setStroke] = useState<[number, number][] | null>(null)
   const selected = spawns.find((spawn) => spawn.id === selectedId)
+  // As text, so a parent that builds the outline anew on every render does not redraw it.
+  const outlineKey = outline ? JSON.stringify(outline) : ''
 
   // Built from plain numbers, so a parent that re-renders does not redraw the map for nothing.
   const reachLat = selected?.position.lat
@@ -113,14 +153,15 @@ export default function PlayMap({
           ? null
           : { lat: meLat, lng: meLng, accuracyMeters: meAccuracy, isDemo: false },
       ),
+      outline: outlineData(outlineKey ? (JSON.parse(outlineKey) as { polygon: LatLng[]; forbidden?: boolean }) : null),
     }),
-    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy],
+    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey],
   )
 
   // The map is created once per festival; what changes later reaches it through these.
-  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding })
+  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones })
   useEffect(() => {
-    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding }
+    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones }
   })
 
   const view = useRef({ bearing: SKEW })
@@ -191,6 +232,34 @@ export default function PlayMap({
       if (target instanceof Element && target.closest(`[${MARKER_ATTRIBUTE}]`)) {
         return
       }
+      // While an outline is drawn, the end of a stroke is not a tap on the map.
+      if (latest.current.drawing) {
+        return
+      }
+      // Organizer: a tap on a zone's name opens that zone. A finger is wider than a letter.
+      if (latest.current.onZone) {
+        const { x, y } = event.point
+        const reach = 16
+        const named = created
+          .queryRenderedFeatures(
+            [
+              [x - reach, y - reach],
+              [x + reach, y + reach],
+            ],
+            { layers: ['zone-name'] },
+          )
+          .map((feature): unknown => feature.properties?.id)
+        // Names of zones that overlap sit close together: the tap means the smallest zone it falls in.
+        const tapped = { lat: event.lngLat.lat, lng: event.lngLat.lng }
+        const zone = latest.current.zones
+          .filter((candidate) => named.includes(candidate.id))
+          .map((candidate) => ({ id: candidate.id, size: ringSize(candidate.polygon) + (isInRing(tapped, candidate.polygon) ? 0 : 1) }))
+          .sort((a, b) => a.size - b.size)[0]
+        if (zone) {
+          latest.current.onZone(zone.id)
+          return
+        }
+      }
       latest.current.onMapClick?.({ lat: event.lngLat.lat, lng: event.lngLat.lng })
     })
     created.once('load', () => {
@@ -239,6 +308,79 @@ export default function PlayMap({
     }
   }, [map])
 
+  // Organizer: while drawing, one finger (or the pressed mouse) traces an outline and the map stays
+  // still under it; two fingers still zoom. The stroke is handed over when the finger lifts.
+  useEffect(() => {
+    if (!map || !drawing) {
+      return
+    }
+    const moves = [map.dragPan, map.dragRotate, map.touchPitch, map.doubleClickZoom, map.boxZoom]
+    const wereOn = moves.map((move) => move.isEnabled())
+    moves.forEach((move) => move.disable())
+
+    let points: { screen: [number, number]; at: LatLng }[] | null = null
+    const begin = (point: { x: number; y: number }, at: { lat: number; lng: number }) => {
+      points = [{ screen: [point.x, point.y], at: { lat: at.lat, lng: at.lng } }]
+      setStroke([[point.x, point.y]])
+    }
+    const extend = (point: { x: number; y: number }, at: { lat: number; lng: number }) => {
+      if (!points) {
+        return
+      }
+      const [lastX, lastY] = points[points.length - 1].screen
+      if (Math.hypot(point.x - lastX, point.y - lastY) < 4) {
+        return
+      }
+      points.push({ screen: [point.x, point.y], at: { lat: at.lat, lng: at.lng } })
+      setStroke(points.map((sample) => sample.screen))
+    }
+    const drop = () => {
+      points = null
+      setStroke(null)
+    }
+    const finish = () => {
+      const drawn = points
+      drop()
+      // A tap, or a twitch of the finger, is not an outline.
+      if (drawn && drawn.length >= 8) {
+        latest.current.onDrawn?.(drawn.map((sample) => sample.at))
+      }
+    }
+    const onMouseDown = (event: MapMouseEvent) => {
+      if (event.originalEvent.button === 0) {
+        begin(event.point, event.lngLat)
+      }
+    }
+    const onMouseMove = (event: MapMouseEvent) => extend(event.point, event.lngLat)
+    // A second finger means the map is being zoomed: the line begun by the first one is dropped.
+    const onTouchStart = (event: MapTouchEvent) => (event.points.length === 1 ? begin(event.points[0], event.lngLats[0]) : drop())
+    const onTouchMove = (event: MapTouchEvent) => (event.points.length === 1 ? extend(event.points[0], event.lngLats[0]) : drop())
+
+    map.on('mousedown', onMouseDown)
+    map.on('mousemove', onMouseMove)
+    map.on('touchstart', onTouchStart)
+    map.on('touchmove', onTouchMove)
+    map.on('touchend', finish)
+    map.on('touchcancel', drop)
+    // The mouse may be released outside the map.
+    window.addEventListener('mouseup', finish)
+    return () => {
+      map.off('mousedown', onMouseDown)
+      map.off('mousemove', onMouseMove)
+      map.off('touchstart', onTouchStart)
+      map.off('touchmove', onTouchMove)
+      map.off('touchend', finish)
+      map.off('touchcancel', drop)
+      window.removeEventListener('mouseup', finish)
+      moves.forEach((move, index) => {
+        if (wereOn[index]) {
+          move.enable()
+        }
+      })
+      setStroke(null)
+    }
+  }, [map, drawing])
+
   // The camera follows what the participant picks.
   useEffect(() => {
     if (map && reachLat !== undefined && reachLng !== undefined) {
@@ -272,10 +414,21 @@ export default function PlayMap({
 
   return (
     <div
-      className={cn('bf-play-map h-full w-full', mini && 'bf-play-map-mini pointer-events-none', (placing || pointing) && 'bf-org-picking')}
+      className={cn(
+        'bf-play-map h-full w-full',
+        mini && 'bf-play-map-mini pointer-events-none',
+        (placing || pointing) && 'bf-org-picking',
+        drawing && 'bf-org-drawing',
+      )}
       ref={container}
       style={{ background: playMapPalette.land }}
     >
+      {stroke && stroke.length > 1 && (
+        <svg aria-hidden className="bf-draw">
+          <polyline className="bf-draw-casing" points={stroke.map((point) => point.join(',')).join(' ')} />
+          <polyline className="bf-draw-line" points={stroke.map((point) => point.join(',')).join(' ')} />
+        </svg>
+      )}
       {map && (
         <>
           {me && <MeMarker map={map} me={me} mini={mini} />}
