@@ -35,6 +35,9 @@ public enum DraftProblemCode
     StepsOutOfRange,
     StreakOutOfRange,
     UnknownOpponent,
+
+    /// <summary>A prize on a quest that may not give one: a duel streak pays tokens only.</summary>
+    PrizeNotAllowed,
 }
 
 /// <summary>One reason a draft cannot be published, in words for the organizer.</summary>
@@ -78,6 +81,8 @@ public static class QuestDraftValidator
     public const int MinStreak = 2;
 
     public const int MaxStreak = 5;
+
+    public const string StreakTokensOnly = "Seria de dueluri dă doar jetoane: un duel se poate aranja între prieteni.";
 
     /// <summary>The most participants one quest may reward: a crowd at a concert must not mean a crowd of winners.</summary>
     public const int MaxWinners = 20;
@@ -223,7 +228,12 @@ public static class QuestDraftValidator
                 $"Cost maxim peste buget: {reward.MaxWinners} × {reward.Tokens} = {Count(reward.MaxWinners * reward.Tokens)} de jetoane, maximum {MaxQuestCost}.");
         }
 
-        if (reward.PrizeKey is not null)
+        if (reward.PrizeKey is not null && objective.Kind == ObjectiveKind.DuelStreak)
+        {
+            // Owner's decision: two friends can arrange a duel, so a series of them never wins a real prize.
+            Add(DraftProblemCode.PrizeNotAllowed, StreakTokensOnly);
+        }
+        else if (reward.PrizeKey is not null)
         {
             var prize = Catalog.FindPrize(reward.PrizeKey);
             if (prize is null)

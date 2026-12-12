@@ -164,7 +164,7 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
         startsUtc: timing === 'hours' ? fixedStart : null,
         endsUtc: timing === 'hours' ? fixedEnd : null,
         rewardTokens: tokens,
-        rewardPrizeKey: prizeKey || null,
+        rewardPrizeKey: kind === 'DuelStreak' ? null : prizeKey || null,
         kind,
         maxWinners: winners,
         differentOpponents: different,
@@ -237,6 +237,8 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
               key={entry.kind}
               onClick={() => {
                 setKind(entry.kind)
+                // A duel streak pays tokens only: a prize chosen before goes.
+                if (entry.kind === 'DuelStreak') setPrizeKey('')
                 // The prefilled texts of the new kind replace the old ones.
                 setTitle(null)
                 setLine(null)
@@ -571,6 +573,11 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
             value={tokens}
           />
         </Field>
+        {kind === 'DuelStreak' ? (
+          <p className="self-end pb-1 text-[13px] leading-snug text-muted-foreground">
+            Seria de dueluri dă doar jetoane: un duel se poate aranja între prieteni.
+          </p>
+        ) : (
         <Field htmlFor={`${id}-prize`} label="Și un premiu">
           <select
             className={field}
@@ -590,6 +597,7 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
             ))}
           </select>
         </Field>
+        )}
       </div>
       {outOfBudget && (
         <p className="-mt-2 text-[13px] font-semibold text-warn">

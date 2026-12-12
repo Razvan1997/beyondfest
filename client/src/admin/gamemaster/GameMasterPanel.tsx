@@ -321,7 +321,7 @@ function checksFor(rules: QuestRules): { label: string; codes: DraftProblemCode[
       label: `Recompensă între ${rules.minRewardTokens} și ${rules.maxRewardTokens} de jetoane`,
       codes: ['RewardTooSmall', 'RewardOverBudget'],
     },
-    { label: 'Premiul există și mai e în stoc', codes: ['UnknownPrize', 'PrizeOutOfStock'] },
+    { label: 'Premiul există, mai e în stoc și misiunea poate da premii', codes: ['UnknownPrize', 'PrizeOutOfStock', 'PrizeNotAllowed'] },
     {
       label: `Între 1 și ${rules.maxWinners} câștigători, cu un cost maxim de cel mult ${rules.maxQuestCost} de jetoane`,
       codes: ['WinnersOutOfRange', 'CostOverBudget'],

@@ -177,6 +177,7 @@ public static class AdminQuestEndpoints
         IQuestGenerator generator,
         TimeProvider time,
         WorldNotifier notifier,
+        DuelStreaks streaks,
         CancellationToken cancellation)
     {
         var festival = await WorldEndpoints.LoadFestivalAsync(user, db, cancellation);
@@ -184,6 +185,10 @@ public static class AdminQuestEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        // A streak won in the last seconds is paid before this approval can close its quest. Before
+        // the write lock: the count takes it on its own.
+        await streaks.CatchUpAsync(cancellation);
 
         var now = time.GetUtcNow().UtcDateTime;
 
