@@ -79,8 +79,11 @@ export function objectiveText(quest: Quest): string {
     }
     case 'Steps':
       return `Fă ~${quest.targetCount} de pași prin festival până la ${clockText(quest.endsUtc)}`
-    case 'DuelStreak':
-      return `Câștigă ${quest.targetCount} dueluri la rând până la ${clockText(quest.endsUtc)}`
+    case 'DuelStreak': {
+      const different = quest.differentOpponents ? ', cu adversari diferiți' : ''
+      const only = quest.onlyAgainst.length > 0 ? `, doar cu ${quest.onlyAgainst.join(', ')}` : ''
+      return `Câștigă ${quest.targetCount} dueluri la rând${different}${only}, până la ${clockText(quest.endsUtc)}`
+    }
     default:
       return `Fii prezent${where}`
   }

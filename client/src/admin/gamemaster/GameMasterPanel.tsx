@@ -312,8 +312,8 @@ function checksFor(rules: QuestRules): { label: string; codes: DraftProblemCode[
     { label: 'Titlul și replica personajului sunt completate', codes: ['TextMissing'] },
     { label: 'Personajul există și e publicat pe hartă', codes: ['UnknownNpc', 'NpcNotOnMap'] },
     {
-      label: `Obiectiv suportat, cu numere în limite (cel mult ${rules.maxTargets} obiecte, ${rules.maxDwellMinutes} minute, ${rules.minSteps}–${rules.maxSteps} de pași)`,
-      codes: ['ObjectiveNotSupported', 'UnknownResource', 'CountOutOfRange', 'DwellOutOfRange', 'StepsOutOfRange'],
+      label: `Obiectiv suportat, cu numere în limite (cel mult ${rules.maxTargets} obiecte, ${rules.maxDwellMinutes} minute, ${rules.minSteps}–${rules.maxSteps} de pași, ${rules.minStreak}–${rules.maxStreak} victorii la rând)`,
+      codes: ['ObjectiveNotSupported', 'UnknownResource', 'CountOutOfRange', 'DwellOutOfRange', 'StepsOutOfRange', 'StreakOutOfRange', 'UnknownOpponent'],
     },
     { label: 'Zonă autorizată, cu toate obiectele în interiorul ei', codes: ['UnknownZone', 'ZoneNotAuthorized', 'PositionOutsideZone'] },
     { label: `Fereastră de timp validă, de cel mult ${rules.maxWindowHours} ore`, codes: ['WindowInvalid', 'WindowTooLong'] },

@@ -27,6 +27,10 @@ export function QuestKindNote({ quest, demoLocation = false }: { quest: Quest; d
       {open && running && quest.objectiveKind === 'Steps' && demoLocation && (
         <p className="font-semibold text-warn">Locația demo nu se numără la pași: merg doar pașii făcuți cu GPS-ul pornit.</p>
       )}
+      {open && quest.objectiveKind === 'DuelStreak' && (
+        <p className="text-muted-foreground">Contează duelurile terminate de când ai acceptat. Un duel pierdut sau egal o ia de la 0.</p>
+      )}
+      {open && running && quest.progressNote && <p className="font-semibold text-warn">{quest.progressNote}</p>}
       {open && countsPositions(quest) && refusal && <p className="text-muted-foreground">{refusal}</p>}
       {places && <p className={placesGone(quest) ? 'font-semibold text-warn' : 'text-muted-foreground'}>{places}</p>}
     </div>

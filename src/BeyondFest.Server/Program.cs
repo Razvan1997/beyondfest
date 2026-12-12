@@ -32,6 +32,8 @@ builder.Services.AddBeyondFestAuth();
 builder.Services.AddSingleton<WorldNotifier>();
 builder.Services.AddSingleton<PresenceTracker>();
 builder.Services.AddSingleton<StepTracker>();
+builder.Services.AddSingleton<DuelStreaks>();
+builder.Services.AddHostedService<DuelStreakSweeper>();
 builder.Services.AddSingleton<IQuestGenerator, ScriptedQuestGenerator>();
 builder.Services.Configure<GameSettings>(builder.Configuration.GetSection("Game"));
 

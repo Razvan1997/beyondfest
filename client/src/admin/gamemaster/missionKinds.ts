@@ -10,6 +10,8 @@ export type MissionWords = {
   /** The window, on the festival's clock: "22:00", "00:00". */
   from: string
   to: string
+  /** A duel streak asks for a new opponent for every win. */
+  different: boolean
 }
 
 export type MissionKind = {
@@ -55,6 +57,14 @@ export const MISSION_KINDS: MissionKind[] = [
     title: () => 'Plimbarea festivalului',
     line: ({ count, to }) =>
       `Fă ~${counted(count, 'pași')} prin festival până la ${to}. Îi socotește serverul din drumul tău, cât ai jocul deschis. Primești jetoane, pe care le schimbi la standul de premii.`,
+  },
+  {
+    kind: 'DuelStreak',
+    label: 'Dueluri la rând',
+    hint: 'Câștigă dueluri, unul după altul',
+    title: ({ count }) => `${count} victorii la rând`,
+    line: ({ count, to, different }) =>
+      `Câștigă ${count} dueluri la rând${different ? ', cu adversari diferiți' : ''}, până la ${to}. Un duel pierdut sau egal o ia de la capăt. Primești jetoane, pe care le schimbi la standul de premii.`,
   },
 ]
 

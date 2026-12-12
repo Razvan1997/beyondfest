@@ -33,6 +33,8 @@ public enum DraftProblemCode
 
     /// <summary>A steps quest asks for fewer or more steps than allowed.</summary>
     StepsOutOfRange,
+    StreakOutOfRange,
+    UnknownOpponent,
 }
 
 /// <summary>One reason a draft cannot be published, in words for the organizer.</summary>
@@ -44,7 +46,8 @@ public sealed record DraftWorld(
     IReadOnlySet<string> NpcKeysOnMap,
     IReadOnlyDictionary<string, int> PrizesLeft,
     DateTime FestivalEndsUtc,
-    DateTime NowUtc);
+    DateTime NowUtc,
+    IReadOnlySet<Guid>? Players = null);
 
 /// <summary>
 /// Decides whether a quest draft may be published. It does not care who wrote the draft (a prepared
@@ -143,6 +146,30 @@ public static class QuestDraftValidator
                 if (objective.Count < MinSteps || objective.Count > MaxSteps)
                 {
                     Add(DraftProblemCode.StepsOutOfRange, $"Pașii: între {MinSteps} și {Count(MaxSteps)}.");
+                }
+
+                break;
+
+            case ObjectiveKind.DuelStreak:
+                if (!string.IsNullOrEmpty(objective.ResourceKey) || objective.Positions.Count > 0)
+                {
+                    Add(DraftProblemCode.ObjectiveNotSupported, "O misiune de dueluri nu pune obiecte pe hartă.");
+                }
+
+                var only = objective.OnlyAgainst?.Distinct().ToList() ?? [];
+                if (objective.Count < MinStreak || objective.Count > MaxStreak)
+                {
+                    Add(DraftProblemCode.StreakOutOfRange, $"Victorii la rând: între {MinStreak} și {MaxStreak}.");
+                }
+                else if (objective.DifferentOpponents && only.Count > 0 && only.Count < objective.Count)
+                {
+                    Add(DraftProblemCode.StreakOutOfRange,
+                        $"{objective.Count} victorii cu adversari diferiți cer cel puțin {objective.Count} participanți în listă, nu {only.Count}.");
+                }
+
+                if (world.Players is { } players && only.Any(id => !players.Contains(id)))
+                {
+                    Add(DraftProblemCode.UnknownOpponent, "Un participant din listă nu e la festival.");
                 }
 
                 break;

@@ -357,12 +357,16 @@ public static class AdminQuestEndpoints
             .Where(stock => stock.FestivalId == festival.Id)
             .ToDictionaryAsync(stock => stock.PrizeKey, stock => stock.Total - stock.Granted, cancellation);
 
+        var players = (await db.Players.AsNoTracking()
+            .Where(p => p.FestivalId == festival.Id).Select(p => p.Id).ToListAsync(cancellation)).ToHashSet();
+
         return new DraftWorld(
             festival.Zones.ToList(),
             published.Where(key => Catalog.FindResource(key)?.Kind == ResourceKind.Npc).ToHashSet(),
             prizesLeft,
             festival.EndsUtc,
-            now);
+            now,
+            players);
     }
 
     private static async Task<AdminQuestsResponse> SnapshotAsync(
