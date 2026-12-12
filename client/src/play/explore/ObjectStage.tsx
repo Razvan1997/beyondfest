@@ -1,0 +1,278 @@
+import { Canvas, useThree } from '@react-three/fiber'
+import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR } from '@react-three/xr'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type Group, Matrix4, Ray, Sphere, Vector3 } from 'three'
+import { AssetModel, type AssetSize, getAssetInfo, ModelLights } from '@/play/models'
+import { VIEW_VERTICAL_DEGREES } from './geo'
+
+/** Height of the phone above the floor, in metres, for a person holding it up to look at the screen. */
+const EYE_HEIGHT = 1.4
+/** How far below the middle of the screen the object sits (0 = middle, 1 = bottom edge). */
+const LOW_ON_SCREEN = 0.08
+/** The object never fills more than this share of the screen's width and height. */
+const MAX_WIDTH_SHARE = 0.44
+const MAX_HEIGHT_SHARE = 0.3
+
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180
+
+// The AR session of the floor mode. Real WebXR only: the desktop emulator stays off, so a browser
+// without AR is never shown as having it. Same session set-up as the AR test page (hit-test and
+// dom-overlay optional, everything a phone does not have switched off).
+const store = createXRStore({
+  emulate: false,
+  offerSession: false,
+  hitTest: true,
+  domOverlay: true,
+  anchors: false,
+  handTracking: false,
+  layers: false,
+  meshDetection: false,
+  planeDetection: false,
+  depthSensing: false,
+  controller: false,
+  hand: false,
+  gaze: false,
+  transientPointer: false,
+})
+
+/** How the screen starts and stops the floor mode. It exists once the 3D part has loaded. */
+export type FloorApi = {
+  /** Starts the AR session. Call it straight from a tap, with nothing awaited before it. */
+  enter: () => Promise<unknown>
+  exit: () => void
+  /** The element the browser shows over the camera during the session: the HUD is drawn into it. */
+  overlayRoot: Element | null
+}
+
+/** Looking for the floor, floor found (a tap places the object), object standing on the floor. */
+export type FloorPhase = 'searching' | 'ready' | 'placed'
+
+/**
+ * Puts the camera where a phone would be and aims it so that an object of this size, standing on
+ * the floor in front, shows whole in the lower middle of the screen at its real size.
+ * It runs again every time the fixed view comes back, because an AR session moves the camera.
+ */
+function Framing({ assetKey }: { assetKey: string }) {
+  const camera = useThree((state) => state.camera)
+  const aspect = useThree((state) => state.size.width / Math.max(1, state.size.height))
+  const { size } = getAssetInfo(assetKey)
+
+  useLayoutEffect(() => {
+    const halfVertical = Math.tan(toRadians(VIEW_VERTICAL_DEGREES / 2))
+    const halfHorizontal = halfVertical * aspect
+    // Seen from above, an object also shows part of its depth.
+    const tall = size.height + size.depth * 0.5
+    const sight = Math.max(size.width / (2 * halfHorizontal * MAX_WIDTH_SHARE), tall / (2 * halfVertical * MAX_HEIGHT_SHARE))
+    const drop = EYE_HEIGHT - size.height / 2
+    const ahead = Math.max(1.3, Math.sqrt(Math.max(0, sight * sight - drop * drop)))
+    const pitchToObject = Math.atan2(drop, ahead)
+    const pitch = pitchToObject - Math.atan(LOW_ON_SCREEN * halfVertical)
+
+    camera.position.set(0, EYE_HEIGHT, ahead)
+    camera.rotation.set(-pitch, 0, 0)
+    camera.updateProjectionMatrix()
+  }, [camera, aspect, size.width, size.height, size.depth])
+
+  return null
+}
+
+const hitMatrix = new Matrix4()
+const ignoredScale = new Vector3()
+const cameraPoint = new Vector3()
+const tapMatrix = new Matrix4()
+const tapRay = new Ray()
+const tapTarget = new Sphere()
+
+/** True when a screen tap points at the object standing at `base`. */
+function tapHits(event: XRInputSourceEvent, base: Vector3, size: AssetSize): boolean {
+  const space = store.getState().originReferenceSpace
+  const pose = space ? event.frame.getPose(event.inputSource.targetRaySpace, space) : undefined
+  // Without the tap's ray, any tap counts: an object that opens too easily is better than one that cannot be opened.
+  if (!pose) return true
+  tapMatrix.fromArray(pose.transform.matrix)
+  tapRay.origin.setFromMatrixPosition(tapMatrix)
+  tapRay.direction.set(0, 0, -1).transformDirection(tapMatrix)
+  // A generous target: a finger on a phone screen is not a precise pointer.
+  tapTarget.center.set(base.x, base.y + size.height / 2, base.z)
+  tapTarget.radius = Math.max(size.width, size.height) * 0.9
+  return tapRay.intersectsSphere(tapTarget)
+}
+
+type FloorSceneProps = {
+  assetKey: string
+  onPhase?: (phase: FloorPhase) => void
+  onObjectTap?: () => void
+  children: ReactNode
+}
+
+/**
+ * The floor mode's scene: a ring follows the floor the phone points at, a tap puts the object
+ * there, and from then on a tap on the object asks to open it. The object stays where it was put
+ * while the phone moves, because here the browser tracks the room.
+ */
+function FloorScene({ assetKey, onPhase, onObjectTap, children }: FloorSceneProps) {
+  const reticle = useRef<Group>(null)
+  const surfaceFound = useRef(false)
+  const [hasSurface, setHasSurface] = useState(false)
+  const [placed, setPlaced] = useState<{ position: Vector3; turn: number } | null>(null)
+  const camera = useThree((state) => state.camera)
+  const { size } = getAssetInfo(assetKey)
+
+  // The tap listener is registered once; it reads what is current through this.
+  const live = useRef({ placed, camera, size, onObjectTap })
+  useEffect(() => {
+    live.current = { placed, camera, size, onObjectTap }
+  })
+
+  useEffect(() => {
+    onPhase?.(placed ? 'placed' : hasSurface ? 'ready' : 'searching')
+  }, [placed, hasSurface, onPhase])
+
+  // A ray from the centre of the screen against the detected floor, on every AR frame.
+  useXRHitTest(
+    (results, getWorldMatrix) => {
+      const group = reticle.current
+      if (!group) return
+      const found = results.length > 0 && getWorldMatrix(hitMatrix, results[0])
+      if (found) hitMatrix.decompose(group.position, group.quaternion, ignoredScale)
+      if (found !== surfaceFound.current) {
+        surfaceFound.current = found
+        setHasSurface(found)
+      }
+    },
+    'viewer',
+    'plane',
+  )
+
+  useXRInputSourceEvent(
+    'all',
+    'select',
+    (event) => {
+      const now = live.current
+      if (now.placed) {
+        if (tapHits(event, now.placed.position, now.size)) now.onObjectTap?.()
+        return
+      }
+      const group = reticle.current
+      if (!group || !surfaceFound.current) return
+      const position = group.position.clone()
+      // The object's front faces the person who placed it.
+      now.camera.getWorldPosition(cameraPoint)
+      const next = { position, turn: Math.atan2(cameraPoint.x - position.x, cameraPoint.z - position.z) }
+      live.current = { ...now, placed: next }
+      setPlaced(next)
+    },
+    [],
+  )
+
+  return (
+    <>
+      <group ref={reticle} visible={hasSurface && !placed}>
+        <mesh rotation-x={-Math.PI / 2}>
+          <ringGeometry args={[0.09, 0.115, 40]} />
+          <meshBasicMaterial color="#cdf551" />
+        </mesh>
+      </group>
+      {placed && (
+        <group position={placed.position} rotation-y={placed.turn}>
+          {children}
+        </group>
+      )}
+    </>
+  )
+}
+
+export type ObjectStageProps = {
+  assetKey: string
+  /** Chests: true once the server has confirmed the claim. The lid never opens before that. */
+  open: boolean
+  /** What rises out of the chest when it opens. */
+  rewardKey?: string
+  /** Called when the opening has finished playing. */
+  onOpened: () => void
+  /** A character greets instead of standing still. */
+  greeting?: boolean
+  /** Floor mode: receives the way to start it once the 3D part is ready, and null when it goes away. */
+  onFloorApi?: (api: FloorApi | null) => void
+  /** Floor mode: called when the AR session starts and when it ends, however it ends. */
+  onFloorActive?: (active: boolean) => void
+  onFloorPhase?: (phase: FloorPhase) => void
+  /** Floor mode: the object standing on the floor was tapped. */
+  onObjectTap?: () => void
+  /** Floor mode: change it to take the object off the floor and place it again. */
+  placement?: number
+}
+
+/**
+ * The object in reach, drawn over the camera.
+ *
+ * Fixed view (the default): the object is drawn in one place on the screen, as if it stood on the
+ * floor in front of the participant. This is not spatial tracking: it does not stay put when the
+ * phone moves, and the screen says so.
+ *
+ * Floor mode (an AR session, only where the phone supports it): the same object, placed with a tap
+ * on the real floor, where it stays.
+ */
+export default function ObjectStage({
+  assetKey,
+  open,
+  rewardKey,
+  onOpened,
+  greeting = false,
+  onFloorApi,
+  onFloorActive,
+  onFloorPhase,
+  onObjectTap,
+  placement = 0,
+}: ObjectStageProps) {
+  useEffect(() => {
+    if (!onFloorApi) return
+    onFloorApi({
+      enter: () => store.enterAR(),
+      exit: () => void store.getState().session?.end(),
+      overlayRoot: store.getState().domOverlayRoot ?? null,
+    })
+    return () => {
+      // The canvas is going away: a session must not outlive it.
+      void store.getState().session?.end()
+      onFloorApi(null)
+    }
+  }, [onFloorApi])
+
+  useEffect(() => {
+    if (!onFloorActive) return
+    return store.subscribe((state, previous) => {
+      const active = state.session != null
+      if (active !== (previous.session != null)) onFloorActive(active)
+    })
+  }, [onFloorActive])
+
+  const model = (
+    <AssetModel assetKey={assetKey} lookAt="camera" onOpened={onOpened} open={open} state={greeting ? 'wave' : 'idle'}>
+      {rewardKey ? <AssetModel assetKey={rewardKey} shadow={false} /> : null}
+    </AssetModel>
+  )
+
+  return (
+    <Canvas
+      camera={{ fov: VIEW_VERTICAL_DEGREES, near: 0.05, far: 40 }}
+      dpr={[1, 1.5]}
+      // Transparent, so the camera picture underneath stays visible. No background is ever set.
+      gl={{ alpha: true, antialias: true }}
+      style={{ pointerEvents: 'none' }}
+    >
+      <XR store={store}>
+        <ModelLights />
+        <IfInSessionMode deny="immersive-ar">
+          <Framing assetKey={assetKey} />
+          {model}
+        </IfInSessionMode>
+        <IfInSessionMode allow="immersive-ar">
+          <FloorScene assetKey={assetKey} key={placement} onObjectTap={onObjectTap} onPhase={onFloorPhase}>
+            {model}
+          </FloorScene>
+        </IfInSessionMode>
+      </XR>
+    </Canvas>
+  )
+}

@@ -1,113 +1,169 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, describeError } from '@/api/client'
-import { useWorldChanged } from '@/api/hub'
+import { useGameHub } from '@/api/hub'
+import { ClaimAction, RewardCard } from '@/play/Collect'
+import ExploreScreen from '@/play/explore/ExploreScreen'
+import { inventoryKey, leaderboardKey, worldKey, type ClaimResult } from '@/play/game'
 import JoinPage from '@/play/JoinPage'
-import LeafletWorldMap from '@/shared/LeafletWorldMap'
+import MapScreen from '@/play/map/MapScreen'
+import MiniMap from '@/play/map/MiniMap'
+import { toMapSpawns } from '@/play/map/spawns'
+import { PocketSheet, WealthChip, type PocketTab } from '@/play/Pockets'
+import { usePlayerLocation } from '@/play/position'
 import { clearSession, useSession, withSession } from '@/shared/session'
-import { Wordmark } from '@/shared/ui'
-import { markerHtml, resourceKindLabel } from '@/shared/world'
-
-const WORLD_KEY = ['world'] as const
+import { PrimaryButton, Wordmark } from '@/shared/ui'
 
 /** Participant entry: the join screen until there is a session, then the festival. */
 export default function PlayHome() {
   const session = useSession('player')
-  return session ? <Lobby /> : <JoinPage />
+  return session ? <Festival /> : <JoinPage />
 }
 
+type Reward = { result: ClaimResult; title: string }
+
 /**
- * What the participant sees after joining: who they are and the published festival, live.
- * The AR explorer and the HUD take over this screen in the next slices.
+ * What the participant sees after joining. The camera view is the main screen; the map opens from
+ * its corner. This component owns the data, the position and what is selected; the screens only
+ * draw them. Everything that counts (what a chest gives, who is close enough, how many tokens
+ * somebody has) comes from the server.
  */
-function Lobby() {
+function Festival() {
   const queryClient = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: () => withSession('player', (token) => apiGet('/api/me', token)) })
-  const world = useQuery({
-    queryKey: WORLD_KEY,
-    queryFn: () => withSession('player', (token) => apiGet('/api/world', token)),
-  })
-  const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: WORLD_KEY }), [queryClient])
-  const live = useWorldChanged('player', refresh)
+  const world = useQuery({ queryKey: worldKey, queryFn: () => withSession('player', (token) => apiGet('/api/world', token)) })
 
-  // Participants only ever receive published resources.
-  const spawns = (world.data?.spawns ?? []).map((spawn) => ({ ...spawn, status: 'Published' as const }))
-  const zoneName = (zoneId: string) => world.data?.zones.find((zone) => zone.id === zoneId)?.name ?? ''
+  const refreshWorld = useCallback(() => void queryClient.invalidateQueries({ queryKey: worldKey }), [queryClient])
+  const refreshPlayers = useCallback(() => {
+    // Tokens can also arrive without a request of the participant's own (a quest, a duel).
+    void queryClient.invalidateQueries({ queryKey: inventoryKey })
+    void queryClient.invalidateQueries({ queryKey: leaderboardKey })
+    void queryClient.invalidateQueries({ queryKey: ['player-inventory'] })
+  }, [queryClient])
+  const live = useGameHub('player', { worldChanged: refreshWorld, leaderboardChanged: refreshPlayers })
+
+  const location = usePlayerLocation(world.data?.festival)
+  const spawns = useMemo(() => toMapSpawns(world.data), [world.data])
+
+  const [view, setView] = useState<'camera' | 'map'>('camera')
+  // One selection for both screens: what is picked on the map is what the camera guides to.
+  const [targetId, setTargetId] = useState<string | null>(null)
+  const [pocket, setPocket] = useState<PocketTab | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [reward, setReward] = useState<Reward | null>(null)
+
+  if (!world.data) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-4 px-6">
+        <Wordmark className="text-3xl" />
+        {world.isError ? (
+          <>
+            <p className="text-sm text-destructive" role="alert">
+              {describeError(world.error)}
+            </p>
+            <PrimaryButton onClick={() => void world.refetch()} type="button">
+              Încearcă din nou
+            </PrimaryButton>
+            <button className="h-11 text-sm font-semibold text-muted-foreground" onClick={() => clearSession('player')} type="button">
+              Ieși din festival
+            </button>
+          </>
+        ) : (
+          <p className="text-muted-foreground">Se încarcă festivalul…</p>
+        )}
+      </main>
+    )
+  }
+
+  const selected = spawns.find((spawn) => spawn.id === targetId) ?? null
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-6 pt-8 pb-8">
-      <header className="flex items-center justify-between">
-        <Wordmark className="text-2xl" />
-        <button className="h-11 px-2 text-sm font-semibold text-muted-foreground" onClick={() => clearSession('player')} type="button">
-          Ieși
-        </button>
-      </header>
-
-      <section>
-        <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
-          {world.data ? world.data.festival.name : 'Festival'}
-        </p>
-        <h1 className="mt-1 text-3xl font-extrabold">{me.data ? `Salut, ${me.data.nickname}` : 'Se încarcă…'}</h1>
-      </section>
-
-      {(me.isError || world.isError) && (
-        <p className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
-          {describeError(me.error ?? world.error)}
-        </p>
+    <>
+      {view === 'camera' ? (
+        <ExploreScreen
+          festival={world.data.festival}
+          live={live}
+          location={location}
+          me={me.data}
+          miniMap={<MiniMap className="size-full rounded-none border-0 shadow-none" me={location.position} world={world.data} />}
+          onOpenInventory={() => setPocket('inventory')}
+          onOpenLeaderboard={() => setPocket('leaderboard')}
+          onOpenMap={() => setView('map')}
+          onOpenProfile={() => setProfileOpen(true)}
+          onTargetChange={setTargetId}
+          spawns={spawns}
+          targetId={targetId}
+          zones={world.data.zones}
+        />
+      ) : (
+        <MapScreen
+          actions={
+            selected && (
+              <ClaimAction location={location} onClaimed={(result, spawn) => setReward({ result, title: spawn.name })} spawn={selected} />
+            )
+          }
+          me={location.position}
+          onClose={() => setView('camera')}
+          onSelect={setTargetId}
+          selectedId={targetId}
+          top={
+            <div className="flex items-center gap-2">
+              <WealthChip onClick={() => setPocket('inventory')} />
+              <button
+                className="h-11 rounded-full border border-border bg-card/95 px-4 text-sm font-bold shadow-lg backdrop-blur"
+                onClick={() => setPocket('leaderboard')}
+                type="button"
+              >
+                Clasament
+              </button>
+            </div>
+          }
+          world={world.data}
+        />
       )}
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Harta festivalului</h2>
-          <span className="flex items-center gap-2 text-[12px] font-semibold text-muted-foreground" role="status">
-            <span className={live === 'live' ? 'size-2 rounded-full bg-ok' : live === 'connecting' ? 'size-2 rounded-full bg-warn' : 'size-2 rounded-full bg-destructive'} />
-            {live === 'live' ? 'Live' : live === 'connecting' ? 'Se conectează…' : 'Fără legătură live'}
-          </span>
+      {reward && (
+        <RewardCard
+          onClose={() => {
+            setReward(null)
+            setTargetId(null)
+          }}
+          result={reward.result}
+          title={reward.title}
+        />
+      )}
+      {pocket && <PocketSheet myPlayerId={me.data?.id} onClose={() => setPocket(null)} onTab={setPocket} tab={pocket} />}
+      {profileOpen && <ProfileSheet nickname={me.data?.nickname} onClose={() => setProfileOpen(false)} />}
+    </>
+  )
+}
+
+/** Who is playing, and the way out. */
+function ProfileSheet({ nickname, onClose }: { nickname: string | undefined; onClose: () => void }) {
+  return (
+    <div aria-label="Profilul tău" aria-modal className="fixed inset-0 z-[1900] flex items-end justify-center bg-black/55" role="dialog">
+      <button aria-label="Închide" className="absolute inset-0 cursor-default" onClick={onClose} type="button" />
+      <div className="bf-rise relative flex w-full max-w-md flex-col gap-3 rounded-t-3xl border border-b-0 border-border bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Joci ca</p>
+        <h2 className="text-2xl font-extrabold">{nickname ?? '…'}</h2>
+        <p className="text-sm text-muted-foreground">Fără cont și fără date personale: doar acest nickname, în acest festival.</p>
+        <PrimaryButton onClick={onClose} type="button">
+          Înapoi la joc
+        </PrimaryButton>
+        <div className="grid grid-cols-2 gap-2">
+          <Link className="flex h-12 items-center justify-center rounded-2xl border border-input text-sm font-bold" to="/play/ar-test">
+            Test AR pe podea
+          </Link>
+          <button
+            className="h-12 rounded-2xl border border-input text-sm font-bold text-muted-foreground"
+            onClick={() => clearSession('player')}
+            type="button"
+          >
+            Ieși din festival
+          </button>
         </div>
-
-        {world.isPending && <p className="text-muted-foreground">Se încarcă harta…</p>}
-        {world.data && (
-          <div className="relative h-72 overflow-hidden rounded-2xl border border-border bg-map">
-            <LeafletWorldMap festival={world.data.festival} spawns={spawns} zones={world.data.zones} />
-            <span className="pointer-events-none absolute top-2 right-2 z-[1000] rounded-full border border-warn/60 bg-background/85 px-2.5 py-0.5 text-[11px] font-bold text-warn">
-              Locație demo
-            </span>
-          </div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Pe hartă acum</h2>
-          <span className="font-mono text-sm text-muted-foreground tabular-nums">{spawns.length}</span>
-        </div>
-        {world.data && spawns.length === 0 && (
-          <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-            Organizatorul n-a publicat încă nimic. Ce publică apare aici imediat, fără reîncărcare.
-          </p>
-        )}
-        <ul className="flex flex-col gap-2">
-          {spawns.map((spawn) => (
-            <li className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3" key={spawn.id}>
-              <span aria-hidden className="inline-flex shrink-0" dangerouslySetInnerHTML={{ __html: markerHtml(spawn.kind, 'Published', false) }} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{spawn.name}</span>
-                <span className="block truncate text-sm text-muted-foreground">
-                  {resourceKindLabel[spawn.kind]} · {zoneName(spawn.zoneId)}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <Link
-        className="mt-auto flex h-14 items-center justify-center rounded-2xl bg-primary text-[17px] font-bold text-primary-foreground"
-        to="/play/ar-test"
-      >
-        Test AR
-      </Link>
-    </main>
+      </div>
+    </div>
   )
 }

@@ -6,9 +6,12 @@ import Home from '@/shared/Home'
 
 // The AR page pulls in three.js, so it is loaded only when opened.
 const ArTestPage = lazy(() => import('@/play/ArTestPage'))
+const ExplorePage = lazy(() => import('@/play/explore/ExplorePage'))
 
 // Development only: contact sheets of the AR models. Not part of the release build.
 const ModelPreviewPage = import.meta.env.DEV ? lazy(() => import('@/play/models/dev/ModelPreviewPage')) : null
+// Development only: the avatar editor on its own and a sheet of every avatar part.
+const AvatarDevPage = import.meta.env.DEV ? lazy(() => import('@/play/avatar/dev/AvatarDevPage')) : null
 
 export default function App() {
   return (
@@ -18,7 +21,9 @@ export default function App() {
         <Route path="/admin" element={<AdminHome />} />
         <Route path="/play" element={<PlayHome />} />
         <Route path="/play/ar-test" element={<ArTestPage />} />
+        <Route path="/play/explore" element={<ExplorePage />} />
         {ModelPreviewPage && <Route path="/play/dev/models" element={<ModelPreviewPage />} />}
+        {AvatarDevPage && <Route path="/play/dev/avatar" element={<AvatarDevPage />} />}
         <Route path="*" element={<Home />} />
       </Routes>
     </Suspense>

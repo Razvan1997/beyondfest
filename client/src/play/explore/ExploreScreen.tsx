@@ -1,0 +1,714 @@
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import type { LiveState } from '@/api/hub'
+import { ClaimAction, RewardCard } from '@/play/Collect'
+import type { ClaimResult } from '@/play/game'
+import { SpawnArt } from '@/play/map/SpawnArt'
+import { distanceMeters, type PlayerLocation } from '@/play/position'
+import { reportClientEvent } from '@/shared/clientLog'
+import { PrimaryButton } from '@/shared/ui'
+import { resourceKindLabel, type Festival, type MapSpawn } from '@/shared/world'
+import type { Zone } from '@/shared/zones'
+import {
+  bearingDegrees,
+  besideTarget,
+  candidates,
+  cardinal,
+  formatDistance,
+  halfHorizontalView,
+  screenX,
+  tooCloseToPoint,
+  turnDegrees,
+  turnKind,
+  type TurnKind,
+} from './geo'
+import { AvatarBadge, glass, MiniMapButton, MiniMapSketch, NoteChip, PodiumIcon, RoundButton, TokenBadge } from './Hud'
+import type { FloorApi, FloorPhase } from './ObjectStage'
+import { useArSupport } from './useArSupport'
+import { useCamera, type CameraState } from './useCamera'
+import { useCompass } from './useCompass'
+
+// three.js and the models are heavy: they load only when something is in reach, after the HUD is on screen.
+const ObjectStage = lazy(() => import('./ObjectStage'))
+
+/** What rises out of a chest when it opens: the festival's tokens. */
+const CHEST_REWARD_KEY = 'coin_bundle'
+/** How long the opened chest stays in view before the reward card covers it, in milliseconds. */
+const ADMIRE_MS = 1100
+/** If the opening cannot play (the 3D part did not load, the tab is hidden), the reward still shows. */
+const OPENING_LIMIT_MS = 4000
+
+export type ExploreScreenProps = {
+  festival: Festival
+  zones: Zone[]
+  /** Everything published, with `claimed` set for what this participant already took. */
+  spawns: MapSpawn[]
+  me: { nickname: string } | undefined
+  /** The participant's portrait for the badge. Without it the badge shows the nickname's initial. */
+  avatar?: ReactNode
+  location: PlayerLocation
+  live: LiveState
+  /** The resource to guide to. Null or missing: the nearest one not taken yet. */
+  targetId?: string | null
+  onTargetChange?: (spawnId: string | null) => void
+  /** A live miniature of the map for the corner. Without it a drawn sketch is shown. */
+  miniMap?: ReactNode
+  /**
+   * Offers "Vezi pe podea (AR)" where the phone supports an AR session: the object in reach is placed
+   * on the real floor. Off unless asked for, until it has been checked on the demo phone.
+   */
+  floorMode?: boolean
+  onOpenMap: () => void
+  onOpenInventory: () => void
+  onOpenLeaderboard: () => void
+  onOpenProfile?: () => void
+}
+
+type Opening = { spawn: MapSpawn; result: ClaimResult; stage: 'opening' | 'reward' }
+
+const secondaryButton =
+  'flex h-12 items-center justify-center gap-2 rounded-2xl border border-input px-3 text-sm font-bold active:bg-surface-2'
+
+function useScreenAspect(): number {
+  const read = () => window.innerWidth / Math.max(1, window.innerHeight)
+  const [aspect, setAspect] = useState(read)
+  useEffect(() => {
+    const update = () => setAspect(read())
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+  return aspect
+}
+
+/**
+ * The participant's main screen: the phone's camera with the game on top of it. It shows who is
+ * playing, their tokens, the map in the corner, where the next thing to collect is and which way
+ * to turn, and the object itself once it is in reach.
+ *
+ * The camera view has no spatial tracking: the object is drawn in a fixed place on the screen.
+ * The label on the screen says so. Whether something is close enough and what it gives is decided
+ * by the server; the distance shown here is only a hint.
+ */
+export default function ExploreScreen({
+  festival,
+  zones,
+  spawns,
+  me,
+  avatar,
+  location,
+  live,
+  targetId,
+  onTargetChange,
+  miniMap,
+  floorMode = false,
+  onOpenMap,
+  onOpenInventory,
+  onOpenLeaderboard,
+  onOpenProfile,
+}: ExploreScreenProps) {
+  const camera = useCamera()
+  const compass = useCompass()
+  const aspect = useScreenAspect()
+  const arSupported = useArSupport()
+  const [ownTargetId, setOwnTargetId] = useState<string | null>(null)
+  const [opening, setOpening] = useState<Opening | null>(null)
+  // Floor mode (an AR session): how to start it, whether it runs, and what it is showing.
+  const [floor, setFloor] = useState<FloorApi | null>(null)
+  const [floorActive, setFloorActive] = useState(false)
+  const [floorPhase, setFloorPhase] = useState<FloorPhase>('searching')
+  const [floorSpawn, setFloorSpawn] = useState<MapSpawn | null>(null)
+  const [floorError, setFloorError] = useState(false)
+  const [placement, setPlacement] = useState(0)
+  const claimArea = useRef<HTMLDivElement>(null)
+
+  const { position } = location
+  const list = useMemo(() => candidates(spawns, position), [spawns, position])
+  const wantedId = targetId === undefined ? ownTargetId : targetId
+  const wanted = wantedId ? list.find((entry) => entry.spawn.id === wantedId) : undefined
+  // A chest that is opening, or an object standing on the floor in AR, stays on screen whatever
+  // happens to the list meanwhile: the 3D view must not be taken away under an animation or a session.
+  const held = opening?.spawn ?? floorSpawn
+  const active = held ? { spawn: held, distance: position ? distanceMeters(position, held.position) : null } : (wanted ?? list[0] ?? null)
+  const spawn = active?.spawn ?? null
+  const distance = active?.distance ?? null
+  const inReach = Boolean(held) || (spawn !== null && distance !== null && distance <= spawn.radiusMeters)
+
+  // A few metres away the position is too rough to say which way the thing is: no arrow, only "close".
+  const almostThere = Boolean(position) && !inReach && distance !== null && tooCloseToPoint(distance, position?.accuracyMeters ?? 0)
+  const bearing = spawn && position && !inReach && !almostThere ? bearingDegrees(position, spawn.position) : null
+  const turn = bearing !== null && compass.heading !== null ? turnDegrees(bearing, compass.heading) : null
+  // The sign on screen is remembered, so it only changes once the angle has clearly left its range.
+  const [shownSign, setShownSign] = useState<TurnKind | null>(null)
+  const sign = turn === null ? null : turnKind(turn, shownSign)
+  if (sign !== shownSign) setShownSign(sign)
+
+  const setTarget = (spawnId: string | null) => {
+    setOwnTargetId(spawnId)
+    onTargetChange?.(spawnId)
+  }
+
+  const nextTarget = () => {
+    if (!spawn || list.length < 2) return
+    const index = list.findIndex((entry) => entry.spawn.id === spawn.id)
+    setTarget(list[(index + 1) % list.length].spawn.id)
+  }
+
+  // Called only with the server's answer: the lid opens after the claim is confirmed.
+  const onClaimed = (result: ClaimResult, claimed: MapSpawn) => {
+    const plays = claimed.kind === 'Chest' && !result.alreadyClaimed
+    setOpening({ spawn: claimed, result, stage: plays ? 'opening' : 'reward' })
+  }
+
+  const openingStage = opening?.stage
+  useEffect(() => {
+    if (openingStage !== 'opening') return
+    const limit = window.setTimeout(() => setOpening((current) => current && { ...current, stage: 'reward' }), OPENING_LIMIT_MS)
+    return () => window.clearTimeout(limit)
+  }, [openingStage])
+
+  const onOpened = useCallback(() => {
+    window.setTimeout(() => setOpening((current) => current && { ...current, stage: 'reward' }), ADMIRE_MS)
+  }, [])
+
+  const closeReward = () => {
+    setOpening(null)
+    setTarget(null)
+    // The AR session was for this one object: back to the camera screen.
+    if (floorActive) floor?.exit()
+  }
+
+  // A tap on the object itself does what the button under it does: one way to claim, one place for its errors.
+  const tapObject = useCallback(() => {
+    claimArea.current?.querySelector('button')?.click()
+  }, [])
+
+  // One tap starts the camera and, where the browser asks for it, the compass.
+  const startCamera = () => {
+    camera.start()
+    if (compass.state === 'needs-permission') compass.enable()
+  }
+
+  const releaseCamera = camera.setReleased
+  const onFloorActive = useCallback(
+    (running: boolean) => {
+      setFloorActive(running)
+      if (running) return
+      // However the session ended (the button, the phone's back gesture, an error), the camera comes back.
+      setFloorSpawn(null)
+      releaseCamera(false)
+    },
+    [releaseCamera],
+  )
+
+  const enterFloor = () => {
+    if (!floor || !spawn) return
+    setFloorError(false)
+    setFloorSpawn(spawn)
+    setFloorPhase('searching')
+    setPlacement((current) => current + 1)
+    // In this same tap, before the session is asked for: the camera and AR cannot hold the camera together.
+    releaseCamera(true)
+    floor.enter().catch((reason: unknown) => {
+      reportClientEvent('ar', 'floor mode did not start', reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason))
+      setFloorSpawn(null)
+      releaseCamera(false)
+      setFloorError(true)
+    })
+  }
+
+  const cameraOn = camera.state === 'on'
+  const canOfferFloor = floorMode && arSupported && floor !== null && inReach && !opening && !floorActive
+
+  // What can be done with the target. It is drawn in one place only: on the camera screen, or over the AR session.
+  const targetPanel = !spawn ? (
+    <NothingLeft onOpenMap={onOpenMap} />
+  ) : (
+    <div className="flex flex-col gap-3">
+      <TargetHeader
+        distance={position ? distance : null}
+        inReach={inReach}
+        onNext={list.length > 1 && !held ? nextTarget : undefined}
+        spawn={spawn}
+        where={
+          inReach
+            ? 'Aici, lângă tine'
+            : almostThere
+              ? 'Ești aproape. Uită-te în jur.'
+              : sign
+                ? turnText[sign]
+                : bearing !== null
+                  ? `spre ${cardinal(bearing)}`
+                  : ''
+        }
+      />
+
+      {opening ? (
+        <p aria-live="polite" className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-semibold">
+          {opening.stage === 'opening' ? 'Se deschide…' : 'Deschis.'}
+        </p>
+      ) : inReach ? (
+        <div className="flex flex-col gap-2.5" ref={claimArea}>
+          <ClaimAction location={location} onClaimed={onClaimed} spawn={spawn} />
+          {canOfferFloor && (
+            <button className={secondaryButton} onClick={enterFloor} type="button">
+              <FloorIcon />
+              Vezi pe podea (AR)
+            </button>
+          )}
+          {floorError && !floorActive && (
+            <p className="text-sm text-muted-foreground" role="alert">
+              Modul AR nu a pornit pe acest telefon. Poți continua aici, în modul cameră.
+            </p>
+          )}
+        </div>
+      ) : !position ? (
+        <NoPosition location={location} onOpenMap={onOpenMap} spawn={spawn} />
+      ) : (
+        <Far compassState={compass.state} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} spawn={spawn} />
+      )}
+    </div>
+  )
+
+  const reward = opening?.stage === 'reward' && <RewardCard onClose={closeReward} result={opening.result} title={opening.spawn.name} />
+  const overFloor = floorActive && floor?.overlayRoot ? floor.overlayRoot : null
+
+  return (
+    <main className="relative h-dvh w-full overflow-hidden bg-[#0c0d11] text-foreground select-none">
+      <video
+        aria-hidden
+        autoPlay
+        className={`absolute inset-0 size-full object-cover ${cameraOn ? '' : 'invisible'}`}
+        muted
+        playsInline
+        ref={camera.attach}
+      />
+      {!cameraOn && <div aria-hidden className="bf-explore-floor absolute inset-0 overflow-hidden" />}
+
+      {spawn && inReach && (
+        <div className="absolute inset-0">
+          <StageBoundary fallback={<StagePicture spawn={spawn} />} key={spawn.id}>
+            <Suspense fallback={<StagePicture spawn={spawn} />}>
+              <ObjectStage
+                assetKey={spawn.assetKey ?? 'fallback'}
+                greeting={spawn.kind === 'Npc'}
+                onFloorActive={onFloorActive}
+                onFloorApi={setFloor}
+                onFloorPhase={setFloorPhase}
+                onObjectTap={tapObject}
+                onOpened={onOpened}
+                open={Boolean(opening)}
+                placement={placement}
+                rewardKey={spawn.kind === 'Chest' ? CHEST_REWARD_KEY : undefined}
+              />
+            </Suspense>
+          </StageBoundary>
+        </div>
+      )}
+
+      {/* The object can be tapped where it is drawn, like a thing and not only through a button. */}
+      {spawn && inReach && !opening && spawn.kind !== 'Npc' && (
+        <button
+          aria-label={`Deschide: ${spawn.name}`}
+          className="absolute top-[52%] left-1/2 z-[6] size-44 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          onClick={tapObject}
+          type="button"
+        />
+      )}
+
+      {spawn && !inReach && turn !== null && sign !== null && distance !== null && (
+        <DirectionSign aspect={aspect} distance={distance} kind={sign} spawn={spawn} turn={turn} />
+      )}
+
+      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            <AvatarBadge avatar={avatar} live={live} nickname={me?.nickname} onOpen={onOpenProfile} />
+            <div className="flex items-center gap-2">
+              <TokenBadge onOpen={onOpenInventory} />
+              <RoundButton label="Clasament" onClick={onOpenLeaderboard}>
+                <PodiumIcon />
+              </RoundButton>
+            </div>
+            {/* Honesty labels: what on this screen is limited or simulated. */}
+            <NoteChip>Cameră · fără tracking spațial</NoteChip>
+            {location.demoOn && <NoteChip>Locație demo</NoteChip>}
+          </div>
+          <MiniMapButton onOpen={onOpenMap}>
+            {miniMap ?? <MiniMapSketch festival={festival} me={position} spawns={spawns} targetId={spawn?.id ?? null} zones={zones} />}
+          </MiniMapButton>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <CameraNote onStart={startCamera} state={camera.state} />
+
+          <section
+            aria-label="Ținta ta"
+            className="pointer-events-auto mx-auto w-full max-w-md rounded-3xl border border-white/12 bg-card/92 p-3 shadow-2xl backdrop-blur-md"
+          >
+            {/* During an AR session the browser shows only the overlay below, so the panel is drawn there. */}
+            {overFloor ? <p className="text-sm text-muted-foreground">Sesiune AR în curs…</p> : targetPanel}
+          </section>
+        </div>
+      </div>
+
+      {overFloor
+        ? createPortal(
+            <FloorHud
+              demoOn={location.demoOn}
+              onExit={() => floor?.exit()}
+              onReplace={opening ? undefined : () => setPlacement((current) => current + 1)}
+              phase={floorPhase}
+              reward={reward}
+              spawn={spawn}
+            >
+              {targetPanel}
+            </FloorHud>,
+            overFloor,
+          )
+        : reward}
+    </main>
+  )
+}
+
+/** A tap on the HUD must not also count as a tap on the AR scene behind it. */
+function blockSceneTap(element: HTMLElement | null) {
+  if (!element) return
+  const cancel = (event: Event) => event.preventDefault()
+  element.addEventListener('beforexrselect', cancel)
+  return () => element.removeEventListener('beforexrselect', cancel)
+}
+
+type FloorHudProps = {
+  spawn: MapSpawn | null
+  phase: FloorPhase
+  demoOn: boolean
+  onExit: () => void
+  /** Takes the object off the floor so it can be placed again; missing while a chest is opening. */
+  onReplace?: () => void
+  reward: ReactNode
+  children: ReactNode
+}
+
+/**
+ * What is shown over the camera during the AR session: fewer things than on the camera screen,
+ * because the session is a short moment for one object. Here the object does stay on the floor.
+ */
+function FloorHud({ spawn, phase, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
+  const hint =
+    phase === 'searching'
+      ? 'Îndreaptă telefonul spre podea și mișcă-l încet.'
+      : phase === 'ready'
+        ? 'Atinge ecranul ca să așezi obiectul pe podea.'
+        : spawn?.kind === 'Npc'
+          ? (spawn?.name ?? '')
+          : 'Atinge obiectul ca să-l deschizi.'
+
+  return (
+    <div className="pointer-events-none fixed inset-0 flex flex-col justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground select-none">
+      <div className="flex flex-col items-center gap-2">
+        <div className="pointer-events-auto flex w-full items-start justify-between gap-2" ref={blockSceneTap}>
+          <div className="flex flex-col items-start gap-2">
+            <NoteChip>AR · obiectul stă pe podea</NoteChip>
+            {demoOn && <NoteChip>Locație demo</NoteChip>}
+          </div>
+          <button className={`flex h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ${glass}`} onClick={onExit} type="button">
+            Înapoi la cameră
+          </button>
+        </div>
+        <p aria-live="polite" className={`w-fit max-w-full rounded-2xl px-3.5 py-2 text-center text-sm font-semibold ${glass}`}>
+          {hint}
+        </p>
+      </div>
+
+      <div className="pointer-events-auto mx-auto flex w-full max-w-md flex-col gap-2" ref={blockSceneTap}>
+        {phase === 'placed' && onReplace && (
+          <button className={`mx-auto flex h-11 items-center rounded-full px-4 text-sm font-bold ${glass}`} onClick={onReplace} type="button">
+            Așază din nou
+          </button>
+        )}
+        <section aria-label="Ținta ta" className="rounded-3xl border border-white/12 bg-card/92 p-3 shadow-2xl backdrop-blur-md">
+          {children}
+        </section>
+      </div>
+
+      {reward && (
+        <div className="pointer-events-auto" ref={blockSceneTap}>
+          {reward}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FloorIcon() {
+  return (
+    <svg aria-hidden fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="18">
+      <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+      <path d="m12 8 4 2.2v4.4L12 17l-4-2.4v-4.4z" />
+    </svg>
+  )
+}
+
+/** What the camera is doing, when it is not simply showing its picture. */
+function CameraNote({ state, onStart }: { state: CameraState; onStart: () => void }) {
+  if (state === 'on') return null
+
+  if (state === 'idle') {
+    return (
+      <button
+        className="pointer-events-auto mx-auto flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground shadow-xl"
+        onClick={onStart}
+        type="button"
+      >
+        <svg aria-hidden fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="20">
+          <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5v-9Z" />
+          <circle cx="12" cy="13" r="3.4" />
+        </svg>
+        Pornește camera
+      </button>
+    )
+  }
+
+  return (
+    <p className={`mx-auto w-fit max-w-full rounded-2xl px-3.5 py-2 text-center text-sm font-semibold ${glass}`} role="status">
+      {state === 'asking' ? 'Se cere acces la cameră…' : 'Camera nu e disponibilă. Poți juca și pe hartă.'}
+    </p>
+  )
+}
+
+const turnText: Record<TurnKind, string> = {
+  ahead: 'drept înainte',
+  left: 'la stânga',
+  right: 'la dreapta',
+  behind: 'în spatele tău',
+}
+
+type TargetHeaderProps = {
+  spawn: MapSpawn
+  distance: number | null
+  inReach: boolean
+  /** Which way it is, in words: from the compass, or as a cardinal direction without one. */
+  where: string
+  onNext?: () => void
+}
+
+/** Picture, name and distance of what the participant is going for. */
+function TargetHeader({ spawn, distance, inReach, where, onNext }: TargetHeaderProps) {
+
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
+        <SpawnArt assetKey={spawn.assetKey} kind={spawn.kind} size={48} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] leading-tight font-bold tracking-[0.08em] text-muted-foreground uppercase">
+          {inReach ? resourceKindLabel[spawn.kind] : `Ținta ta · ${resourceKindLabel[spawn.kind]}`}
+        </p>
+        <h2 className="truncate text-lg leading-tight font-extrabold">{spawn.name}</h2>
+        <p aria-live="polite" className="flex items-baseline gap-1.5 text-sm text-muted-foreground">
+          {!inReach && distance !== null && <span className="font-mono text-base font-bold text-wealth tabular-nums">{formatDistance(distance)}</span>}
+          <span className="truncate">{where}</span>
+        </p>
+      </div>
+      {onNext && (
+        <button
+          aria-label="Altă țintă"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground"
+          onClick={onNext}
+          type="button"
+        >
+          <svg aria-hidden fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="20">
+            <path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}
+
+function MapIcon() {
+  return (
+    <svg aria-hidden fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="18">
+      <path d="m9 5-5 2v12l5-2 6 2 5-2V5l-5 2-6-2ZM9 5v12M15 7v12" />
+    </svg>
+  )
+}
+
+function NothingLeft({ onOpenMap }: { onOpenMap: () => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted-foreground">
+        <span className="block text-base font-bold text-foreground">Nimic de luat acum.</span>
+        Ce pune organizatorul pe hartă apare aici pe loc.
+      </p>
+      <button className={secondaryButton} onClick={onOpenMap} type="button">
+        <MapIcon />
+        Deschide harta
+      </button>
+    </div>
+  )
+}
+
+function gpsText(location: PlayerLocation): string {
+  if (location.gps === 'asking') return 'Căutăm semnalul GPS…'
+  if (location.gps === 'denied') return 'Locația e blocată în browser. Poți folosi locația demo.'
+  if (location.gps === 'unavailable') return 'Nu primim poziția de la telefon. Poți folosi locația demo.'
+  if (location.gps === 'unsupported') return 'Acest browser nu ne dă poziția. Poți folosi locația demo.'
+  return 'Nu știm încă unde ești, deci nu îți putem arăta drumul.'
+}
+
+type GuideProps = { spawn: MapSpawn; location: PlayerLocation; onOpenMap: () => void }
+
+/** No position yet: the participant chooses how to give one. */
+function NoPosition({ spawn, location, onOpenMap }: GuideProps) {
+  const canAsk = location.gps === 'off'
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p aria-live="polite" className="text-sm text-muted-foreground">
+        {gpsText(location)}
+      </p>
+      {canAsk && (
+        <PrimaryButton onClick={location.startGps} type="button">
+          Folosește GPS-ul
+        </PrimaryButton>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <button className={secondaryButton} onClick={onOpenMap} type="button">
+          <MapIcon />
+          Deschide harta
+        </button>
+        <button className={secondaryButton} onClick={() => location.setDemo(besideTarget(spawn.position))} type="button">
+          Locație demo
+        </button>
+      </div>
+    </div>
+  )
+}
+
+type FarProps = GuideProps & { compassState: ReturnType<typeof useCompass>['state']; onEnableCompass: () => void }
+
+/** The target is known but not in reach: how to get to it. */
+function Far({ spawn, location, onOpenMap, compassState, onEnableCompass }: FarProps) {
+  const outside = !location.position?.isDemo && location.gpsOutside
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="text-sm text-muted-foreground">
+        {outside
+          ? 'GPS-ul te arată în afara festivalului demo. Poți folosi locația demo.'
+          : `Apropie-te la ${spawn.radiusMeters} m ca să ajungi la ${spawn.kind === 'Npc' ? 'personaj' : 'obiect'}.`}
+        {compassState === 'unavailable' && ' Busola nu e disponibilă aici: îți arătăm doar distanța.'}
+      </p>
+      {compassState === 'needs-permission' && (
+        <button className={secondaryButton} onClick={onEnableCompass} type="button">
+          Pornește busola (săgețile de direcție)
+        </button>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <button className={secondaryButton} onClick={onOpenMap} type="button">
+          <MapIcon />
+          Deschide harta
+        </button>
+        <button className={secondaryButton} onClick={() => location.setDemo(besideTarget(spawn.position))} type="button">
+          Mergi aici · demo
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Arrow({ kind }: { kind: 'left' | 'right' | 'behind' }) {
+  if (kind === 'behind') {
+    return (
+      <svg aria-hidden fill="none" height="44" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.6" viewBox="0 0 24 24" width="44">
+        <path d="M8 20V10a5 5 0 0 1 10 0v2" />
+        <path d="m4.5 16.5 3.5 3.5 3.5-3.5" />
+      </svg>
+    )
+  }
+  return (
+    <svg aria-hidden className={kind === 'left' ? '' : '-scale-x-100'} fill="none" height="44" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.8" viewBox="0 0 24 24" width="44">
+      <path d="M20 12H5M11 5l-7 7 7 7" />
+    </svg>
+  )
+}
+
+type DirectionSignProps = { spawn: MapSpawn; kind: TurnKind; turn: number; distance: number; aspect: number }
+
+/**
+ * Where to point the phone. Inside the camera's view the target's picture floats where the target is;
+ * outside it, a big arrow on the side to turn to. It follows the phone's compass, which is rough
+ * (about 10-15 degrees): it shows the way, not the exact spot.
+ */
+function DirectionSign({ spawn, kind, turn, distance, aspect }: DirectionSignProps) {
+  const beacon = (
+    <span className="bf-beacon-ring flex size-[76px] shrink-0 items-center justify-center rounded-full border-[3px] border-wealth bg-[rgb(12_13_17/0.62)]">
+      <SpawnArt assetKey={spawn.assetKey} kind={spawn.kind} size={52} />
+    </span>
+  )
+  const label = (title: string) => (
+    <span className={`rounded-2xl px-3 py-1.5 text-center ${glass}`}>
+      <span className="block text-[11px] leading-tight font-bold tracking-[0.08em] text-white/70 uppercase">{title}</span>
+      <span className="block font-mono text-lg leading-tight font-bold text-wealth tabular-nums">{formatDistance(distance)}</span>
+    </span>
+  )
+
+  if (kind === 'ahead') {
+    const x = screenX(turn, halfHorizontalView(aspect))
+    return (
+      <div
+        aria-label={`${spawn.name}: drept înainte, ${formatDistance(distance)}`}
+        className="pointer-events-none absolute top-[42%] z-[5] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 transition-[left] duration-200 ease-out"
+        role="img"
+        style={{ left: `${(x * 100).toFixed(1)}%` }}
+      >
+        {beacon}
+        {label('Înainte')}
+      </div>
+    )
+  }
+
+  const side = kind === 'behind' ? (turn < 0 ? 'left' : 'right') : kind
+  const arrow = (
+    <span
+      className={`flex size-[76px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl ${side === 'left' ? 'bf-nudge-left' : 'bf-nudge-right'}`}
+    >
+      <Arrow kind={kind === 'behind' ? 'behind' : side} />
+    </span>
+  )
+
+  return (
+    <div
+      aria-label={`${spawn.name}: ${turnText[kind]}, ${formatDistance(distance)}`}
+      className={`pointer-events-none absolute top-[42%] z-[5] flex -translate-y-1/2 items-center gap-2.5 ${side === 'left' ? 'left-3' : 'right-3 flex-row-reverse'}`}
+      role="img"
+    >
+      {arrow}
+      <span className="flex flex-col items-center gap-2">
+        {beacon}
+        {label(kind === 'behind' ? 'În spate' : side === 'left' ? 'La stânga' : 'La dreapta')}
+      </span>
+    </div>
+  )
+}
+
+/** The object's picture, in the place where the 3D object goes: shown until that loads, or instead of it. */
+function StagePicture({ spawn }: { spawn: MapSpawn }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-[58%] flex -translate-y-1/2 justify-center">
+      <SpawnArt assetKey={spawn.assetKey} kind={spawn.kind} size={160} />
+    </div>
+  )
+}
+
+/** If the 3D part cannot load or draw on this phone, the picture stays and the screen keeps working. */
+class StageBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
