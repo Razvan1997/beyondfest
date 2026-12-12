@@ -208,7 +208,7 @@ function StakePicker({
               <span className="block truncate text-[15px] font-bold">{object.name}</span>
               <span className="block truncate text-[12px] text-muted-foreground">
                 {object.sponsor}
-                {object.isDemo && ' · premiu demo'}
+                
               </span>
             </span>
             <span className="bf-duel-check">

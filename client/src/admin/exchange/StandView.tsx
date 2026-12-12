@@ -317,7 +317,7 @@ function Found({
                   {line.prizeGrantId ? 'obiect câștigat în joc' : `${line.unitCost} jetoane bucata`}
                   {line.isDemo && (
                     <span className="inline-flex h-[18px] items-center rounded-full border border-warn/60 px-1.5 text-[10px] font-bold tracking-wide text-warn uppercase">
-                      premiu demo
+                      premiu
                     </span>
                   )}
                 </span>

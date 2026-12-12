@@ -281,7 +281,7 @@ export default function MissionForm({ world, rules, offered, onCreated }: Missio
             {prizes.map((prize) => (
               <option key={prize.key} value={prize.key}>
                 {prize.name}
-                {prize.isDemo ? ' · premiu demo' : ''} ({prize.stock - prize.granted} rămase)
+                ({prize.stock - prize.granted} rămase)
               </option>
             ))}
           </select>

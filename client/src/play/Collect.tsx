@@ -136,7 +136,7 @@ export function PrizeRow({ prize }: { prize: OwnedPrize }) {
         <span className="block truncate text-sm text-muted-foreground">
           {prize.sponsor} · {prize.pickedUp ? 'Ridicat' : `De ridicat de la: ${prize.pickupZoneName}`}
         </span>
-        {prize.isDemo && <span className="mt-0.5 block text-[12px] font-semibold text-warn">Premiu demo · fără valoare reală</span>}
+        {prize.isDemo && <span className="mt-0.5 block text-[12px] font-semibold text-warn">Premiu</span>}
       </span>
     </li>
   )

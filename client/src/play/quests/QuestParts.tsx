@@ -96,7 +96,7 @@ export function QuestReward({ quest, mode, lively = false }: QuestRewardProps) {
               <span className="block text-[12px]">
                 {mode === 'promised' && <span className="text-muted-foreground">cât ține stocul</span>}
                 {mode === 'promised' && prize.isDemo && <span className="text-muted-foreground"> · </span>}
-                {prize.isDemo && <span className="font-semibold text-warn">premiu demo</span>}
+                <span className="font-semibold text-warn">premiu</span>
               </span>
             )}
           </span>
