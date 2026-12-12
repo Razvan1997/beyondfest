@@ -42,7 +42,7 @@ public static class ClientLogEndpoints
             loggers.CreateLogger("ClientLog").LogInformation(
                 "[client] {Kind}: {Message} | {Detail} | {Url}", entry.Kind, entry.Message, entry.Detail, entry.Url);
 
-            return Results.NoContent();
+            return TypedResults.NoContent();
         }).WithName("PostClientLog");
 
         app.MapGet("/api/dev/client-log", () => Entries.ToArray()).WithName("GetClientLog");

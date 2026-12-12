@@ -7,6 +7,7 @@
 | `Microsoft.AspNetCore.OpenApi` | 10.0.13 | MIT | server |
 | `Microsoft.AspNetCore.Authentication.JwtBearer` | 10.0.16 | MIT | server |
 | `Microsoft.EntityFrameworkCore.Sqlite`, `Microsoft.EntityFrameworkCore.Design` | 10.0.16 | MIT | server |
+| `Microsoft.Bcl.Cryptography` | 10.0.16 | MIT | server; direct reference only to lift a transitive dependency past advisory GHSA-jhxf-6qff-p2jg |
 | `Microsoft.AspNetCore.Mvc.Testing` | 10.0.16 | MIT | tests |
 | `xunit`, `xunit.runner.visualstudio` | 2.9.3 / 3.1.4 | Apache-2.0 | tests |
 | `Microsoft.NET.Test.Sdk`, `coverlet.collector` | 17.14.1 / 6.0.4 | MIT | tests |

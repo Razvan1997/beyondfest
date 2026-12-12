@@ -16,7 +16,7 @@ Legenda: `[ ]` de făcut · `[~]` în lucru · `[x]` gata și verificat pe telef
 
 | # | Felie | Rol | Depinde de | Status | Notă |
 |---|---|---|---|---|---|
-| 1 | `identity-world`: join cu cod + nickname → JWT; festival seed, cu zonele ca poligoane (listă de puncte `lat`/`lng`, JSON); GET lume publicată | A | — | [ ] | doc 09, D19 |
+| 1 | `identity-world`: join cu cod + nickname → JWT; festival seed, cu zonele ca poligoane (listă de puncte `lat`/`lng`, JSON); GET lume publicată | A | — | [~] | doc 09, D19 · început 10:40 · cod și teste gata la 11:00 · **așteaptă confirmarea owner-ului pe telefon** |
 | 2 | `admin-map`: hartă Leaflet cu zonele desenate din seed, plasare cufăr/NPC, publicare, SignalR „world changed”; serverul respinge plasarea în afara zonelor autorizate sau într-o zonă interzisă (test) | A | 1 | [ ] | doc 09, D19 |
 | 3 | `avatar-hud`: onboarding, avatar SVG (4–5 categorii), ecran AR cu HUD | B | 1 | [ ] | |
 | 4 | `play-world`: markerii publicați în AR, deblocare GPS (poziția trimisă la ~3 s sau 5 m, doar cu ecranul de joc deschis), mod de locație demo etichetat, pe aceeași conductă | B | 2, 3 | [ ] | → M1 · doc 09, D20 |
@@ -40,6 +40,9 @@ La resursele 3D: `guide_arrow` → `chest_rare` → animațiile NPC în afară d
 Nu se taie: cufărul independent, NPC + quest din scenariul Game Master (mod demo), metricile reale.
 
 ## Jurnal (cel mai nou sus)
+
+- 11:00 — Felia 1 `identity-world`, cod și teste gata: join cu cod + nickname → token (7 zile), autentificarea organizatorului cu parola din configurația serverului, festivalul de test „BeyondFest Demo” (`BF-DEMO`) cu 6 zone ca poligoane în jurul unui centru configurabil, `GET /api/world` (participant) și `GET /api/admin/world` (organizator), funcția punct-în-zonă cu teste. 45 de teste verzi, inclusiv 12 intrări simultane cu același nickname → un singur jucător. Ecranele de intrare (participant și organizator) verificate în Chrome pe PC. **Nevăzut încă pe telefon.** Centrul festivalului e deocamdată un punct din București, nu sala reală.
+- 10:59 — `npm run build` în `wwwroot` a oprit `dotnet watch` (eroare internă a uneltei); serverul a fost repornit într-un minut. De acum verificarea de build se face într-un folder separat.
 
 - 10:34 — **M0 atins.** Pe telefonul Android de demo (Chrome 158), prin URL-ul public, sesiunea AR a pornit și două cuburi au fost plasate; owner-ul a confirmat că vede cubul. De confirmat: că rămâne pe loc când te plimbi în jurul lui. Pe iPhone pagina arată corect mesajul „nesuportat”.
 - 10:23 — Schelet gata: server .NET 10 (`/health`, hub gol `/hubs/game`, SQLite, 3 teste verzi), client React + Vite + Tailwind + shadcn cu tema BeyondFest, rutele `/admin`, `/play`, `/play/ar-test`, tipuri TS generate din OpenAPI. Tunel ngrok pornit spre Vite. Pagina de test AR e scrisă și servită public; **M0 așteaptă confirmarea owner-ului pe S24** (nimic din ea nu a rulat încă pe telefon).

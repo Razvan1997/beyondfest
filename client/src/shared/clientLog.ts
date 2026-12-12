@@ -1,3 +1,4 @@
+import { apiPost } from '@/api/client'
 import type { components } from '@/api/schema'
 
 type ClientLogRequest = components['schemas']['ClientLogRequest']
@@ -12,12 +13,7 @@ export function reportClientEvent(kind: string, message: string, detail?: string
 
   const body: ClientLogRequest = { kind, message, detail: detail ?? null, url: window.location.pathname }
 
-  void fetch('/api/dev/client-log', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
-    body: JSON.stringify(body),
-    keepalive: true,
-  }).catch(() => {
+  void apiPost('/api/dev/client-log', body).catch(() => {
     // Reporting must never break the page.
   })
 }

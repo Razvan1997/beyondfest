@@ -20,6 +20,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Join"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/world": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorld"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/world": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminWorld"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dev/client-log": {
         parameters: {
             query?: never;
@@ -40,6 +120,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminLoginRequest: {
+            password: string;
+        };
+        AdminLoginResponse: {
+            token: string;
+            /** Format: date-time */
+            expiresUtc: string;
+        };
+        /**
+         * @description The body of a rejected request: a code to branch on, a message that can be shown as is and,
+         *     where it helps, values the user can pick instead (free nicknames).
+         */
+        ApiError: {
+            code: components["schemas"]["ApiErrorCode"];
+            message: string;
+            suggestions: string[];
+        };
+        /**
+         * @description Stable reasons a request was rejected. The client branches on these, never on the message.
+         * @enum {unknown}
+         */
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword";
+        /** @description A reported event as kept by the server, stamped with server time. */
         ClientLogEntry: {
             /** Format: date-time */
             utc: string;
@@ -49,17 +152,82 @@ export interface components {
             url: null | string;
             userAgent: string;
         };
+        /** @description An event reported by a browser during development (an error, an AR session state). */
         ClientLogRequest: {
             kind: string;
             message: string;
             detail: null | string;
             url: null | string;
         };
+        FestivalView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            startsUtc: string;
+            /** Format: date-time */
+            endsUtc: string;
+            timeZoneId: string;
+            center: components["schemas"]["LatLng"];
+            perimeter: components["schemas"]["LatLng"][];
+        };
+        /** @description Answer of GET /health, used by the tunnel check and the smoke test. */
         HealthResponse: {
             status: string;
             version: string;
             /** Format: date-time */
             utc: string;
+        };
+        /** @description What a participant types to enter a festival. */
+        JoinRequest: {
+            eventCode: string;
+            nickname: string;
+        };
+        /**
+         * @description A new session: the token goes in the Authorization header of every later request.
+         *     The festival itself is read from `GET /api/world`, the same source used after a reconnect.
+         */
+        JoinResponse: {
+            token: string;
+            /** Format: date-time */
+            expiresUtc: string;
+            player: components["schemas"]["PlayerProfile"];
+        };
+        /** @description A WGS84 position. Fields are always named, so latitude and longitude are never swapped. */
+        LatLng: {
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lng: number;
+        };
+        PlayerProfile: {
+            /** Format: uuid */
+            id: string;
+            nickname: string;
+            /** Format: date-time */
+            createdUtc: string;
+        };
+        /** @description A snapshot of the festival. `ServerUtc` is the only clock the game goes by. */
+        WorldResponse: {
+            festival: components["schemas"]["FestivalView"];
+            zones: components["schemas"]["ZoneView"][];
+            /** Format: date-time */
+            serverUtc: string;
+        };
+        /**
+         * @description What a festival zone is for.
+         * @enum {unknown}
+         */
+        ZoneKind: "Authorized" | "Stage" | "Forbidden";
+        /** @description A zone as a polygon: an ordered list of named lat/lng points (WGS84). */
+        ZoneView: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            kind: components["schemas"]["ZoneKind"];
+            isActive: boolean;
+            polygon: components["schemas"]["LatLng"][];
         };
     };
     responses: never;
@@ -86,6 +254,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    Join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerProfile"];
+                };
+            };
+        };
+    };
+    AdminLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLoginResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetWorld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldResponse"];
+                };
+            };
+        };
+    };
+    GetAdminWorld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldResponse"];
                 };
             };
         };
@@ -123,8 +435,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

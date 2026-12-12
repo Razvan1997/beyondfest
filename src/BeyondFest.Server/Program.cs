@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BeyondFest.Server.Data;
+using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Metrics;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -9,20 +10,20 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// One JSON shape everywhere: camelCase properties, enums as strings (HTTP and SignalR).
-builder.Services.ConfigureHttpJsonOptions(options =>
-{
-    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
-});
+// One JSON shape everywhere (HTTP and SignalR), set in one place.
+builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
+builder.Services.AddSignalR().AddJsonProtocol(options => ConfigureJson(options.PayloadSerializerOptions));
 
 builder.Services.AddOpenApi();
 
-builder.Services.AddSignalR().AddJsonProtocol(options =>
-{
-    options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-    options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-});
+// One error shape: a rejected or failed request answers with JSON, never with a stack trace.
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+
+// The server clock is the only clock of the game; injected so tests can move it.
+builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddBeyondFestAuth();
 
 // The connection string is read when the context is first resolved, so tests can override it.
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
@@ -41,13 +42,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
-{
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
-}
+// Refuse to start half-configured: missing secrets or a database from another build.
+app.Services.GetRequiredService<TokenService>().EnsureConfigured();
+app.InitializeDatabase();
 
 // No forced HTTPS redirect: TLS ends at the tunnel, a redirect here would loop.
 app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -58,15 +60,21 @@ if (app.Environment.IsDevelopment())
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
 var version = Assembly.GetExecutingAssembly()
     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
 
 app.MapGet("/health", () => new HealthResponse("ok", version, DateTime.UtcNow))
     .WithName("GetHealth");
 
+app.MapIdentity();
+app.MapWorld();
 app.MapClientLog();
 
-app.MapHub<GameHub>("/hubs/game");
+app.MapHub<GameHub>("/hubs/game").RequireAuthorization();
 
 // SPA fallback goes last and must never answer for API or hub paths.
 app.MapFallback("/api/{**path}", () => Results.NotFound());
@@ -74,6 +82,17 @@ app.MapFallback("/hubs/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+// camelCase names, numbers only as numbers, enums only as their names, and "required" means required:
+// what the generated TypeScript types say is what the server accepts.
+static void ConfigureJson(JsonSerializerOptions options)
+{
+    options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.NumberHandling = JsonNumberHandling.Strict;
+    options.RespectNullableAnnotations = true;
+    options.RespectRequiredConstructorParameters = true;
+    options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
+}
 
 /// <summary>Exposed so the test project can host the app with WebApplicationFactory.</summary>
 public partial class Program;

@@ -1,27 +1,86 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using BeyondFest.Server.Features.Identity;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 
 namespace BeyondFest.Tests;
 
-/// <summary>Hosts the real server in memory, on a throwaway SQLite file.</summary>
+/// <summary>
+/// Hosts the real server in memory, on a throwaway SQLite file, with its own secrets and its own
+/// web root, so the tests behave the same on any machine.
+/// </summary>
 public sealed class ServerFactory : WebApplicationFactory<Program>
 {
-    private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"beyondfest-test-{Guid.NewGuid():N}.db");
+    public const string AdminPassword = "test-organizer-password";
+    public const string EventCode = "BF-DEMO";
+    public const string SpaMarker = "beyondfest-test-spa-shell";
+
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static int _nicknameCounter;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"beyondfest-test-{Guid.NewGuid():N}");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("ConnectionStrings:Default", $"Data Source={_databasePath}");
+        var webRoot = Path.Combine(_root, "wwwroot");
+        Directory.CreateDirectory(webRoot);
+        File.WriteAllText(Path.Combine(webRoot, "index.html"), $"<!doctype html><title>{SpaMarker}</title>");
+
+        // The app shell is a marker file, so the tests do not depend on a client build being present.
+        builder.ConfigureServices(services => services.PostConfigure<StaticFileOptions>(
+            options => options.FileProvider = new PhysicalFileProvider(webRoot)));
+        builder.UseSetting("ConnectionStrings:Default", $"Data Source={Path.Combine(_root, "test.db")}");
+        builder.UseSetting("Auth:JwtSigningKey", "test-signing-key-0123456789-test-signing-key");
+        builder.UseSetting("Auth:AdminPassword", AdminPassword);
+    }
+
+    /// <summary>A nickname no other test has used.</summary>
+    public static string NewNickname() => $"Tester{Interlocked.Increment(ref _nicknameCounter)}";
+
+    public HttpClient CreateClientWithToken(string token)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    public async Task<JoinResponse> JoinAsync(string? nickname = null)
+    {
+        var response = await CreateClient().PostAsJsonAsync(
+            "/api/join", new JoinRequest(EventCode, nickname ?? NewNickname()));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JoinResponse>(Json))!;
+    }
+
+    public async Task<string> AdminTokenAsync()
+    {
+        var response = await CreateClient().PostAsJsonAsync("/api/admin/login", new AdminLoginRequest(AdminPassword));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<AdminLoginResponse>(Json))!.Token;
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        if (File.Exists(_databasePath))
+        try
         {
-            File.Delete(_databasePath);
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A leftover temp folder must not fail a test run.
         }
     }
 }
@@ -44,14 +103,33 @@ public sealed class HealthAndRoutingTests(ServerFactory factory) : IClassFixture
     }
 
     [Theory]
+    [InlineData("/play")]
+    [InlineData("/admin")]
+    [InlineData("/play/ar-test")]
+    public async Task Client_routes_are_answered_with_the_app_shell(string path)
+    {
+        var response = await factory.CreateClient().GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(ServerFactory.SpaMarker, await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
     [InlineData("/api/does-not-exist")]
     [InlineData("/hubs/does-not-exist")]
     public async Task Unknown_api_and_hub_paths_are_not_answered_by_the_spa_fallback(string path)
     {
-        var client = factory.CreateClient();
-
-        var response = await client.GetAsync(path);
+        var response = await factory.CreateClient().GetAsync(path);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain(ServerFactory.SpaMarker, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task The_game_hub_is_closed_without_a_session()
+    {
+        var response = await factory.CreateClient().PostAsync("/hubs/game/negotiate?negotiateVersion=1", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }
