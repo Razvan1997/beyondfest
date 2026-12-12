@@ -101,7 +101,7 @@ public static class QuestionEndpoints
         return TypedResults.Ok(ToView(question));
     }
 
-    private static async Task<Results<Ok<AdminQuestionView>, NotFound<ApiError>, UnprocessableEntity<ApiError>, UnauthorizedHttpResult>> UpdateQuestion(
+    private static async Task<Results<Ok<AdminQuestionView>, NotFound<ApiError>, UnprocessableEntity<ApiError>, Conflict<ApiError>, UnauthorizedHttpResult>> UpdateQuestion(
         UpdateQuestionRequest request, ClaimsPrincipal user, AppDbContext db, TimeProvider time, CancellationToken cancellation)
     {
         if (user.FestivalId() is not { } festivalId)
@@ -117,6 +117,18 @@ public static class QuestionEndpoints
         if (await FindAsync(db, festivalId, request.QuestionId, cancellation) is not { } question)
         {
             return TypedResults.NotFound(Missing);
+        }
+
+        // Both players of a duel are judged on the same question: while one that is running asks it,
+        // it stays as it is (switching it off or removing it only keeps it out of the next duels).
+        var id = question.Id.ToString();
+        if (await db.Duels.AnyAsync(
+                duel => duel.FestivalId == festivalId && duel.Status == DuelStatus.Active && duel.QuestionIdsJson.Contains(id),
+                cancellation))
+        {
+            return TypedResults.Conflict(ApiError.Of(
+                ApiErrorCode.QuestionInUse,
+                "Întrebarea e chiar acum într-un duel. O poți schimba după ce se termină duelul."));
         }
 
         question.Text = request.Text.Trim();

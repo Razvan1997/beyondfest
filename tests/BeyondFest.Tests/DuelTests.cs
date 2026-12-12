@@ -5,6 +5,7 @@ using BeyondFest.Server.Data;
 using BeyondFest.Server.Features;
 using BeyondFest.Server.Features.Duels;
 using BeyondFest.Server.Features.Inventory;
+using BeyondFest.Server.Features.Quests;
 using BeyondFest.Server.Features.World;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -775,5 +776,89 @@ public sealed class DuelTests
                 Assert.Equal(expected, (await client.PostAsJsonAsync($"/api/duels/{action}", body)).StatusCode);
             }
         }
+    }
+
+    /// <summary>
+    /// Two participants finish the same partner quest (S3), so each holds its voucher. One stakes
+    /// the voucher and loses: it changes owner, the duel ends and nothing stays locked.
+    /// </summary>
+    [Fact]
+    public async Task A_quest_prize_won_by_a_holder_of_the_same_quest_prize_changes_owner()
+    {
+        using var server = NewServer();
+        var admin = server.CreateClientWithToken(await server.AdminTokenAsync());
+        var world = (await admin.GetFromJsonAsync<AdminWorldResponse>("/api/admin/world", ServerFactory.Json))!;
+        var zone = world.Zones.Single(z => z.Key == "sponsor-corner");
+        var middle = new LatLng(zone.Polygon.Average(p => p.Lat), zone.Polygon.Average(p => p.Lng));
+        var npc = await ReadAsync<SpawnView>(await admin.PostAsJsonAsync("/api/admin/spawns", new PlaceSpawnRequest("npc_barista", middle)));
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+        var draft = await ReadAsync<QuestDraftView>(await admin.PostAsJsonAsync("/api/admin/quest-drafts", new GenerateDraftRequest("S3")));
+        var approved = await ReadAsync<AdminQuestsResponse>(await admin.PostAsJsonAsync("/api/admin/quest-drafts/approve", new DraftDecisionRequest(draft.Id)));
+        var quest = approved.Quests.First(q => q.Status == QuestStatus.Published);
+        var target = (await admin.GetFromJsonAsync<AdminWorldResponse>("/api/admin/world", ServerFactory.Json))!.Spawns
+            .Single(s => s.QuestId == quest.Id && s.Status == SpawnStatus.Published);
+
+        var a = await JoinAsync(server);
+        var b = await JoinAsync(server);
+        foreach (var player in new[] { a, b })
+        {
+            (await player.Http.PostAsJsonAsync("/api/quests/accept", new AcceptQuestRequest(
+                quest.Id, new PositionSample(npc.Position.Lat, npc.Position.Lng, 8, false)))).EnsureSuccessStatusCode();
+            await ReadAsync<ClaimResponse>(await player.Http.PostAsJsonAsync("/api/claims", new ClaimRequest(
+                target.Id, new PositionSample(target.Position.Lat, target.Position.Lng, 8, false))));
+        }
+
+        var vouchers = await InDatabaseAsync(server, db => db.PrizeGrants.AsNoTracking().Where(g => g.QuestId == quest.Id).ToListAsync());
+        Assert.Equal(2, vouchers.Count);
+        var staked = vouchers.Single(g => g.PlayerId == a.Id).Id;
+
+        var duel = await StartAsync(a, b, mine: [staked]);
+        var right = await RightOptionsAsync(server, duel.Id);
+        for (var i = 0; i < 3; i++)
+        {
+            await AnswerWrongAsync(a, duel.Id, i, right);
+        }
+
+        var finished = await InDatabaseAsync(server, db => db.Duels.AsNoTracking().SingleAsync(d => d.Id == duel.Id));
+        Assert.Equal(DuelStatus.Finished, finished.Status);
+        var after = await InDatabaseAsync(server, db => db.PrizeGrants.AsNoTracking().Where(g => g.QuestId == quest.Id).ToListAsync());
+        Assert.All(after, voucher =>
+        {
+            Assert.Equal(b.Id, voucher.PlayerId);
+            Assert.Null(voucher.HeldByDuelId);
+        });
+        // Reading the duel works for both: nothing is left to settle.
+        Assert.Equal(DuelStatus.Finished, (await CurrentAsync(a))?.Status);
+        Assert.Equal(DuelStatus.Finished, (await CurrentAsync(b))?.Status);
+    }
+
+    /// <summary>Both players are judged on the same question: the organizer cannot change it while a duel asks it.</summary>
+    [Fact]
+    public async Task A_question_in_a_running_duel_cannot_be_edited()
+    {
+        using var server = NewServer();
+        var admin = server.CreateClientWithToken(await server.AdminTokenAsync());
+        var a = await JoinAsync(server);
+        var b = await JoinAsync(server);
+        var duel = await StartAsync(a, b);
+        var right = await RightOptionsAsync(server, duel.Id);
+        Assert.True(await AnswerRightAsync(a, duel.Id, 0, right));
+
+        var asked = await InDatabaseAsync(server, async db =>
+        {
+            var id = DuelEngine.QuestionIds(await db.Duels.AsNoTracking().SingleAsync(d => d.Id == duel.Id))[0];
+            return await db.QuizQuestions.AsNoTracking().SingleAsync(q => q.Id == id);
+        });
+        var edit = new UpdateQuestionRequest(asked.Id, asked.Text, asked.Options().ToList(), (asked.CorrectIndex + 1) % 4, asked.SourceUrl, true);
+        Assert.Equal(ApiErrorCode.QuestionInUse, await CodeAsync(
+            await admin.PostAsJsonAsync("/api/admin/questions/update", edit), HttpStatusCode.Conflict));
+
+        // The same option is right for the second player too.
+        Assert.True(await AnswerRightAsync(b, duel.Id, 0, right));
+
+        // Once no running duel asks it, the organizer can change it.
+        (await PostAsync(a, "forfeit", duel.Id)).EnsureSuccessStatusCode();
+        Assert.Equal(DuelStatus.Finished, (await CurrentAsync(a))?.Status);
+        (await admin.PostAsJsonAsync("/api/admin/questions/update", edit)).EnsureSuccessStatusCode();
     }
 }

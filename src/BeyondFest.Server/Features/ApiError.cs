@@ -55,6 +55,7 @@ public enum ApiErrorCode
     AnswerInvalid,
     QuestionNotFound,
     QuestionInvalid,
+    QuestionInUse,
 }
 
 /// <summary>

@@ -167,7 +167,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             // An object is in one place at a time: a duel or an exchange, never both.
             grant.ToTable(table => table.HasCheckConstraint(
                 "CK_PrizeGrants_OneHold", "\"HeldByDuelId\" IS NULL OR \"HeldByRedemptionId\" IS NULL"));
-            grant.HasIndex(g => new { g.QuestId, g.PlayerId }).IsUnique();
+            // Not unique: "a quest pays once" is guarded by the UNIQUE completion row and the UNIQUE
+            // token row written in the same transaction. A duel can hand a quest prize to somebody who
+            // already holds that quest's prize, and that settlement must never fail.
+            grant.HasIndex(g => new { g.QuestId, g.PlayerId });
             grant.HasOne<Quest>().WithMany().HasForeignKey(g => g.QuestId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Festival>().WithMany().HasForeignKey(g => g.FestivalId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Player>().WithMany().HasForeignKey(g => g.PlayerId).OnDelete(DeleteBehavior.Restrict);

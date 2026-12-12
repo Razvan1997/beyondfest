@@ -46,6 +46,9 @@ public static class AdminFestivalEndpoints
                 ApiErrorCode.FestivalPositionInvalid, "Poziția nu e una validă pentru festival."));
         }
 
+        // One write lock from the first read to the save (SQLite takes it at once): a double tap, a
+        // placement or an approval at the same moment waits instead of mixing old and new positions.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var festival = await db.Festivals.Include(f => f.Zones).SingleAsync(f => f.Id == session.Id, cancellation);
         var from = new LatLng(festival.CenterLat, festival.CenterLng);
         LatLng Moved(LatLng point) => Geo.Rebase(point, from, to);
@@ -86,6 +89,7 @@ public static class AdminFestivalEndpoints
         }
 
         await db.SaveChangesAsync(cancellation);
+        await transaction.CommitAsync(cancellation);
         await notifier.WorldChangedAsync(festival.Id);
 
         return TypedResults.Ok(await AdminWorldEndpoints.SnapshotAsync(festival, db, time, cancellation));
