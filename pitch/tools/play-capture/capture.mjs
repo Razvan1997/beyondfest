@@ -55,6 +55,8 @@ for (const step of steps) {
   else if (cmd === 'tap') { const [x, y] = arg.split(',').map(Number); await page.touchscreen.tap(x, y) }
   else if (cmd === 'wait') await sleep(Number(arg))
   else if (cmd === 'shot') { await page.screenshot({ path: join(out, `${arg}.png`) }); console.log('shot', arg) }
+  // a transparent capture (the AR session's passthrough is left out, the film composes its own scene under it)
+  else if (cmd === 'shotT') { await page.screenshot({ path: join(out, `${arg}.png`), omitBackground: true }); console.log('shotT', arg) }
   else if (cmd === 'eval') console.log(await page.evaluate(arg))
   else if (cmd === 'buttons') {
     const list = await page.evaluate(() => [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')]

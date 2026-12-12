@@ -55,6 +55,14 @@ bătăile 0, 4, 8…; fiecare tăietură cade pe prima bătaie a unei bare. `bea
   ca să existe un clasament adevărat. Poziția vine din geolocația emulată a browserului lângă fiecare obiect, iar
   `?fara-ar` (comutatorul de siguranță al aplicației) lasă raza GPS să decidă, ca pe un telefon fără AR.
 
+**De ce ecranele de telefon sunt în starea „cameră”, nu din sesiunea AR (12 dec, 16:00–16:10):** am încercat
+emulatorul XR de dezvoltare al aplicației (`?xr-emulate`, servit de un Vite propriu, `BeyondFest/pitch/tools/play-dev/`,
+spre instanța de capturi). În sesiunea emulată, captura arată camera sintetică a emulatorului (o cameră gri) pe tot
+ecranul, fără HUD-ul din dom-overlay. Cu fundalul ascuns, pagina arată două HUD-uri suprapuse (camera sub sesiune) și
+insigna „AR emulat · doar în dezvoltare”. Un browser de birou nu izolează dom-overlay-ul ca telefonul, iar ca să iasă
+curat ar fi trebuit tăiat din interfață. Au rămas capturile oneste din vederea de cameră, cu notițele lor reale
+(„Cameră · fără tracking spațial”, „Fără AR pe acest telefon…”).
+
 **Desenat (cadrul):** telefonul și mâna care îl ține (siluetă grafit), fața cufărului (ochii din fantă, gura pe lacăt, clipitul), sărituri, scena de noapte (Discovery
 Stage, luminile, mulțimea de la Main Stage), camera, avatarurile care curg pe hartă, ploaia de
 jetoane, cuvintele mari, logo-ul (wordmark-ul „BeyondFest.” din Inter, ca în bara aplicației; nu există altă siglă).
@@ -96,6 +104,8 @@ bash marketing/motion/films/2026-12-12-beyondfest/producers/sheet.sh <out.jpg> 4
   dublează prin motion blur. Cuvântul de pe drop intră la o jumătate de bătaie după impact.
 - Un cuvânt care își alege poziția după ceasul filmului sare dacă iese peste o schimbare de regulă (b32: din lume în
   scena cu telefonul) și apare dublat; poziția se alege după bătaia cuvântului.
+- Jetoanele care cad trec peste cuvântul de pe drop: cât stă „Win tokens.” pe ecran, se sting înaintea cutiei lui
+  (`wordClear` în `scene.ts`).
 - Scorul se refolosește din `out/…/score.wav`: după orice schimbare în `beat.ts` care mută un sunet, se mută sau se
   șterge fișierul.
 - Git Bash transformă `goto:/play?x` în cale Windows: scripturile de captură rulează cu `MSYS_NO_PATHCONV=1`.

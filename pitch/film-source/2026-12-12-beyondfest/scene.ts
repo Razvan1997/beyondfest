@@ -149,6 +149,13 @@ function label(r: Renderer, opacity: number): void {
 }
 
 // ── Tokens: the burst out of the chest, then the rain ───────────────────────────────────────────
+/** Tokens never cross the big word: while «Win tokens.» is on screen they fade out before its box (top-left). */
+function wordClear(x: number, y: number, t: number): number {
+  const b = beatsAt(t);
+  if (b < 28.6 || b > 32.1) return 1;
+  const d = Math.hypot(Math.max(0, x - 820), Math.max(0, y - 340));
+  return clamp(d / 90);
+}
 function drawTokens(r: Renderer, t: number): void {
   const t0 = sec(DROP);
   if (t < t0) return;
@@ -163,7 +170,9 @@ function drawTokens(r: Renderer, t: number): void {
     if (y > 1250) continue;
     const s = 56 + rnd(i, 24) * 60;
     const spin = Math.cos(a * (6 + rnd(i, 25) * 8) + i);
-    r.image('/media/chest/token.png', { x, y, w: s, h: s, scaleX: Math.max(0.12, Math.abs(spin)), rotZ: (rnd(i, 26) - 0.5) * 0.8 });
+    const clear1 = wordClear(x, y, t);
+    if (clear1 <= 0.01) continue;
+    r.image('/media/chest/token.png', { x, y, w: s, h: s, scaleX: Math.max(0.12, Math.abs(spin)), rotZ: (rnd(i, 26) - 0.5) * 0.8, opacity: clear1 });
   }
   for (let i = 0; i < 70; i++) {
     const a = t - (sec(RAIN[0] + 0.5) + rnd(i, 31) * (sec(RAIN[1]) - sec(RAIN[0] + 0.5)));
@@ -174,7 +183,9 @@ function drawTokens(r: Renderer, t: number): void {
     const x = 80 + rnd(i, 33) * 1760;
     const s = 44 + rnd(i, 34) * 64;
     const spin = Math.cos(a * (5 + rnd(i, 35) * 6) + i);
-    r.image('/media/chest/token.png', { x, y, w: s, h: s, scaleX: Math.max(0.12, Math.abs(spin)), rotZ: (rnd(i, 36) - 0.5) * 0.6 });
+    const clear2 = wordClear(x, y, t);
+    if (clear2 <= 0.01) continue;
+    r.image('/media/chest/token.png', { x, y, w: s, h: s, scaleX: Math.max(0.12, Math.abs(spin)), rotZ: (rnd(i, 36) - 0.5) * 0.6, opacity: clear2 });
   }
 }
 

@@ -25,3 +25,4 @@ Sursa lecțiilor `[pre-event]`: RGScreens, branch-ul `world-launch` (`marketing/
 - [12 dec] Pe PC, motorul face ~170 ms/cadru la 1080p60 cu 8–12 subcadre (26 s în ~5 min). Costul e citirea YUV și codarea, nu subcadrele: previzualizarea cu un subcadru nu câștigă timp, deci randezi direct la calitate completă.
 - [12 dec] Git Bash transformă `x:/cale?q` în cale Windows: scripturile care primesc URL-uri ca argumente rulează cu `MSYS_NO_PATHCONV=1`.
 - [12 dec] Filmul de pitch spune ideea din perspectiva festivalierului (decizie owner): doar ecranele participantului, fără consola organizatorului; momentele AR se animă din modelele și capturile reale, cu eticheta „Illustration”.
+- [12 dec] Emulatorul XR de dev nu dă un HUD AR capturabil în headless: canvasul lui acoperă dom-overlay-ul, iar fără el se suprapun HUD-ul camerei și al sesiunii. HUD-ul real din AR se ia doar de pe telefon (scrcpy); altfel rămâi la vederea de cameră, cu notițele ei reale.
