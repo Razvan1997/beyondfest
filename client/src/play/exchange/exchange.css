@@ -4,6 +4,25 @@
 .bf-exchange-scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--surface-3) transparent;
+    /* The list ends here: the page behind the sheet does not start scrolling. */
+    overscroll-behavior: contain;
+}
+
+/*
+ * The participant's sheet: its height follows the part of the screen that is really visible. `dvh`
+ * moves with Safari's toolbar; the `vh` line before it is for browsers that do not know `dvh`.
+ */
+.bf-exchange-sheet {
+    min-height: 62vh;
+    min-height: 62dvh;
+    max-height: 94vh;
+    max-height: 94dvh;
+}
+
+/* Quick taps (the + and − of a quantity, the stand's buttons) are taps, never a double-tap zoom. */
+.bf-exchange-sheet,
+.bf-exchange-panel {
+    touch-action: manipulation;
 }
 
 /* Rows that come in one after another; each sets --i to its place in the list. */

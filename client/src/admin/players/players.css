@@ -1,0 +1,73 @@
+/* The organizer's "Festivalieri" tab. Only its own small motions live here; colours and sizes
+   come from the theme tokens. */
+
+/* A number that just changed: a short lift, so the eye catches which counter moved. */
+@keyframes bf-players-bump {
+  0% {
+    transform: translateY(0.18em) scale(0.96);
+    opacity: 0.4;
+  }
+  60% {
+    transform: translateY(-0.04em) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.bf-players-bump {
+  display: inline-block;
+  animation: bf-players-bump 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: left bottom;
+}
+
+/* Rows come in one after another when the list first shows. */
+@keyframes bf-players-row {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.bf-players-row {
+  animation: bf-players-row 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The bar under a row follows the participant's share of the richest wealth. */
+.bf-players-bar {
+  border-radius: 0 3px 0 0;
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The "live" dot breathes while the numbers update by themselves. */
+@keyframes bf-players-live {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(74 222 128 / 55%);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(74 222 128 / 0%);
+  }
+}
+
+.bf-players-live {
+  animation: bf-players-live 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-players-bump,
+  .bf-players-row,
+  .bf-players-live {
+    animation: none;
+  }
+
+  .bf-players-bar {
+    transition: none;
+  }
+}

@@ -67,6 +67,8 @@ export type WorldMapProps = {
   onSelect?: (spawnId: string) => void
   /** The participant's own position. Only the participant's map draws it. */
   me?: PlayerPosition | null
+  /** The participant's avatar, drawn as a figure on their position on the big map; null: the default figure. */
+  meLook?: components['schemas']['AvatarLook'] | null
   /** The organizer's announcements. The participant's map opens one when it is tapped. */
   announcements?: MapAnnouncement[]
   /** Organizer: the announcement whose details are open. */

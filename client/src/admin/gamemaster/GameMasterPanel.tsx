@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
 import { formatTokens, type AdminWorld, type LatLng } from '@/shared/world'
+import MissionForm from './MissionForm'
 import {
   gameMasterKey,
   useAdminWorld,
@@ -35,7 +36,7 @@ function span(startsUtc: string, endsUtc: string): string {
 /** The label the Game Master carries everywhere: nothing on this screen is generated live by a model. */
 function DemoBadge() {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-warn/70 px-2.5 py-1 text-[12px] leading-none font-bold text-warn">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warn/70 px-2 py-1 text-[11px] leading-none font-bold whitespace-nowrap text-warn sm:gap-1.5 sm:px-2.5 sm:text-[12px]">
       <span aria-hidden className="flex size-3.5 items-center justify-center rounded-full bg-warn text-[9px] font-black text-black">
         i
       </span>
@@ -60,7 +61,7 @@ export default function GameMasterPanel() {
 
   if (!state.data) {
     return (
-      <section className="mx-auto max-w-3xl p-8">
+      <section className="mx-auto max-w-3xl p-5 sm:p-8">
         {state.isError ? (
           <p className="text-destructive" role="alert">
             {describeError(state.error)}
@@ -72,61 +73,54 @@ export default function GameMasterPanel() {
     )
   }
 
-  const { scenarios, drafts, quests, rules } = state.data
+  const { scenarios, drafts, quests, rules, serverUtc } = state.data
+  // What each character offers right now. A character has one quest at a time, so approving
+  // another one for it closes this one: the organizer is told before deciding, not after.
+  const offered = quests.filter((quest) => quest.status === 'Published' && Date.parse(quest.endsUtc) > Date.parse(serverUtc))
   const newestFirst = [...drafts].sort((a, b) => Date.parse(b.createdUtc) - Date.parse(a.createdUtc))
   const waiting = newestFirst.filter((draft) => draft.status === 'Pending')
   const decided = newestFirst.filter((draft) => draft.status !== 'Pending')
 
   return (
-    <section className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">AI Game Master</h1>
-          <DemoBadge />
-        </div>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          Spui ce vrei să obții, primești un draft de misiune, validatorul îl verifică și tu decizi dacă se publică. În modul demo nu se
-          apelează un model AI: răspunsurile sunt scenariile pregătite de echipă. Validatorul și aprobarea sunt cele reale.
-        </p>
+    <section className="mx-auto flex max-w-6xl flex-col gap-5 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:gap-6 sm:px-6">
+      {/* Stays on screen while the page scrolls: the demo label is never out of sight. */}
+      <header className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:gap-x-3 sm:px-6">
+        <h1 className="text-[17px] leading-tight font-extrabold sm:text-2xl">AI Game Master</h1>
+        <DemoBadge />
       </header>
+      <p className="max-w-3xl text-sm text-muted-foreground">
+        Spui ce vrei să obții, primești un draft de misiune, validatorul îl verifică și tu decizi dacă se publică. În modul demo nu se
+        apelează un model AI: răspunsurile sunt scenariile pregătite de echipă. Poți scrie și tu o misiune, de mână. Validatorul și
+        aprobarea sunt cele reale, pentru amândouă.
+      </p>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Composer onCreated={setFreshId} scenarios={scenarios} />
+      <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <Composer offered={offered} onCreated={setFreshId} rules={rules} scenarios={scenarios} world={world.data} />
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <h2 className={eyebrow}>Drafturi care așteaptă decizia ta</h2>
           {waiting.length === 0 && (
-            <p className={`${card} p-5 text-sm text-muted-foreground`}>
-              Niciun draft în așteptare. Alege un scenariu din stânga și apasă „Generează draftul”.
+            <p className={`${card} p-4 text-sm text-muted-foreground sm:p-5`}>
+              Niciun draft în așteptare. Alege un scenariu și apasă „Generează draftul”, sau scrie tu o misiune.
             </p>
           )}
           {waiting.map((draft) => (
-            <DraftCard draft={draft} fresh={draft.id === freshId} key={draft.id} rules={rules} world={world.data} />
+            <DraftCard
+              draft={draft}
+              fresh={draft.id === freshId}
+              key={draft.id}
+              replaces={offered.find((quest) => quest.npcName === draft.npcName)}
+              rules={rules}
+              world={world.data}
+            />
           ))}
-          {decided.length > 0 && (
-            <>
-              <h2 className={`${eyebrow} mt-2`}>Decise</h2>
-              <ul className="flex flex-col gap-2">
-                {decided.map((draft) => (
-                  <li className={`${card} flex items-center gap-3 px-4 py-3`} key={draft.id}>
-                    <ScenarioTag id={draft.scenarioId} />
-                    <span className="min-w-0 flex-1 truncate font-semibold">{draft.content.title}</span>
-                    <span className={draft.status === 'Approved' ? 'text-sm font-bold text-ok' : 'text-sm font-bold text-muted-foreground'}>
-                      {draft.status === 'Approved' ? 'Aprobat și publicat' : 'Respins'}
-                    </span>
-                    {draft.decidedUtc && <span className="font-mono text-xs text-muted-foreground tabular-nums">{clock(draft.decidedUtc)}</span>}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
         </div>
       </div>
 
       <div className="flex flex-col gap-3">
         <h2 className={eyebrow}>Misiuni publicate · cifre reale, în timp real</h2>
         {quests.length === 0 ? (
-          <p className={`${card} p-5 text-sm text-muted-foreground`}>Nicio misiune publicată încă. Apare aici imediat ce aprobi un draft.</p>
+          <p className={`${card} p-4 text-sm text-muted-foreground sm:p-5`}>Nicio misiune publicată încă. Apare aici imediat ce aprobi un draft.</p>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {quests.map((quest) => (
@@ -135,16 +129,102 @@ export default function GameMasterPanel() {
           </ul>
         )}
       </div>
+
+      {decided.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h2 className={eyebrow}>Drafturi decise</h2>
+          <ul className="flex flex-col gap-2">
+            {decided.map((draft) => (
+              <li className={`${card} flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3`} key={draft.id}>
+                <SourceTag scenarioId={draft.scenarioId} source={draft.source} />
+                <span className="min-w-0 flex-1 truncate font-semibold">{draft.content.title}</span>
+                {/* On a phone the verdict goes on its own line, so the title keeps the width. */}
+                <span className="flex w-full items-center justify-between gap-3 sm:w-auto">
+                  <span className={draft.status === 'Approved' ? 'text-sm font-bold text-ok' : 'text-sm font-bold text-muted-foreground'}>
+                    {draft.status === 'Approved' ? 'Aprobat și publicat' : 'Respins'}
+                  </span>
+                  {draft.decidedUtc && <span className="font-mono text-xs text-muted-foreground tabular-nums">{clock(draft.decidedUtc)}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   )
+}
+
+/** "zona Chill Zone", but not "zona Zona Partenerilor". */
+function inZone(name: string): string {
+  return /^zon[aă](\s|$)/i.test(name) ? name : `zona ${name}`
 }
 
 function ScenarioTag({ id }: { id: string }) {
   return <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted-foreground">{id}</span>
 }
 
+/** Who wrote a draft or a quest: a prepared scenario by its number, or a pen for the organizer's own. */
+function SourceTag({ source, scenarioId }: { source: QuestDraft['source']; scenarioId: string }) {
+  if (source === 'Scenario') return <ScenarioTag id={scenarioId} />
+  return (
+    <span
+      aria-label="Scrisă de organizator"
+      className="flex h-[22px] shrink-0 items-center rounded-md bg-primary/15 px-1.5 text-primary"
+      role="img"
+      title="Scrisă de organizator"
+    >
+      <svg aria-hidden fill="none" height="13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24" width="13">
+        <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+        <path d="m13.5 6.5 4 4" />
+      </svg>
+    </span>
+  )
+}
+
+type ComposerProps = {
+  scenarios: QuestScenario[]
+  rules: QuestRules
+  world: AdminWorld | undefined
+  /** The quests the characters offer right now. */
+  offered: PublishedQuest[]
+  onCreated: (draftId: string) => void
+}
+
+/**
+ * Where a draft starts, in one of two honest ways: a scenario prepared by the team (the Game
+ * Master in demo mode), or a mission the organizer writes by hand. Both end as a draft in front
+ * of the same validator.
+ */
+function Composer({ scenarios, rules, world, offered, onCreated }: ComposerProps) {
+  const [way, setWay] = useState<'scenario' | 'write'>('scenario')
+  const tab = (active: boolean) =>
+    active
+      ? 'h-11 flex-1 rounded-lg bg-card text-[15px] font-bold shadow'
+      : 'h-11 flex-1 rounded-lg text-[15px] font-semibold text-muted-foreground active:bg-card/60'
+
+  return (
+    <div className={`${card} flex min-w-0 flex-col gap-4 p-4 sm:p-5`}>
+      <div aria-label="Cum pornești un draft" className="flex gap-1 rounded-xl bg-surface-2 p-1" role="group">
+        <button aria-pressed={way === 'scenario'} className={tab(way === 'scenario')} onClick={() => setWay('scenario')} type="button">
+          Scenarii pregătite
+        </button>
+        <button aria-pressed={way === 'write'} className={tab(way === 'write')} onClick={() => setWay('write')} type="button">
+          Scrie o misiune
+        </button>
+      </div>
+      {/* Both stay mounted, so what was typed in one is still there after a look at the other. */}
+      <div className={way === 'scenario' ? 'flex min-w-0 flex-col gap-4' : 'hidden'}>
+        <ScenarioComposer onCreated={onCreated} scenarios={scenarios} />
+      </div>
+      <div className={way === 'write' ? 'min-w-0' : 'hidden'}>
+        <MissionForm offered={offered} onCreated={onCreated} rules={rules} world={world} />
+      </div>
+    </div>
+  )
+}
+
 /** Where the request is written. A prepared scenario is one click; any other text gets the server's honest answer. */
-function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCreated: (draftId: string) => void }) {
+function ScenarioComposer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCreated: (draftId: string) => void }) {
   const generate = useGenerateDraft()
   const [text, setText] = useState('')
   // A scenario stays selected only while the text is exactly its prompt.
@@ -157,13 +237,14 @@ function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCrea
   }
 
   return (
-    <div className={`${card} flex flex-col gap-4 p-5`}>
+    <>
       <div className="flex flex-col gap-2">
         <label className={eyebrow} htmlFor="gm-intent">
           Ce vrei să obții
         </label>
         <textarea
-          className="min-h-24 w-full resize-y rounded-xl border border-border bg-surface-2 px-3.5 py-3 text-[15px] leading-snug outline-none placeholder:text-muted-foreground/60 focus:border-primary"
+          // 16 px on a phone: with a smaller text Safari zooms the page when the field is tapped.
+          className="min-h-24 w-full resize-y rounded-xl border border-border bg-surface-2 px-3.5 py-3 text-base leading-snug outline-none placeholder:text-muted-foreground/60 focus:border-primary sm:text-[15px]"
           id="gm-intent"
           onChange={(event) => {
             setText(event.target.value)
@@ -186,8 +267,8 @@ function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCrea
                 aria-pressed={selected?.id === scenario.id}
                 className={
                   selected?.id === scenario.id
-                    ? 'flex w-full items-start gap-2.5 rounded-xl border border-primary bg-primary/10 px-3 py-2.5 text-left text-sm'
-                    : 'flex w-full items-start gap-2.5 rounded-xl border border-border px-3 py-2.5 text-left text-sm hover:border-input hover:bg-surface-2'
+                    ? 'flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-primary bg-primary/10 px-3 py-2.5 text-left text-sm leading-snug'
+                    : 'flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 text-left text-sm leading-snug active:bg-surface-2 sm:hover:border-input sm:hover:bg-surface-2'
                 }
                 onClick={() => {
                   setText(scenario.prompt)
@@ -210,7 +291,7 @@ function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCrea
       )}
 
       <button
-        className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-[15px] font-bold text-primary-foreground transition-opacity active:opacity-80 disabled:opacity-50"
+        className="flex h-14 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground transition-opacity active:opacity-80 disabled:opacity-50 sm:h-12 sm:text-[15px]"
         disabled={!text.trim() || generate.isPending}
         onClick={submit}
         type="button"
@@ -218,14 +299,14 @@ function Composer({ scenarios, onCreated }: { scenarios: QuestScenario[]; onCrea
         {generate.isPending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />}
         Generează draftul
       </button>
-    </div>
+    </>
   )
 }
 
 /** The validator's rules, grouped as the organizer thinks of them. A code the list does not know is still shown. */
 function checksFor(rules: QuestRules): { label: string; codes: DraftProblemCode[] }[] {
   return [
-    { label: 'Titlul, replica personajului și motivul sunt completate', codes: ['TextMissing'] },
+    { label: 'Titlul și replica personajului sunt completate', codes: ['TextMissing'] },
     { label: 'Personajul există și e publicat pe hartă', codes: ['UnknownNpc', 'NpcNotOnMap'] },
     {
       label: `Obiectiv suportat, cu cel mult ${rules.maxTargets} obiecte din catalog`,
@@ -314,10 +395,12 @@ type DraftCardProps = {
   world: AdminWorld | undefined
   /** Just created: it rises into place so the eye finds it. */
   fresh: boolean
+  /** The quest its character offers now: approving this draft closes it. */
+  replaces: PublishedQuest | undefined
 }
 
 /** One draft: what it proposes, why, what the validator says, and the organizer's two buttons. */
-function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
+function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
   const approve = useDecideDraft('approve')
   const reject = useDecideDraft('reject')
   const { content } = draft
@@ -329,80 +412,105 @@ function DraftCard({ draft, rules, world, fresh }: DraftCardProps) {
       ? `Adună ${content.objective.count} × ${draft.resourceName ?? content.objective.resourceKey}`
       : `Fii prezent în zonă (${content.objective.kind})`
 
+  // On a phone a new draft lands below the fold: bring it under the header. The frame around the
+  // card is what scrolls into view: the card itself is still rising, so its own place is not final.
+  const self = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!fresh) return
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    self.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+  }, [fresh])
+
   return (
-    <article className={`${card} ${fresh ? 'bf-rise ring-2 ring-primary/50' : ''} flex flex-col gap-4 p-5`}>
-      <header className="flex flex-col gap-1.5">
-        <div className="flex items-start gap-2.5">
-          <ScenarioTag id={draft.scenarioId} />
-          <h3 className="min-w-0 flex-1 text-xl leading-tight font-extrabold">{content.title}</h3>
-          <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{clock(draft.createdUtc)}</span>
-        </div>
-        <p className="text-[13px] font-semibold text-warn">
-          Draft din scenariul {draft.scenarioId}, pregătit de echipă, nu generat de AI.
-        </p>
-      </header>
-
-      <div className="flex flex-col gap-4 sm:flex-row">
-        {world && <DraftSketch draft={draft} world={world} />}
-        <dl className="grid min-w-0 flex-1 content-start gap-3">
-          <Fact label="Personaj">
-            <span className="font-bold">{draft.npcName ?? content.npcKey}</span>
-            <span className="mt-1 block rounded-xl rounded-tl-sm bg-surface-2 px-3 py-2 text-sm text-muted-foreground">„{content.npcDialogue}”</span>
-          </Fact>
-          <Fact label="Obiectiv">
-            {objective} <span className="text-muted-foreground">· zona {draft.zoneName ?? content.objective.zoneKey}</span>
-          </Fact>
-          <div className="grid grid-cols-2 gap-3">
-            <Fact label="Fereastră">
-              <span className="font-mono tabular-nums">
-                {clock(content.window.startsUtc)}–{clock(content.window.endsUtc)}
-              </span>{' '}
-              <span className="text-muted-foreground">({span(content.window.startsUtc, content.window.endsUtc)})</span>
-            </Fact>
-            <Fact label="Recompensă">
-              <span className="font-mono font-bold text-wealth tabular-nums">{formatTokens(content.reward.tokens)}</span>
-              {content.reward.prizeKey && (
-                <span className="block text-sm text-muted-foreground">+ {draft.rewardPrizeName ?? content.reward.prizeKey} · premiu demo</span>
-              )}
-            </Fact>
+    <div className="min-w-0 scroll-mt-[5.5rem]" ref={self}>
+      <article className={`${card} ${fresh ? 'bf-rise ring-2 ring-primary/50' : ''} flex flex-col gap-4 p-4 sm:p-5`}>
+        <header className="flex flex-col gap-1.5">
+          <div className="flex items-start gap-2.5">
+            <SourceTag scenarioId={draft.scenarioId} source={draft.source} />
+            <h3 className="min-w-0 flex-1 text-lg leading-tight font-extrabold break-words sm:text-xl">{content.title}</h3>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{clock(draft.createdUtc)}</span>
           </div>
-        </dl>
-      </div>
+          {draft.source === 'Scenario' ? (
+            <p className="text-[13px] font-semibold text-warn">
+              Draft din scenariul {draft.scenarioId}, pregătit de echipă, nu generat de AI.
+            </p>
+          ) : (
+            <p className="text-[13px] font-semibold text-primary">Scrisă de organizator în formular. Locul obiectelor l-a ales serverul.</p>
+          )}
+        </header>
 
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        <span className="font-bold text-foreground">De ce: </span>
-        {content.reasoning}
-      </p>
+        <div className="flex flex-col gap-4 sm:flex-row">
+          {world && <DraftSketch draft={draft} world={world} />}
+          <dl className="grid min-w-0 flex-1 content-start gap-3">
+            <Fact label="Personaj">
+              <span className="font-bold">{draft.npcName ?? content.npcKey}</span>
+              <span className="mt-1 block rounded-xl rounded-tl-sm bg-surface-2 px-3 py-2 text-sm text-muted-foreground">„{content.npcDialogue}”</span>
+            </Fact>
+            <Fact label="Obiectiv">
+              {objective} <span className="text-muted-foreground">· {inZone(draft.zoneName ?? content.objective.zoneKey)}</span>
+            </Fact>
+            <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+              <Fact label="Fereastră">
+                <span className="font-mono tabular-nums">
+                  {clock(content.window.startsUtc)}–{clock(content.window.endsUtc)}
+                </span>{' '}
+                <span className="text-muted-foreground">({span(content.window.startsUtc, content.window.endsUtc)})</span>
+              </Fact>
+              <Fact label="Recompensă">
+                <span className="font-mono font-bold text-wealth tabular-nums">{formatTokens(content.reward.tokens)}</span>
+                {content.reward.prizeKey && (
+                  <span className="block text-sm text-muted-foreground">+ {draft.rewardPrizeName ?? content.reward.prizeKey} · premiu demo</span>
+                )}
+              </Fact>
+            </div>
+          </dl>
+        </div>
 
-      <ValidatorReport draft={draft} rules={rules} />
+        {draft.source === 'Scenario' && (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            <span className="font-bold text-foreground">De ce: </span>
+            {content.reasoning}
+          </p>
+        )}
 
-      {failure && (
-        <p className="text-sm font-semibold text-destructive" role="alert">
-          {describeError(failure)}
-        </p>
-      )}
+        <ValidatorReport draft={draft} rules={rules} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground transition-opacity active:opacity-80 disabled:opacity-40"
-          disabled={!valid || busy}
-          onClick={() => approve.mutate(draft.id)}
-          type="button"
-        >
-          {approve.isPending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />}
-          Aprobă și publică
-        </button>
-        <button
-          className="h-11 rounded-xl border border-input px-5 text-sm font-bold hover:bg-surface-2 disabled:opacity-40"
-          disabled={busy}
-          onClick={() => reject.mutate(draft.id)}
-          type="button"
-        >
-          Respinge
-        </button>
-        {!valid && <span className="text-sm text-muted-foreground">Un draft cu reguli încălcate nu se poate publica.</span>}
-      </div>
-    </article>
+        {failure && (
+          <p className="text-sm font-semibold text-destructive" role="alert">
+            {describeError(failure)}
+          </p>
+        )}
+
+        {valid && replaces && (
+          <p className="rounded-xl border border-warn/60 bg-warn/10 px-3.5 py-2.5 text-[13px] leading-snug font-semibold text-warn">
+            {replaces.npcName} oferă acum „{replaces.title}”. Un personaj are o singură misiune: dacă o aprobi pe aceasta, cea de acum se
+            închide.
+          </p>
+        )}
+
+        {/* On a phone: two full-width buttons, the decision that publishes first and larger. */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <button
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground transition-opacity active:opacity-80 disabled:opacity-40 sm:h-11 sm:w-auto sm:text-sm"
+            disabled={!valid || busy}
+            onClick={() => approve.mutate(draft.id)}
+            type="button"
+          >
+            {approve.isPending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />}
+            Aprobă și publică
+          </button>
+          <button
+            className="h-12 w-full rounded-xl border border-input px-5 text-[15px] font-bold active:bg-surface-2 disabled:opacity-40 sm:h-11 sm:w-auto sm:text-sm sm:hover:bg-surface-2"
+            disabled={busy}
+            onClick={() => reject.mutate(draft.id)}
+            type="button"
+          >
+            Respinge
+          </button>
+          {!valid && <span className="text-sm text-muted-foreground">Un draft cu reguli încălcate nu se poate publica.</span>}
+        </div>
+      </article>
+    </div>
   )
 }
 
@@ -438,14 +546,13 @@ function DraftSketch({ draft, world }: { draft: QuestDraft; world: AdminWorld })
   const zoneTone = allowed ? '#cdf551' : '#ff6b6b'
 
   return (
-    <figure className="shrink-0">
+    <figure className="w-full shrink-0 sm:w-[220px]">
+      {/* No fixed size: the drawing takes the card's width on a phone and keeps its proportions. */}
       <svg
         aria-label={`Schiță: zona ${draft.zoneName ?? draft.content.objective.zoneKey} și locul obiectelor`}
-        className="rounded-xl border border-border"
-        height={SKETCH_H}
+        className="block h-auto w-full rounded-xl border border-border"
         role="img"
         viewBox={`0 0 ${SKETCH_W} ${SKETCH_H}`}
-        width={SKETCH_W}
       >
         <rect fill="#1b1d24" height={SKETCH_H} width={SKETCH_W} />
         <polygon fill="#262932" points={path(festival.perimeter)} stroke="#ffffff" strokeOpacity="0.25" strokeWidth="1.2" />
@@ -486,10 +593,10 @@ function DraftSketch({ draft, world }: { draft: QuestDraft; world: AdminWorld })
 /** A published quest with what participants really did with it, counted by the server. */
 function QuestCard({ quest }: { quest: PublishedQuest }) {
   return (
-    <li className={`${card} flex flex-col gap-3 p-4`}>
-      <div className="flex items-start gap-2.5">
-        <ScenarioTag id={quest.scenarioId} />
-        <h3 className="min-w-0 flex-1 leading-tight font-extrabold">{quest.title}</h3>
+    <li className={`${card} flex min-w-0 flex-col gap-3 p-4`}>
+      <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2">
+        <SourceTag scenarioId={quest.scenarioId} source={quest.source} />
+        <h3 className="min-w-0 flex-1 basis-40 leading-tight font-extrabold break-words">{quest.title}</h3>
         <span
           className={
             quest.isOpen

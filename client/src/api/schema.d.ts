@@ -212,6 +212,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/duels/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCurrentDuel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GetDuelOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChallengeToDuel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptDuel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeclineDuel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CancelDuel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/forfeit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ForfeitDuel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duels/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AnswerDuelQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dev/client-log": {
         parameters: {
             query?: never;
@@ -420,6 +548,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/quest-drafts/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WriteQuestDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/quest-drafts/approve": {
         parameters: {
             query?: never;
@@ -580,6 +724,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminQuestions"];
+        put?: never;
+        post: operations["CreateQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/questions/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UpdateQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/questions/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SetQuestionActive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/questions/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemoveQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminPlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/players/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GetAdminPlayerInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -626,6 +866,58 @@ export interface components {
             pictureKey: null | string;
             isDemo: boolean;
         };
+        AdminPlayerRow: {
+            /** Format: int32 */
+            rank: number;
+            /** Format: uuid */
+            playerId: string;
+            nickname: string;
+            avatar: null | components["schemas"]["AvatarLook"];
+            /** Format: int32 */
+            wealth: number;
+            /** Format: int32 */
+            tokensOnHold: number;
+            /** Format: int32 */
+            prizes: number;
+            /** Format: int32 */
+            prizesPickedUp: number;
+            /** Format: int32 */
+            claims: number;
+            /** Format: int32 */
+            chestsOpened: number;
+            /** Format: int32 */
+            questsCompleted: number;
+            /** Format: int32 */
+            duelsWon: number;
+            /** Format: date-time */
+            joinedUtc: string;
+        };
+        AdminPlayersResponse: {
+            totals: components["schemas"]["FestivalTotals"];
+            players: components["schemas"]["AdminPlayerRow"][];
+            /** Format: date-time */
+            serverUtc: string;
+        };
+        AdminQuestionsResponse: {
+            questions: components["schemas"]["AdminQuestionView"][];
+            /** Format: int32 */
+            activeCount: number;
+            /** Format: int32 */
+            minForDuel: number;
+        };
+        AdminQuestionView: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            options: string[];
+            /** Format: int32 */
+            correctIndex: number;
+            sourceUrl: null | string;
+            isActive: boolean;
+            isDemoSet: boolean;
+            /** Format: date-time */
+            createdUtc: string;
+        };
         AdminQuestsResponse: {
             mode: components["schemas"]["GeneratorMode"];
             scenarios: components["schemas"]["QuestScenario"][];
@@ -660,6 +952,7 @@ export interface components {
             accepted: number;
             /** Format: int32 */
             completed: number;
+            source: components["schemas"]["DraftSource"];
         };
         AdminWorldResponse: {
             festival: components["schemas"]["FestivalView"];
@@ -702,7 +995,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided" | "ZoneInvalid" | "ZoneNotFound" | "ZoneInUse";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid" | "QuestionInUse" | "ZoneInvalid" | "ZoneNotFound" | "ZoneInUse";
         AvatarChoice: {
             key: string;
             name: string;
@@ -734,6 +1027,16 @@ export interface components {
             /** Format: int32 */
             defaultTokens: number;
             defaultPrizeKey: null | string;
+        };
+        ChallengeRequest: {
+            /** Format: uuid */
+            opponentId: string;
+            /** Format: int32 */
+            myTokens: number;
+            myPrizeIds: string[];
+            /** Format: int32 */
+            theirTokens: number;
+            theirPrizeIds: string[];
         };
         ClaimLimitRules: {
             /** Format: int32 */
@@ -798,6 +1101,9 @@ export interface components {
             kind: components["schemas"]["ZoneKind"];
             polygon: components["schemas"]["LatLng"][];
         };
+        CurrentDuelResponse: {
+            duel: null | components["schemas"]["DuelView"];
+        };
         DraftDecisionRequest: {
             /** Format: uuid */
             draftId: string;
@@ -822,12 +1128,128 @@ export interface components {
             prizeKey?: null | string;
         };
         /** @enum {unknown} */
+        DraftSource: "Scenario" | "Organizer";
+        /** @enum {unknown} */
         DraftStatus: "Pending" | "Approved" | "Rejected";
         DraftWindow: {
             /** Format: date-time */
             startsUtc: string;
             /** Format: date-time */
             endsUtc: string;
+        };
+        DuelAnswerRequest: {
+            /** Format: uuid */
+            duelId: string;
+            /** Format: int32 */
+            questionIndex: number;
+            /** Format: int32 */
+            optionIndex: number;
+        };
+        DuelAnswerResponse: {
+            correct: boolean;
+            timedOut: boolean;
+            duel: components["schemas"]["DuelView"];
+        };
+        DuelOptionsRequest: {
+            /** Format: uuid */
+            opponentId: string;
+        };
+        DuelOptionsResponse: {
+            blocked: null | components["schemas"]["ApiErrorCode"];
+            blockedMessage: null | string;
+            opponent: components["schemas"]["DuelPlayerView"];
+            mine: components["schemas"]["DuelStakeChoices"];
+            theirs: components["schemas"]["DuelStakeChoices"];
+            /** Format: int32 */
+            maxTokens: number;
+            /** Format: int32 */
+            maxObjects: number;
+        };
+        /** @enum {unknown} */
+        DuelOutcome: "Won" | "Lost" | "Draw" | null;
+        DuelPlayerView: {
+            /** Format: uuid */
+            id: string;
+            nickname: string;
+            avatar: null | components["schemas"]["AvatarLook"];
+        };
+        DuelQuestionView: {
+            /** Format: int32 */
+            index: number;
+            text: string;
+            options: string[];
+            /** Format: int32 */
+            msLeft: number;
+            /** Format: int32 */
+            msTotal: number;
+        };
+        DuelRequest: {
+            /** Format: uuid */
+            duelId: string;
+        };
+        DuelReviewView: {
+            /** Format: int32 */
+            index: number;
+            text: string;
+            options: string[];
+            /** Format: int32 */
+            correctIndex: number;
+            /** Format: int32 */
+            myChoice: null | number;
+        };
+        DuelSideView: {
+            player: components["schemas"]["DuelPlayerView"];
+            stake: components["schemas"]["DuelStakeView"];
+            /** Format: int32 */
+            answered: number;
+            /** Format: int32 */
+            mistakes: number;
+            isOut: boolean;
+        };
+        DuelStakeChoices: {
+            /** Format: int32 */
+            freeTokens: number;
+            objects: components["schemas"]["DuelStakeObjectView"][];
+        };
+        DuelStakeObjectView: {
+            /** Format: uuid */
+            prizeId: string;
+            prizeKey: string;
+            name: string;
+            sponsor: string;
+            assetKey: string;
+            isDemo: boolean;
+        };
+        DuelStakeView: {
+            /** Format: int32 */
+            tokens: number;
+            objects: components["schemas"]["DuelStakeObjectView"][];
+        };
+        /** @enum {unknown} */
+        DuelStatus: "Pending" | "Active" | "Finished" | "Declined" | "Cancelled" | "Expired";
+        DuelView: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DuelStatus"];
+            iAmChallenger: boolean;
+            me: components["schemas"]["DuelSideView"];
+            opponent: components["schemas"]["DuelSideView"];
+            /** Format: int32 */
+            maxMistakes: number;
+            /** Format: int32 */
+            questionCount: number;
+            question: null | components["schemas"]["DuelQuestionView"];
+            /** Format: int32 */
+            nextQuestionInMs: null | number;
+            waitingForOpponent: boolean;
+            /** Format: int32 */
+            expiresInMs: null | number;
+            outcome: null | components["schemas"]["DuelOutcome"];
+            review: components["schemas"]["DuelReviewView"][];
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            finishedUtc: null | string;
         };
         ExchangeCounters: {
             /** Format: int32 */
@@ -909,6 +1331,34 @@ export interface components {
             createdUtc: string;
             /** Format: date-time */
             decidedUtc: null | string;
+        };
+        FestivalTotals: {
+            /** Format: int32 */
+            participants: number;
+            /** Format: int32 */
+            tokensInPlay: number;
+            /** Format: int32 */
+            tokensOnHold: number;
+            /** Format: int32 */
+            claims: number;
+            /** Format: int32 */
+            chestsOpened: number;
+            /** Format: int32 */
+            demoLocationClaims: number;
+            /** Format: int32 */
+            prizesGranted: number;
+            /** Format: int32 */
+            prizesInStock: number;
+            /** Format: int32 */
+            prizesPickedUp: number;
+            /** Format: int32 */
+            handedOverAtStand: number;
+            /** Format: int32 */
+            questsAccepted: number;
+            /** Format: int32 */
+            questsCompleted: number;
+            /** Format: int32 */
+            duelsPlayed: number;
         };
         FestivalView: {
             /** Format: uuid */
@@ -1106,6 +1556,7 @@ export interface components {
             createdUtc: string;
             /** Format: date-time */
             decidedUtc: null | string;
+            source: components["schemas"]["DraftSource"];
         };
         /** @enum {unknown} */
         QuestPlayerState: "Offered" | "Accepted" | "Completed";
@@ -1125,6 +1576,10 @@ export interface components {
             maxTargets: number;
             /** Format: int32 */
             maxWindowHours: number;
+            /** Format: int32 */
+            maxTitleLength: number;
+            /** Format: int32 */
+            maxDialogueLength: number;
         };
         QuestScenario: {
             id: string;
@@ -1171,6 +1626,10 @@ export interface components {
             /** Format: uuid */
             announcementId: string;
         };
+        RemoveQuestionRequest: {
+            /** Format: uuid */
+            questionId: string;
+        };
         RemoveSpawnRequest: {
             /** Format: uuid */
             spawnId: string;
@@ -1193,6 +1652,19 @@ export interface components {
             pictureKey?: null | string;
             /** Format: uuid */
             offerId?: null | string;
+        };
+        SaveQuestionRequest: {
+            text: string;
+            options: string[];
+            /** Format: int32 */
+            correctIndex: number;
+            sourceUrl: null | string;
+            isActive: boolean;
+        };
+        SetQuestionActiveRequest: {
+            /** Format: uuid */
+            questionId: string;
+            isActive: boolean;
         };
         SpawnContent: {
             /** Format: int32 */
@@ -1269,6 +1741,16 @@ export interface components {
         };
         /** @enum {unknown} */
         TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
+        UpdateQuestionRequest: {
+            /** Format: uuid */
+            questionId: string;
+            text: string;
+            options: string[];
+            /** Format: int32 */
+            correctIndex: number;
+            sourceUrl: null | string;
+            isActive: boolean;
+        };
         UpdateZoneRequest: {
             /** Format: uuid */
             zoneId: string;
@@ -1296,6 +1778,22 @@ export interface components {
             demoLocationClaims: number;
             /** Format: int32 */
             prizesGranted: number;
+        };
+        WriteDraftRequest: {
+            title: null | string;
+            npcKey: null | string;
+            npcDialogue: null | string;
+            resourceKey: null | string;
+            /** Format: int32 */
+            count: number;
+            zoneKey: null | string;
+            /** Format: int32 */
+            startsInMinutes: number;
+            /** Format: int32 */
+            durationMinutes: number;
+            /** Format: int32 */
+            rewardTokens: number;
+            rewardPrizeKey?: null | string;
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
@@ -1699,6 +2197,338 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetCurrentDuel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentDuelResponse"];
+                };
+            };
+        };
+    };
+    GetDuelOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelOptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelOptionsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ChallengeToDuel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AcceptDuel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DeclineDuel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CancelDuel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ForfeitDuel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AnswerDuelQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuelAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuelAnswerResponse"];
                 };
             };
             /** @description Not Found */
@@ -2183,6 +3013,39 @@ export interface operations {
             };
         };
     };
+    WriteQuestDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestDraftView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     ApproveQuestDraft: {
         parameters: {
             query?: never;
@@ -2583,6 +3446,229 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetAdminQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestionsResponse"];
+                };
+            };
+        };
+    };
+    CreateQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestionView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UpdateQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SetQuestionActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetQuestionActiveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuestionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetAdminPlayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlayersResponse"];
+                };
+            };
+        };
+    };
+    GetAdminPlayerInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerInventoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerInventoryResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

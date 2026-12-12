@@ -24,8 +24,7 @@
 | `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | MIT | client (styling) |
 | `shadcn` (generated UI components), `radix-ui`, `cn`, `tw-animate-css` | 4.24.1 / 1.8.4 / 0.5.2 / 1.4.0 | MIT | client (UI) |
 | `class-variance-authority` | 0.7.1 | Apache-2.0 | client (UI) |
-| `@vis.gl/react-google-maps` | 1.10.2 | MIT | client (organizer map, loaded only when a Google Maps key is configured) |
-| `maplibre-gl` | 6.22.0 | BSD-3-Clause | client (participant map; loaded as its own chunk only when a participant reaches the map) |
+| `maplibre-gl` | 6.22.0 | BSD-3-Clause | client (the map of the participant and of the organizer; loaded as its own chunk only when a map is opened) |
 | `lucide-react` | 1.91.0 | ISC | client (icons) |
 | `qrcode-generator` | 2.0.4 | MIT (package `package.json` and the header of its type file, read on 12 Dec) | client (participant: draws the QR of the exchange code shown at the prize stand; the QR holds only the code) |
 | `jsqr` | 1.4.0 | Apache-2.0 (package `LICENSE` file, read on 12 Dec) | client (organizer's stand view: reads the QR from the camera picture where the browser has no `BarcodeDetector`; loaded as its own chunk only then) |

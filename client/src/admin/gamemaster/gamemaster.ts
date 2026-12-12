@@ -43,6 +43,20 @@ export function useGenerateDraft() {
   })
 }
 
+export type MissionInput = components['schemas']['WriteDraftRequest']
+
+/**
+ * Sends a mission the organizer wrote in the form. The server saves it as a draft and answers with
+ * the validator's verdict; like a scenario's draft, it is published only by the approval.
+ */
+export function useWriteDraft() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: MissionInput) => withSession('admin', (token) => apiPost('/api/admin/quest-drafts/manual', input, token)),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: gameMasterKey }),
+  })
+}
+
 /** The organizer's decision on a draft. Approving is what publishes the quest; the server validates again first. */
 export function useDecideDraft(decision: 'approve' | 'reject') {
   const queryClient = useQueryClient()

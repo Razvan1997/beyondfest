@@ -126,7 +126,7 @@ figure.zoomed .sheet img { max-width: none; }
 <div class="page">
 
   <header class="top">
-    <div class="stamp">12 decembrie · actualizat la 13:50</div>
+    <div class="stamp">12 decembrie · actualizat la 14:12</div>
     <h1>Resurse 3D pentru AR</h1>
     <p class="lead">Modelele care apar în camera telefonului, fiecare cu foile ei de contact. <strong>Sunt verificate doar pe aceste imagini; pe telefon, în AR, nu le-a văzut încă nimeni.</strong></p>
   </header>
@@ -138,6 +138,7 @@ figure.zoomed .sheet img { max-width: none; }
   </ol>
 
   <nav class="rail" aria-label="Resurse și starea lor">
+    <a href="#map-figure" data-state="todo"><span class="dot"></span><span class="key-name">tu pe hartă</span><small>de ales</small></a>
     <a href="#items" data-state="todo"><span class="dot"></span><span class="key-name">obiecte din cufere</span><small>de văzut</small></a>
     <a href="#landmarks" data-state="todo"><span class="dot"></span><span class="key-name">repere</span><small>de văzut</small></a>
     <a href="#avatar" data-state="todo"><span class="dot"></span><span class="key-name">avatar</span><small>de văzut</small></a>
@@ -159,6 +160,49 @@ figure.zoomed .sheet img { max-width: none; }
   </section>
 
   <main class="cards">
+
+    <article class="card" id="map-figure" data-state="todo">
+      <div class="card-head">
+        <h2>Tu pe hartă: figurina avatarului</h2>
+        <span class="key">renderAvatarMapFigure · me.png</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Ce e</dt><dd>avatarul tău pe un soclu rotund cu inel lime, ca imagine transparentă</dd></div>
+        <div><dt>Unghi</dt><dd>văzut de la 42° deasupra orizontului, cât cere înclinarea hărții</dd></div>
+        <div><dt>Mărime pe hartă</dt><dd>56–64 px pe harta mare, 28 px pe mini-hartă</dd></div>
+        <div><dt>Folosit la</dt><dd>poziția ta curentă; săgeata de direcție și cercul de precizie se desenează sub ea</dd></div>
+      </dl>
+      <div class="ask">
+        <b>De ales:</b>
+        <ol>
+          <li>Figurina stă cu fața spre tine, ca să-ți recunoști avatarul; direcția o arată săgeata de sub ea. O vrei văzută din spate, ca într-o navigație?</li>
+          <li>Avatarul e bust, deci pe hartă e o piesă de joc pe soclu, nu un om în picioare. E în regulă?</li>
+        </ol>
+      </div>
+      <p class="check"><b>Limite cunoscute:</b> la 28 px fața nu se mai citește, rămâne „un om pe un inel lime”. Un look complet închis pe hartă închisă se vede mai ales prin inel. Șapca ascunde ochii din acest unghi. Săgeata nu e în imagine: o adaugă harta.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Mărit de 3 ori</b> · imaginile de 56 și 28 px, fără netezire, pe uscat, pe parc și pe hartă închisă</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/map-figure-zoom.png" alt="Zece figurine de avatar pe soclu cu inel lime, la 56 și 28 de pixeli mărite de trei ori, pe trei fundaluri de hartă"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Lângă celelalte marcaje</b> · la 56 și 28 px, apoi punctul de ancorare (crucea) și amprenta soclului (elipsa)</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/map-figure-markers.png" alt="Figurina avatarului lângă marcajele de NPC, cufere, jetoane, scenă, punct de premii și anunț, la 56 și 28 de pixeli, apoi patru figurine mari cu punctul de ancorare desenat pe centrul soclului"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>La mărime reală</b> · zece look-uri la 64, 56 și 28 px, pe cinci fundaluri de hartă, cu măsurătorile dedesubt</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/map-figure.png" alt="Zece figurine de avatar la 64, 56 și 28 de pixeli pe uscat, parc, apă și două fundaluri închise, cu rezultatele verificărilor dedesubt"></div>
+      </figure>
+    </article>
 
     <article class="card" id="items" data-state="todo">
       <div class="card-head">
@@ -525,7 +569,7 @@ figure.zoomed .sheet img { max-width: none; }
 
   </main>
 
-  <p class="foot">În lucru acum, la cererea ta: figurina ta de pe hartă (avatarul pe un soclu cu inel lime, pentru poziția curentă). În rest, faza de resurse e încheiată; se fac doar reparații, la ce lași în comentarii aici sau la ce nu se vede bine pe telefon.</p>
+  <p class="foot">Faza de resurse e încheiată: nu mai urmează modele noi. De aici se fac doar reparații, la ce lași în comentarii aici sau la ce nu se vede bine pe telefon.</p>
 
 </div>
 <script>

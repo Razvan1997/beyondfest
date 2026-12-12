@@ -1,9 +1,10 @@
 import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useAppearances } from '@/play/map/appearances'
+import { useCompass } from '@/play/explore/useCompass'
 import { NowOnMap, SelectedSpawnCard } from '@/play/map/MapSheet'
 import { toMapSpawns, zoneNameOf } from '@/play/map/spawns'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
-import { toMapAnnouncements, type LatLng, type MapSpawn, type PlayerPosition } from '@/shared/world'
+import { toMapAnnouncements, type LatLng, type MapSpawn, type PlayerPosition, type WorldMapProps } from '@/shared/world'
 import type { World } from '@/shared/zones'
 
 // The map library is heavy: it loads only when a participant opens a map.
@@ -14,6 +15,8 @@ type MapScreenProps = {
   world: World | undefined
   /** The participant's position, when known. */
   me?: PlayerPosition | null
+  /** The participant's avatar, shown standing on their position. */
+  meLook?: WorldMapProps['meLook']
   selectedId: string | null
   /** A resource was tapped, on the map or in the list; `null` when the selection is dropped. */
   onSelect: (spawnId: string | null) => void
@@ -35,7 +38,7 @@ type MapScreenProps = {
  * chests, tokens and characters are opened, taken and talked to only in the camera. It owns no data: the
  * world, the position and the selection come from whoever shows it.
  */
-export default function MapScreen({ world, me, selectedId, onSelect, onMapClick, actions, onClose, top, floating }: MapScreenProps) {
+export default function MapScreen({ world, me, meLook, selectedId, onSelect, onMapClick, actions, onClose, top, floating }: MapScreenProps) {
   const [listOpen, setListOpen] = useState(false)
   const [recenterKey, setRecenterKey] = useState(0)
   // Set when the main map cannot be shown on this phone: the simple one takes over for good.
@@ -43,6 +46,11 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
   const useSimpleMap = useCallback(() => setSimpleMap(true), [])
 
   const spawns: MapSpawn[] = useMemo(() => toMapSpawns(world), [world])
+  // The arrow on the map points where the phone faces (compass), like a navigation app; while
+  // there is no compass reading it falls back to the direction of travel the GPS reports.
+  const compass = useCompass()
+  const facing = compass.heading === null ? null : Math.round(compass.heading / 2) * 2
+  const meFacing = useMemo(() => (me ? { ...me, heading: facing ?? me.heading ?? null } : me), [me, facing])
   const announcements = useMemo(() => (world ? toMapAnnouncements(world.announcements, world.festival.timeZoneId, world.serverUtc) : []), [world])
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
   useAppearances(world)
@@ -68,7 +76,8 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
     spawns,
     announcements,
     selectedId,
-    me,
+    me: meFacing,
+    meLook,
     onSelect: select,
     onMapClick: tapMap,
   }
@@ -131,6 +140,18 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
           <MapCredit simple={simpleMap} />
           <div className="pointer-events-auto flex flex-col items-end gap-2">
             {floating}
+            {me && compass.state === 'needs-permission' && (
+              <button
+                className="flex h-12 items-center gap-2 rounded-full border border-border bg-background/95 px-4 text-sm font-bold text-foreground shadow-lg"
+                onClick={compass.enable}
+                type="button"
+              >
+                <svg aria-hidden fill="currentColor" height="16" viewBox="0 0 24 24" width="16">
+                  <path d="M12 2.5 19.5 21 12 16.8 4.5 21 12 2.5Z" />
+                </svg>
+                Arată direcția
+              </button>
+            )}
             {!simpleMap && (
               <button
                 aria-label={me ? 'Arată unde sunt' : 'Arată tot festivalul'}

@@ -23,7 +23,10 @@ public interface IGameClient
     /// <summary>A duel this participant takes part in changed: a challenge, an answer, the result.</summary>
     Task DuelsChanged();
 
-    /// <summary>This participant's exchange for prizes changed: created, handed over at the stand, cancelled.</summary>
+    /// <summary>
+    /// An exchange for prizes changed: created, handed over at the stand, cancelled or refused.
+    /// A participant gets it only for their own exchange; the organizer gets it for every exchange of the festival.
+    /// </summary>
     Task ExchangeChanged();
 }
 
@@ -36,12 +39,19 @@ public sealed class GameHub : Hub<IGameClient>
     /// <summary>The connections of one participant, for notices that concern only them.</summary>
     public static string PlayerGroup(Guid playerId) => $"player:{playerId:N}";
 
+    /// <summary>The organizer's connections at one festival, for notices participants must not get.</summary>
+    public static string OrganizerGroup(Guid festivalId) => $"organizer:{festivalId:N}";
+
     public override async Task OnConnectedAsync()
     {
         // The group comes from the validated token, never from something the client sends.
         if (Context.User?.FestivalId() is { } festivalId)
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, FestivalGroup(festivalId));
+            if (Context.User.IsInRole(AuthNames.AdminRole))
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, OrganizerGroup(festivalId));
+            }
         }
 
         if (Context.User?.PlayerId() is { } playerId)
@@ -72,4 +82,8 @@ public sealed class WorldNotifier(IHubContext<GameHub, IGameClient> hub)
     /// <summary>Tells only the participant whose exchange it is.</summary>
     public Task ExchangeChangedAsync(Guid playerId) =>
         hub.Clients.Group(GameHub.PlayerGroup(playerId)).ExchangeChanged();
+
+    /// <summary>Tells the organizer's screens that an exchange at the festival changed. Other participants are not told.</summary>
+    public Task ExchangeDeskChangedAsync(Guid festivalId) =>
+        hub.Clients.Group(GameHub.OrganizerGroup(festivalId)).ExchangeChanged();
 }

@@ -97,16 +97,28 @@ public static class InventoryEndpoints
             return TypedResults.Unauthorized();
         }
 
+        return await ReadPlayerInventoryAsync(db, festivalId, request.PlayerId, cancellation) is { } inventory
+            ? TypedResults.Ok(inventory)
+            : TypedResults.NotFound(ApiError.Of(ApiErrorCode.PlayerNotFound, "Jucătorul nu e în acest festival."));
+    }
+
+    /// <summary>
+    /// One participant of the festival with what they own; null when they are not in this festival.
+    /// The same answer for another participant and for the organizer.
+    /// </summary>
+    public static async Task<PlayerInventoryResponse?> ReadPlayerInventoryAsync(
+        AppDbContext db, Guid festivalId, Guid playerId, CancellationToken cancellation)
+    {
         var player = await db.Players.AsNoTracking().SingleOrDefaultAsync(
-            p => p.Id == request.PlayerId && p.FestivalId == festivalId, cancellation);
+            p => p.Id == playerId && p.FestivalId == festivalId, cancellation);
         if (player is null)
         {
-            return TypedResults.NotFound(ApiError.Of(ApiErrorCode.PlayerNotFound, "Jucătorul nu e în acest festival."));
+            return null;
         }
 
         var inventory = await ReadInventoryAsync(db, festivalId, player.Id, cancellation);
-        return TypedResults.Ok(new PlayerInventoryResponse(
-            player.Id, player.Nickname, player.Look(), inventory.Items, inventory.Prizes, inventory.Wealth));
+        return new PlayerInventoryResponse(
+            player.Id, player.Nickname, player.Look(), inventory.Items, inventory.Prizes, inventory.Wealth);
     }
 
     private static async Task<Results<Ok<LeaderboardResponse>, UnauthorizedHttpResult>> GetLeaderboard(

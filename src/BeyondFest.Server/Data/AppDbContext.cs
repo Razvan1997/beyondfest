@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BeyondFest.Server.Features.Duels;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.Quests;
@@ -49,6 +50,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<PrizeExchange> Exchanges => Set<PrizeExchange>();
 
     public DbSet<ExchangeLine> ExchangeLines => Set<ExchangeLine>();
+
+    public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
+
+    public DbSet<Duel> Duels => Set<Duel>();
+
+    public DbSet<DuelSeat> DuelSeats => Set<DuelSeat>();
+
+    public DbSet<DuelStakeItem> DuelStakeItems => Set<DuelStakeItem>();
+
+    public DbSet<DuelAnswer> DuelAnswers => Set<DuelAnswer>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -156,7 +167,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             // An object is in one place at a time: a duel or an exchange, never both.
             grant.ToTable(table => table.HasCheckConstraint(
                 "CK_PrizeGrants_OneHold", "\"HeldByDuelId\" IS NULL OR \"HeldByRedemptionId\" IS NULL"));
-            grant.HasIndex(g => new { g.QuestId, g.PlayerId }).IsUnique();
+            // Not unique: "a quest pays once" is guarded by the UNIQUE completion row and the UNIQUE
+            // token row written in the same transaction. A duel can hand a quest prize to somebody who
+            // already holds that quest's prize, and that settlement must never fail.
+            grant.HasIndex(g => new { g.QuestId, g.PlayerId });
             grant.HasOne<Quest>().WithMany().HasForeignKey(g => g.QuestId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Festival>().WithMany().HasForeignKey(g => g.FestivalId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Player>().WithMany().HasForeignKey(g => g.PlayerId).OnDelete(DeleteBehavior.Restrict);
@@ -269,6 +283,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             line.HasOne<ExchangeOffer>().WithMany().HasForeignKey(l => l.OfferId).OnDelete(DeleteBehavior.Restrict);
             line.HasOne<PrizeGrant>().WithMany().HasForeignKey(l => l.PrizeGrantId).OnDelete(DeleteBehavior.Restrict);
         });
+
+        // Duels and the organizer's questions: the mappings live with the feature (Features/Duels/Duel.cs).
+        DuelModel.Configure(modelBuilder);
     }
 }
 

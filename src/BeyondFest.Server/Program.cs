@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Ai;
+using BeyondFest.Server.Features.Duels;
 using BeyondFest.Server.Features.Quests;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Metrics;
@@ -96,6 +97,8 @@ app.MapInventory();
 app.MapQuests();
 app.MapAdminQuests();
 app.MapExchange();
+app.MapDuels();
+app.MapAdminPlayers();
 app.MapClientLog();
 
 app.MapHub<GameHub>("/hubs/game");

@@ -279,8 +279,9 @@ public static class ExchangeAdminEndpoints
             }));
         }
 
-        // After it is saved: the participant's screen changes by itself; spent tokens change the ranking.
+        // After it is saved: the participant's screen and every stand screen change by themselves; spent tokens change the ranking.
         await notifier.ExchangeChangedAsync(view.PlayerId);
+        await notifier.ExchangeDeskChangedAsync(festivalId);
         if (wealthChanged && view.TotalTokens > 0)
         {
             await notifier.LeaderboardChangedAsync(festivalId);

@@ -108,16 +108,14 @@ export function PocketSheet({ tab, myPlayerId, onTab, onClose, onOpenExchange }:
 }
 
 /** Tokens as one number, then the prizes: the same layout for the participant's own inventory and for another's. */
-function InventoryBody({ wealth, chests, prizes, emptyText }: { wealth: number; chests: number; prizes: OwnedPrize[]; emptyText: string }) {
+function InventoryBody({ wealth, items, prizes, emptyText }: { wealth: number; items: OwnedItem[]; prizes: OwnedPrize[]; emptyText: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3 rounded-2xl bg-background px-4 py-3">
         <span aria-hidden className="size-9 shrink-0 rounded-full bg-wealth shadow-[inset_0_-3px_0_rgba(0,0,0,0.25)]" />
         <span className="min-w-0 flex-1">
           <span className="block font-mono text-2xl leading-tight font-bold text-wealth tabular-nums">{formatTokens(wealth)}</span>
-          <span className="block text-sm text-muted-foreground">
-            {chests === 0 ? 'din niciun cufăr încă' : chests === 1 ? 'dintr-o colectare' : `din ${chests} colectări`}
-          </span>
+          <span className="block text-sm text-muted-foreground">{origins(items)}</span>
         </span>
       </div>
 
@@ -137,8 +135,29 @@ function InventoryBody({ wealth, chests, prizes, emptyText }: { wealth: number; 
   )
 }
 
-/** How many times tokens were collected from the map: entries from quests, duels and exchanges are not collections. */
-const collected = (items: OwnedItem[]) => items.filter((item) => item.source === 'Chest').length
+/** "1 misiune", "3 misiuni", "20 de misiuni": Romanian puts "de" before the noun when the last two digits are 00 or 20–99. */
+const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n}${n % 100 === 0 || n % 100 >= 20 ? ' de' : ''} ${many}`)
+
+/**
+ * Where the tokens came from, in one line: collections (chests and pick-ups), missions, duels won and
+ * lost, exchanges for prizes. Each ledger entry counts once, in its own kind: a duel is never a collection.
+ */
+function origins(items: OwnedItem[]): string {
+  const of = (match: (item: OwnedItem) => boolean) => items.filter(match).length
+  const chests = of((item) => item.source === 'Chest')
+  const quests = of((item) => item.source === 'Quest')
+  const won = of((item) => item.source === 'Duel' && item.value > 0)
+  const lost = of((item) => item.source === 'Duel' && item.value < 0)
+  const exchanges = of((item) => item.source === 'Exchange')
+  const words = [
+    chests > 0 && (chests === 1 ? 'dintr-o colectare' : `din ${count(chests, 'colectare', 'colectări')}`),
+    quests > 0 && count(quests, 'misiune', 'misiuni'),
+    won > 0 && count(won, 'duel câștigat', 'dueluri câștigate'),
+    lost > 0 && count(lost, 'duel pierdut', 'dueluri pierdute'),
+    exchanges > 0 && count(exchanges, 'schimb pe premii', 'schimburi pe premii'),
+  ].filter((word): word is string => typeof word === 'string')
+  return words.length === 0 ? 'din niciun cufăr încă' : words.join(' · ')
+}
 
 function MyInventory() {
   const inventory = useInventory()
@@ -152,7 +171,7 @@ function MyInventory() {
   }
 
   const { items, prizes, wealth } = inventory.data
-  return <InventoryBody chests={collected(items)} emptyText="Încă nimic. Găsește un cufăr și deschide-l." prizes={prizes} wealth={wealth} />
+  return <InventoryBody emptyText="Încă nimic. Găsește un cufăr și deschide-l." items={items} prizes={prizes} wealth={wealth} />
 }
 
 function OtherInventory({ playerId, onBack }: { playerId: string; onBack: () => void }) {
@@ -179,8 +198,8 @@ function OtherInventory({ playerId, onBack }: { playerId: string; onBack: () => 
           </div>
           <ChallengeButton nickname={inventory.data.nickname} playerId={playerId} />
           <InventoryBody
-            chests={collected(inventory.data.items)}
             emptyText="Nu a strâns încă nimic."
+            items={inventory.data.items}
             prizes={inventory.data.prizes}
             wealth={inventory.data.wealth}
           />
