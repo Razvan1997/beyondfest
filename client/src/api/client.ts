@@ -34,10 +34,14 @@ export function apiGet<P extends PathFor<'get'>>(path: P, token?: string | null)
   return request('GET', path, undefined, token)
 }
 
+/** A route that takes no body is called with `undefined` in its place. */
+type PostArgs<Op> = [RequestBody<Op>] extends [never]
+  ? [body: undefined, token?: string | null]
+  : [body: RequestBody<Op>, token?: string | null]
+
 export function apiPost<P extends PathFor<'post'>>(
   path: P,
-  body: RequestBody<Operation<P, 'post'>>,
-  token?: string | null,
+  ...[body, token]: PostArgs<Operation<P, 'post'>>
 ): Promise<OkBody<Operation<P, 'post'>>> {
   return request('POST', path, body, token)
 }

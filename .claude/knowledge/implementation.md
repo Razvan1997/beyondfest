@@ -8,3 +8,6 @@
 - [build 12 dec] Un record cu două constructoare nu se poate deserializa cu System.Text.Json: un singur constructor, plus o metodă statică pentru forma scurtă.
 - [build 12 dec] Secretele de dezvoltare se generează și se verifică fără afișare (`dotnet user-secrets`, doar numele cheilor în output). În Windows PowerShell 5.1 nu există `RandomNumberGenerator.GetInt32`.
 - [build 12 dec] Ecranele se verifică întâi în Chrome (extensia), pe `http://127.0.0.1:5173`, apoi le confirmă owner-ul pe telefon; parola de organizator nu se tastează prin unelte, login-ul reușit se verifică prin API fără afișare.
+- [build 12 dec] O cheie de browser (Google Maps) stă doar în `client/.env.local` (ignorat de git) ca `VITE_…`; ajunge în bundle, deci se restricționează în consola furnizorului pe adresele noastre. Fără cheie, ecranul trebuie să meargă pe rezerva fără cont (Leaflet + OSM).
+- [build 12 dec] `IOptions<AuthSettings>` se citește o dată: după `dotnet user-secrets set` serverul se repornește (TaskStop pe task-ul nostru + `dotnet watch` din nou). O tabelă nouă recreează baza de dev: toți jucătorii primesc 401 și reintră, lumea se replasează.
+- [build 12 dec] În Git Bash, `cd` mută directorul de lucru al sesiunii: după comenzi în `client/` sau `node_modules/` folosești căi absolute.

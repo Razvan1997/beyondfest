@@ -19,6 +19,7 @@
     "@react-three/xr": "^6.6.32",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.7",
+    "@vis.gl/react-google-maps": "^1.10.2",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "leaflet": "^1.9.4",

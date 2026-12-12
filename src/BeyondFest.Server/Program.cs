@@ -25,6 +25,7 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddBeyondFestAuth();
+builder.Services.AddSingleton<WorldNotifier>();
 
 // The connection string is read when the context is first resolved, so tests can override it.
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
@@ -81,9 +82,10 @@ app.MapGet("/health", () => new HealthResponse("ok", version, DateTime.UtcNow))
 
 app.MapIdentity();
 app.MapWorld();
+app.MapAdminWorld();
 app.MapClientLog();
 
-app.MapHub<GameHub>("/hubs/game").RequireAuthorization();
+app.MapHub<GameHub>("/hubs/game");
 
 // SPA fallback goes last and must never answer for API or hub paths.
 app.MapFallback("/api/{**path}", () => Results.NotFound());

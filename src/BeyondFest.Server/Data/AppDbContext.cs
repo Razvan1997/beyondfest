@@ -20,6 +20,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Player> Players => Set<Player>();
 
+    public DbSet<Spawn> Spawns => Set<Spawn>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // SQLite returns DateTime with Kind=Unspecified; without this the JSON would lose its "Z".
@@ -40,6 +42,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             zone.HasIndex(z => new { z.FestivalId, z.Key }).IsUnique();
             zone.Property(z => z.Kind).HasConversion<string>();
             zone.Property(z => z.Polygon).HasConversion<PolygonConverter, PolygonComparer>();
+        });
+
+        modelBuilder.Entity<Spawn>(spawn =>
+        {
+            spawn.HasIndex(s => new { s.FestivalId, s.Status });
+            spawn.Property(s => s.Status).HasConversion<string>();
+            spawn.HasOne<Festival>().WithMany().HasForeignKey(s => s.FestivalId);
+            spawn.HasOne<Zone>().WithMany().HasForeignKey(s => s.ZoneId);
         });
 
         modelBuilder.Entity<Player>(player =>

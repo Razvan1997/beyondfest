@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dev/client-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetClientLog"];
+        put?: never;
+        post: operations["PostClientLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/world": {
         parameters: {
             query?: never;
@@ -100,16 +116,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dev/client-log": {
+    "/api/admin/spawns": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["GetClientLog"];
+        get?: never;
         put?: never;
-        post: operations["PostClientLog"];
+        post: operations["PlaceSpawn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/spawns/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemoveSpawn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/world/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublishWorld"];
         delete?: never;
         options?: never;
         head?: never;
@@ -128,21 +176,39 @@ export interface components {
             /** Format: date-time */
             expiresUtc: string;
         };
-        /**
-         * @description The body of a rejected request: a code to branch on, a message that can be shown as is and,
-         *     where it helps, values the user can pick instead (free nicknames).
-         */
+        AdminWorldResponse: {
+            festival: components["schemas"]["FestivalView"];
+            zones: components["schemas"]["ZoneView"][];
+            spawns: components["schemas"]["SpawnView"][];
+            catalog: components["schemas"]["CatalogEntryView"][];
+            /** Format: int32 */
+            unpublishedChanges: number;
+            /** Format: date-time */
+            serverUtc: string;
+        };
         ApiError: {
             code: components["schemas"]["ApiErrorCode"];
             message: string;
             suggestions: string[];
         };
-        /**
-         * @description Stable reasons a request was rejected. The client branches on these, never on the message.
-         * @enum {unknown}
-         */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword";
-        /** @description A reported event as kept by the server, stamped with server time. */
+        /** @enum {unknown} */
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound";
+        CatalogEntryView: {
+            key: string;
+            kind: components["schemas"]["ResourceKind"];
+            name: string;
+            assetKey: string;
+            /** Format: int32 */
+            defaultRadiusMeters: number;
+            item: null | components["schemas"]["CatalogItemView"];
+        };
+        CatalogItemView: {
+            key: string;
+            name: string;
+            rarity: components["schemas"]["Rarity"];
+            /** Format: int32 */
+            value: number;
+        };
         ClientLogEntry: {
             /** Format: date-time */
             utc: string;
@@ -152,7 +218,6 @@ export interface components {
             url: null | string;
             userAgent: string;
         };
-        /** @description An event reported by a browser during development (an error, an AR session state). */
         ClientLogRequest: {
             kind: string;
             message: string;
@@ -171,34 +236,31 @@ export interface components {
             center: components["schemas"]["LatLng"];
             perimeter: components["schemas"]["LatLng"][];
         };
-        /** @description Answer of GET /health, used by the tunnel check and the smoke test. */
         HealthResponse: {
             status: string;
             version: string;
             /** Format: date-time */
             utc: string;
         };
-        /** @description What a participant types to enter a festival. */
         JoinRequest: {
             eventCode: string;
             nickname: string;
         };
-        /**
-         * @description A new session: the token goes in the Authorization header of every later request.
-         *     The festival itself is read from `GET /api/world`, the same source used after a reconnect.
-         */
         JoinResponse: {
             token: string;
             /** Format: date-time */
             expiresUtc: string;
             player: components["schemas"]["PlayerProfile"];
         };
-        /** @description A WGS84 position. Fields are always named, so latitude and longitude are never swapped. */
         LatLng: {
             /** Format: double */
             lat: number;
             /** Format: double */
             lng: number;
+        };
+        PlaceSpawnRequest: {
+            resourceKey: string;
+            position: components["schemas"]["LatLng"];
         };
         PlayerProfile: {
             /** Format: uuid */
@@ -207,19 +269,55 @@ export interface components {
             /** Format: date-time */
             createdUtc: string;
         };
-        /** @description A snapshot of the festival. `ServerUtc` is the only clock the game goes by. */
+        /** @enum {unknown} */
+        Rarity: "Common" | "Rare" | "Epic" | "Legendary";
+        RemoveSpawnRequest: {
+            /** Format: uuid */
+            spawnId: string;
+        };
+        /** @enum {unknown} */
+        ResourceKind: "Chest" | "Collectible" | "Npc";
+        SpawnMarker: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ResourceKind"];
+            name: string;
+            assetKey: string;
+            position: components["schemas"]["LatLng"];
+            /** Format: int32 */
+            radiusMeters: number;
+            /** Format: uuid */
+            zoneId: string;
+        };
+        /** @enum {unknown} */
+        SpawnStatus: "Draft" | "Published" | "Disabled";
+        SpawnView: {
+            /** Format: uuid */
+            id: string;
+            resourceKey: string;
+            kind: components["schemas"]["ResourceKind"];
+            name: string;
+            assetKey: string;
+            position: components["schemas"]["LatLng"];
+            /** Format: int32 */
+            radiusMeters: number;
+            status: components["schemas"]["SpawnStatus"];
+            /** Format: uuid */
+            zoneId: string;
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            publishedUtc: null | string;
+        };
         WorldResponse: {
             festival: components["schemas"]["FestivalView"];
             zones: components["schemas"]["ZoneView"][];
+            spawns: components["schemas"]["SpawnMarker"][];
             /** Format: date-time */
             serverUtc: string;
         };
-        /**
-         * @description What a festival zone is for.
-         * @enum {unknown}
-         */
+        /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
-        /** @description A zone as a polygon: an ordered list of named lat/lng points (WGS84). */
         ZoneView: {
             /** Format: uuid */
             id: string;
@@ -382,26 +480,6 @@ export interface operations {
             };
         };
     };
-    GetAdminWorld: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorldResponse"];
-                };
-            };
-        };
-    };
     GetClientLog: {
         parameters: {
             query?: never;
@@ -441,6 +519,121 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetAdminWorld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+        };
+    };
+    PlaceSpawn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceSpawnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpawnView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveSpawn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveSpawnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PublishWorld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
             };
         };
     };

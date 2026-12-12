@@ -1,9 +1,41 @@
+using BeyondFest.Server.Features.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 namespace BeyondFest.Server.Features.World;
 
 /// <summary>
-/// Realtime channel at /hubs/game. The server pushes world and game changes to clients;
-/// clients never send amounts, wealth or "I finished" through it (the server is authoritative).
+/// The messages the server sends over <c>/hubs/game</c>. They are thin "X changed" notices with no
+/// payload: the client answers by reading the authoritative snapshot again over REST.
+/// The client mirror of these names is <c>client/src/api/hub.ts</c>.
 /// </summary>
-public sealed class GameHub : Hub;
+public interface IGameClient
+{
+    /// <summary>What participants can see on the map has changed.</summary>
+    Task WorldChanged();
+}
+
+/// <summary>The realtime channel. Clients only listen; every action goes through the REST API.</summary>
+[Authorize]
+public sealed class GameHub : Hub<IGameClient>
+{
+    public static string FestivalGroup(Guid festivalId) => $"festival:{festivalId:N}";
+
+    public override async Task OnConnectedAsync()
+    {
+        // The group comes from the validated token, never from something the client sends.
+        if (Context.User?.FestivalId() is { } festivalId)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, FestivalGroup(festivalId));
+        }
+
+        await base.OnConnectedAsync();
+    }
+}
+
+/// <summary>Tells every connected client of a festival that the published world changed.</summary>
+public sealed class WorldNotifier(IHubContext<GameHub, IGameClient> hub)
+{
+    public Task WorldChangedAsync(Guid festivalId) =>
+        hub.Clients.Group(GameHub.FestivalGroup(festivalId)).WorldChanged();
+}

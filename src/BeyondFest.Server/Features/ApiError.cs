@@ -7,6 +7,10 @@ public enum ApiErrorCode
     NicknameInvalid,
     NicknameTaken,
     WrongPassword,
+    UnknownResource,
+    PlacementOutsideZones,
+    PlacementForbidden,
+    SpawnNotFound,
 }
 
 /// <summary>

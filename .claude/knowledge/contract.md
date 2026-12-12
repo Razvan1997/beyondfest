@@ -18,3 +18,5 @@
 - [build 12 dec] Timpul de pe fir se compară cu `Date.parse`, nu ca text (fracțiile de secundă au lungimi diferite). `LatLng {lat, lng}` intră direct în Leaflet; nu se trece prin GeoJSON, unde ordinea e `[lng, lat]`.
 - [build 12 dec] „Schema la zi” se verifică prin generare în scratchpad din `/openapi/v1.json` și diff cu `client/src/api/schema.d.ts`: trebuie să iasă identic.
 - [build 12 dec] Review-ul de contract nu rulează `dotnet build` sau `dotnet test` peste `dotnet watch`: doar GET pe serverul pornit și o sondă în scratchpad (sau `dotnet test --artifacts-path <scratchpad>`).
+- [build 12 dec] O acțiune idempotentă repetată (claim) răspunde 200 cu rezultatul existent, nu 409: `OkBody` vede doar 200; 409 rămâne pentru refuzuri reale (stoc epuizat, resursă dezactivată).
+- [build 12 dec] `Clients.User(id)` nu merge cu `MapInboundClaims = false`: mesajele pentru un singur jucător merg pe un grup `player:<id>` adăugat în `OnConnectedAsync` din claim-ul `sub`. Cheile text fără tip generat (`assetKey` din `Catalog.cs` ↔ registrul din `client/src/play/models/registry.tsx`) se compară de mână; orice `DateTime?` nou primește aserțiune de `Z` pe JSON-ul brut.

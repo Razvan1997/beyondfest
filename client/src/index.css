@@ -145,6 +145,75 @@
     --type-collectible: #4dabf7;
 }
 
+/* The soft pulse behind a published map marker. */
+@keyframes bf-marker-pulse {
+    0% {
+        transform: scale(1);
+        opacity: 0.55;
+    }
+
+    100% {
+        transform: scale(2.3);
+        opacity: 0;
+    }
+}
+
+.bf-marker-pulse {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    pointer-events: none;
+    animation: bf-marker-pulse 2.2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-marker-pulse {
+        display: none;
+    }
+}
+
+/* Leaflet maps: keep them under the app's overlays and write zone names without the default bubble. */
+.bf-map {
+    z-index: 0;
+    background: var(--map);
+    font-family: inherit;
+}
+
+/* The OpenStreetMap tiles are shown in a night palette that matches the app. Only the tiles are
+   recoloured; zones, markers and the attribution keep their own colours. */
+.bf-map .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.55);
+}
+
+.bf-map .leaflet-control-attribution {
+    background: rgb(12 13 17 / 78%);
+    color: rgb(237 239 243 / 70%);
+}
+
+.bf-map .leaflet-control-attribution a {
+    color: rgb(237 239 243 / 85%);
+}
+
+.bf-map .leaflet-bar a {
+    border-color: rgb(255 255 255 / 11%);
+    background: #15171d;
+    color: #edeff3;
+}
+
+.leaflet-tooltip.bf-zone-label {
+    border: 0;
+    border-radius: 4px;
+    background: rgb(12 13 17 / 72%);
+    box-shadow: none;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.leaflet-tooltip.bf-zone-label::before {
+    display: none;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

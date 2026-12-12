@@ -9,6 +9,7 @@
 | `Microsoft.EntityFrameworkCore.Sqlite`, `Microsoft.EntityFrameworkCore.Design` | 10.0.16 | MIT | server |
 | `Microsoft.Bcl.Cryptography` | 10.0.16 | MIT | server; direct reference only to lift a transitive dependency past advisory GHSA-jhxf-6qff-p2jg |
 | `Microsoft.AspNetCore.Mvc.Testing` | 10.0.16 | MIT | tests |
+| `Microsoft.AspNetCore.SignalR.Client` | 10.0.16 | MIT | tests (the live-update test connects to the hub) |
 | `xunit`, `xunit.runner.visualstudio` | 2.9.3 / 3.1.4 | Apache-2.0 | tests |
 | `Microsoft.NET.Test.Sdk`, `coverlet.collector` | 17.14.1 / 6.0.4 | MIT | tests |
 | `react`, `react-dom` | 19.3.1 | MIT | client |
@@ -18,11 +19,12 @@
 | `three` | 0.187.0 | MIT | client (AR) |
 | `@react-three/fiber`, `@react-three/drei` | 9.8.2 / 10.7.9 | MIT | client (AR) |
 | `@react-three/xr` | 6.6.32 | MIT (package `LICENSE` file) | client (AR) |
-| `leaflet` | 1.9.4 | BSD-2-Clause | client (admin map) |
-| `react-leaflet` | 5.0.0 | Hippocratic-2.1 | client (admin map) |
+| `leaflet` | 1.9.4 | BSD-2-Clause | client (participant map; organizer map when Google Maps is not configured) |
+| `react-leaflet` | 5.0.0 | Hippocratic-2.1 | client (participant map; organizer map when Google Maps is not configured) |
 | `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | MIT | client (styling) |
 | `shadcn` (generated UI components), `radix-ui`, `cn`, `tw-animate-css` | 4.24.1 / 1.8.4 / 0.5.2 / 1.4.0 | MIT | client (UI) |
 | `class-variance-authority` | 0.7.1 | Apache-2.0 | client (UI) |
+| `@vis.gl/react-google-maps` | 1.10.2 | MIT | client (organizer map, loaded only when a Google Maps key is configured) |
 | `lucide-react` | 1.91.0 | ISC | client (icons) |
 | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | 5.3.1 | OFL-1.1 | client (fonts, self-hosted) |
 | `vite`, `@vitejs/plugin-react`, `oxlint` | 8.4.2 / 6.3.1 / 1.97.0 | MIT | client build tooling, not shipped |
@@ -41,6 +43,14 @@
 | Procedural models (chest, coin bundle, fallback object, the NPC's headphones) | written by the team with Claude Code during the event (`client/src/play/models/`) | project license | no | AR objects |
 | NPC character "RobotExpressive" (organizer approved question 10 on 12 Dec) | Tomás Laulhé (Quaternius), modifications by Don McCurdy — https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/RobotExpressive (license read in that folder's README on 12 Dec) | CC0 1.0 | no | NPC `npc_dj`: `client/public/models/npc_dj.glb`, compressed with meshopt, recolored at load time, headphones added in code |
 | | | | | |
+
+## Map services
+
+| Service | Terms | Attribution | Used as |
+|---|---|---|---|
+| OpenStreetMap standard tiles (`tile.openstreetmap.org`) | map data © OpenStreetMap contributors, ODbL 1.0; OSMF tile usage policy | "© OpenStreetMap contributors", shown on the map with a link | participant map; organizer map when Google Maps is not configured |
+| Google Maps Platform — Maps JavaScript API (satellite and road maps) | Google Maps Platform Terms of Service (EEA terms accepted by the project owner on 12 Dec in his own Google Cloud project, with billing linked by him) | logo and imagery credits drawn by the map itself | organizer map. The browser key lives only in `client/.env.local`, outside git. Nothing from Google's imagery is stored or exported; the positions saved are the organizer's own clicks |
+| Esri World Imagery (one tile) | Esri terms of use — **not verified by the team** | "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community" | visible only inside the pre-event design mock-ups (`docs/design/mockups/`, AR mini-map frames). Reference images, not part of the product |
 
 ## Data
 
