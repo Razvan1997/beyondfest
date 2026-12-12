@@ -75,6 +75,7 @@ Scripturile citesc parola de organizator din user-secrets și nu o afișează. *
   - stack (opțional);
   - **prezentare PDF obligatorie** (în total până la 5 fișiere).
 - **Nimic nu se postează fără OK-ul owner-ului** (16:10).
+- **Categoria: Live & Festivals** (confirmată de owner, 16:20). Materialele de predare sunt în `submit/` (nu e în git; owner-ul trimite din browser).
 
 ## Decizii în vigoare
 
