@@ -1,11 +1,18 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using BeyondFest.Server.Data;
 using BeyondFest.Server.Features;
+using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Quests;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BeyondFest.Tests;
 
@@ -217,31 +224,31 @@ public sealed class ZoneTests
     {
         using var server = new ServerFactory();
         var admin = await AdminAsync(server);
-        var world = await AdminWorldAsync(admin);
-        var center = world.Festival.Center;
-        var chill = world.Zones.Single(zone => zone.Key == "chill-zone");
-        var placed = await ReadAsync<SpawnView>(await PlaceAsync(admin, "chest_rare", Geo.Offset(center, -80, -50)));
+        var center = (await AdminWorldAsync(admin)).Festival.Center;
+        // A drawn zone of its own: the prepared zones are held by the scenarios as well.
+        var food = await DrawnAsync(admin, "Food court", ZoneKind.Authorized, FreeStrip(center));
+        var placed = await ReadAsync<SpawnView>(await PlaceAsync(admin, "chest_rare", Geo.Offset(center, 100.5, -40)));
 
         // Drawn over it.
-        var drawn = await DrawAsync(admin, "Zonă tehnică", ZoneKind.Forbidden, Box(center, -90, -60, -70, -40));
+        var drawn = await DrawAsync(admin, "Zonă tehnică", ZoneKind.Forbidden, Box(center, 98, -45, 103, -35));
         Assert.Contains(placed.Name, (await AssertRefusedAsync(drawn, HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse)).Message);
 
         // Its own zone turned forbidden.
         await AssertRefusedAsync(
-            await UpdateAsync(admin, new UpdateZoneRequest(chill.Id, Kind: ZoneKind.Forbidden)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+            await UpdateAsync(admin, new UpdateZoneRequest(food.Id, Kind: ZoneKind.Forbidden)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
 
         // A forbidden zone grown over it.
-        var beside = await DrawnAsync(admin, "Zonă tehnică", ZoneKind.Forbidden, Box(center, -60, -60, -50, -40));
+        var beside = await DrawnAsync(admin, "Zonă tehnică", ZoneKind.Forbidden, Box(center, 97, -60, 104, -50));
         await AssertRefusedAsync(
-            await UpdateAsync(admin, new UpdateZoneRequest(beside.Id, Polygon: Box(center, -90, -60, -50, -40))),
+            await UpdateAsync(admin, new UpdateZoneRequest(beside.Id, Polygon: Box(center, 97, -60, 104, -30))),
             HttpStatusCode.Conflict,
             ApiErrorCode.ZoneInUse);
 
         // Once the resource is off the map, the zone can turn forbidden.
         (await admin.PostAsJsonAsync("/api/admin/spawns/remove", new RemoveSpawnRequest(placed.Id))).EnsureSuccessStatusCode();
-        var turned = await UpdateAsync(admin, new UpdateZoneRequest(chill.Id, Kind: ZoneKind.Forbidden));
+        var turned = await UpdateAsync(admin, new UpdateZoneRequest(food.Id, Kind: ZoneKind.Forbidden));
         Assert.Equal(HttpStatusCode.OK, turned.StatusCode);
-        Assert.Equal(ZoneKind.Forbidden, (await ReadAsync<AdminWorldResponse>(turned)).Zones.Single(zone => zone.Id == chill.Id).Kind);
+        Assert.Equal(ZoneKind.Forbidden, (await ReadAsync<AdminWorldResponse>(turned)).Zones.Single(zone => zone.Id == food.Id).Kind);
     }
 
     [Fact]
@@ -356,5 +363,278 @@ public sealed class ZoneTests
 
         // And it still takes a resource where it is now.
         Assert.Equal(HttpStatusCode.OK, (await PlaceAsync(admin, "chest_starter", Geo.Offset(to, 100.5, -40))).StatusCode);
+    }
+
+    // ---------------------------------------------------------------- QA findings: switch on and off, scenarios, races
+
+    /// <summary>Holds the first save that matches until the test lets it go: a race made deterministic.</summary>
+    private sealed class SaveGate : SaveChangesInterceptor
+    {
+        public volatile Func<DbContext, bool>? When;
+        public readonly TaskCompletionSource Reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _armed = 1;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (When is { } when && eventData.Context is { } context && when(context) && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Reached.TrySetResult();
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>The same server with the gate on every database context, and the organizer signed in on it.</summary>
+    private static async Task<(WebApplicationFactory<Program> Gated, HttpClient Admin)> GatedAsync(ServerFactory server, SaveGate gate)
+    {
+        var gated = server.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(gate))));
+        var login = await gated.CreateClient().PostAsJsonAsync("/api/admin/login", new AdminLoginRequest(ServerFactory.AdminPassword));
+        login.EnsureSuccessStatusCode();
+        var admin = gated.CreateClient();
+        admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", (await login.Content.ReadFromJsonAsync<AdminLoginResponse>(ServerFactory.Json))!.Token);
+        return (gated, admin);
+    }
+
+    /// <summary>Long enough for a request that is not held back to finish on its own.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(400);
+
+    private static LatLng Middle(IReadOnlyList<LatLng> polygon) =>
+        new(polygon.Average(point => point.Lat), polygon.Average(point => point.Lng));
+
+    private static async Task<QuestDraftView> ScenarioAsync(HttpClient admin, string id) =>
+        await ReadAsync<QuestDraftView>(await admin.PostAsJsonAsync("/api/admin/quest-drafts", new GenerateDraftRequest(id)));
+
+    private static async Task AssertScenariosPlayableAsync(HttpClient admin, string after)
+    {
+        foreach (var id in new[] { "S1", "S2", "S3" })
+        {
+            var draft = await ScenarioAsync(admin, id);
+            Assert.True(draft.Problems.Count == 0, $"{id} after {after}: {string.Join(" | ", draft.Problems.Select(problem => problem.Message))}");
+        }
+    }
+
+    [Fact]
+    public async Task A_forbidden_zone_cannot_be_switched_on_again_over_what_was_placed_while_it_was_off()
+    {
+        using var server = new ServerFactory();
+        var admin = await AdminAsync(server);
+        var center = (await AdminWorldAsync(admin)).Festival.Center;
+        var forbidden = await DrawnAsync(admin, "Zonă tehnică", ZoneKind.Forbidden, Box(center, -90, -60, -70, -40));
+
+        (await UpdateAsync(admin, new UpdateZoneRequest(forbidden.Id, IsActive: false))).EnsureSuccessStatusCode();
+        (await PlaceAsync(admin, "chest_rare", Geo.Offset(center, -80, -50))).EnsureSuccessStatusCode();
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+
+        var refusal = await AssertRefusedAsync(
+            await UpdateAsync(admin, new UpdateZoneRequest(forbidden.Id, IsActive: true)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.Contains("Cufăr rar", refusal.Message);
+        var after = await AdminWorldAsync(admin);
+        Assert.False(after.Zones.Single(zone => zone.Id == forbidden.Id).IsActive);
+        var chest = after.Spawns.Single(spawn => spawn.ResourceKey == "chest_rare");
+        Assert.True(Geo.IsPlacementAllowed(chest.Position, after.Zones.Select(zone => new ZoneShape(zone.Kind, zone.IsActive, zone.Polygon))));
+    }
+
+    [Fact]
+    public async Task A_zone_that_holds_something_or_runs_a_quest_cannot_be_switched_off()
+    {
+        using var server = new ServerFactory();
+        var admin = await AdminAsync(server);
+        var world = await AdminWorldAsync(admin);
+        var center = world.Festival.Center;
+        var food = await DrawnAsync(admin, "Food court", ZoneKind.Authorized, FreeStrip(center));
+
+        var chest = await ReadAsync<SpawnView>(await PlaceAsync(admin, "chest_starter", Geo.Offset(center, 100.5, -40)));
+        var refusal = await AssertRefusedAsync(
+            await UpdateAsync(admin, new UpdateZoneRequest(food.Id, IsActive: false)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.Contains("Cufăr de început", refusal.Message);
+
+        // Empty again: it can be switched off and on.
+        (await admin.PostAsJsonAsync("/api/admin/spawns/remove", new RemoveSpawnRequest(chest.Id))).EnsureSuccessStatusCode();
+        (await UpdateAsync(admin, new UpdateZoneRequest(food.Id, IsActive: false))).EnsureSuccessStatusCode();
+        (await UpdateAsync(admin, new UpdateZoneRequest(food.Id, IsActive: true))).EnsureSuccessStatusCode();
+
+        // A written mission runs there: its objects stand in the zone, so it stays on.
+        var chill = world.Zones.Single(zone => zone.Key == "chill-zone");
+        (await PlaceAsync(admin, "npc_explorer", Middle(chill.Polygon))).EnsureSuccessStatusCode();
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+        var written = await ReadAsync<QuestDraftView>(await admin.PostAsJsonAsync(
+            "/api/admin/quest-drafts/manual",
+            new WriteDraftRequest("Comoara din food court", "npc_explorer", "Am pierdut două teancuri. Mi le aduci?", "coin_bundle", 2, food.Key, 0, 60, 15),
+            ServerFactory.Json));
+        Assert.Empty(written.Problems);
+        (await admin.PostAsJsonAsync("/api/admin/quest-drafts/approve", new DraftDecisionRequest(written.Id))).EnsureSuccessStatusCode();
+
+        await AssertRefusedAsync(
+            await UpdateAsync(admin, new UpdateZoneRequest(food.Id, IsActive: false)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.True((await AdminWorldAsync(admin)).Zones.Single(zone => zone.Id == food.Id).IsActive);
+    }
+
+    [Fact]
+    public async Task No_zone_change_may_break_the_prepared_scenarios()
+    {
+        using var server = new ServerFactory();
+        var admin = await AdminAsync(server);
+        var world = await AdminWorldAsync(admin);
+        var center = world.Festival.Center;
+        var stage = world.Zones.Single(zone => zone.Key == "discovery-stage");
+        var chill = world.Zones.Single(zone => zone.Key == "chill-zone");
+        var partners = world.Zones.Single(zone => zone.Key == "sponsor-corner");
+        var main = world.Zones.Single(zone => zone.Key == "main-stage");
+
+        // While nothing stands in them: switching off or turning forbidden a scenario's zone is refused for the scenario.
+        var off = await AssertRefusedAsync(
+            await UpdateAsync(admin, new UpdateZoneRequest(chill.Id, IsActive: false)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.Contains("S2", off.Message);
+        var turned = await AssertRefusedAsync(
+            await UpdateAsync(admin, new UpdateZoneRequest(partners.Id, Kind: ZoneKind.Forbidden)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.Contains("S3", turned.Message);
+
+        (await PlaceAsync(admin, "npc_dj", Geo.Offset(center, 60, 30))).EnsureSuccessStatusCode();
+        (await PlaceAsync(admin, "npc_explorer", Middle(chill.Polygon))).EnsureSuccessStatusCode();
+        (await PlaceAsync(admin, "npc_barista", Middle(partners.Polygon))).EnsureSuccessStatusCode();
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+        await AssertScenariosPlayableAsync(admin, "placing the characters");
+
+        // A forbidden zone drawn over where S1 puts its objects, or the stage redrawn away from them.
+        var covering = await AssertRefusedAsync(
+            await DrawAsync(admin, "Cabină sunet", ZoneKind.Forbidden, Box(center, 45, 41, 55, 51)), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.Contains("S1", covering.Message);
+        var away = await AssertRefusedAsync(
+            await UpdateAsync(admin, new UpdateZoneRequest(stage.Id, Polygon: Box(center, 25, 15, 95, 40))), HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        Assert.Contains("S1", away.Message);
+
+        // Allowed changes, each followed by S1–S3 still without a problem.
+        (await UpdateAsync(admin, new UpdateZoneRequest(stage.Id, Name: "Scena Descoperirilor"))).EnsureSuccessStatusCode();
+        await AssertScenariosPlayableAsync(admin, "renaming the stage");
+        await DrawnAsync(admin, "Depozit", ZoneKind.Forbidden, FreeStrip(center));
+        await AssertScenariosPlayableAsync(admin, "a forbidden zone away from the scenarios");
+        await DrawnAsync(admin, "Lângă scenă", ZoneKind.Authorized, Box(center, 45, 41, 75, 51));
+        await AssertScenariosPlayableAsync(admin, "an authorized zone over S1");
+        (await UpdateAsync(admin, new UpdateZoneRequest(main.Id, IsActive: false))).EnsureSuccessStatusCode();
+        await AssertScenariosPlayableAsync(admin, "switching off Main Stage");
+
+        var saved = (await AdminWorldAsync(admin)).Zones;
+        Assert.Equal(stage.Polygon.Count, saved.Single(zone => zone.Id == stage.Id).Polygon.Count);
+        Assert.True(saved.Single(zone => zone.Id == chill.Id).IsActive);
+        Assert.Equal(partners.Kind, saved.Single(zone => zone.Id == partners.Id).Kind);
+    }
+
+    [Fact]
+    public async Task Publish_checks_every_draft_against_the_zones_as_they_are_now()
+    {
+        using var server = new ServerFactory();
+        var admin = await AdminAsync(server);
+        var center = (await AdminWorldAsync(admin)).Festival.Center;
+        var food = await DrawnAsync(admin, "Food court", ZoneKind.Authorized, FreeStrip(center));
+        var chest = await ReadAsync<SpawnView>(await PlaceAsync(admin, "chest_starter", Geo.Offset(center, 100.5, -40)));
+
+        // A change that went around the zone routes: the draft now stands in a forbidden zone.
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Zones.Where(zone => zone.Id == food.Id).ExecuteUpdateAsync(update => update.SetProperty(zone => zone.Kind, ZoneKind.Forbidden));
+        }
+
+        var refusal = await AssertRefusedAsync(
+            await admin.PostAsync("/api/admin/world/publish", null), HttpStatusCode.UnprocessableEntity, ApiErrorCode.PlacementForbidden);
+        Assert.Contains("Cufăr de început", refusal.Message);
+        Assert.Equal(SpawnStatus.Draft, (await AdminWorldAsync(admin)).Spawns.Single(spawn => spawn.Id == chest.Id).Status);
+
+        (await admin.PostAsJsonAsync("/api/admin/spawns/remove", new RemoveSpawnRequest(chest.Id))).EnsureSuccessStatusCode();
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_placement_waits_for_a_zone_turning_forbidden_and_is_then_refused()
+    {
+        using var server = new ServerFactory();
+        var gate = new SaveGate();
+        var (gated, admin) = await GatedAsync(server, gate);
+        using var _ = gated;
+        var center = (await AdminWorldAsync(admin)).Festival.Center;
+        var food = await DrawnAsync(admin, "Food court", ZoneKind.Authorized, FreeStrip(center));
+
+        gate.When = context => context.ChangeTracker.Entries<Zone>().Any(entry => entry.State == EntityState.Modified);
+        var turning = UpdateAsync(admin, new UpdateZoneRequest(food.Id, Kind: ZoneKind.Forbidden));
+        await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var placing = PlaceAsync(admin, "chest_starter", Geo.Offset(center, 100.5, -40));
+        await Task.Delay(Settle);
+        Assert.False(placing.IsCompleted, "the placement went ahead while the zone was being changed");
+        gate.Release.SetResult();
+
+        Assert.Equal(HttpStatusCode.OK, (await turning).StatusCode);
+        await AssertRefusedAsync(await placing, HttpStatusCode.UnprocessableEntity, ApiErrorCode.PlacementForbidden);
+        Assert.DoesNotContain((await AdminWorldAsync(admin)).Spawns, spawn => spawn.ResourceKey == "chest_starter");
+    }
+
+    [Fact]
+    public async Task A_zone_removed_while_a_resource_is_placed_never_takes_the_resource_with_it()
+    {
+        using var server = new ServerFactory();
+        var gate = new SaveGate();
+        var (gated, admin) = await GatedAsync(server, gate);
+        using var _ = gated;
+        var center = (await AdminWorldAsync(admin)).Festival.Center;
+        var food = await DrawnAsync(admin, "Food court", ZoneKind.Authorized, FreeStrip(center));
+
+        gate.When = context => context.ChangeTracker.Entries<Zone>().Any(entry => entry.State == EntityState.Deleted);
+        var removing = RemoveAsync(admin, food.Id);
+        await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var placing = PlaceAsync(admin, "chest_starter", Geo.Offset(center, 100.5, -40));
+        await Task.Delay(Settle);
+        Assert.False(placing.IsCompleted, "the placement went ahead while the zone was being removed");
+        gate.Release.SetResult();
+
+        Assert.Equal(HttpStatusCode.OK, (await removing).StatusCode);
+        await AssertRefusedAsync(await placing, HttpStatusCode.UnprocessableEntity, ApiErrorCode.PlacementOutsideZones);
+
+        // And should anything still try, the database refuses to delete a zone with a resource in it.
+        using var scope = gated.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var toZone = db.Model.FindEntityType(typeof(Spawn))!.GetForeignKeys().Single(key => key.PrincipalEntityType.ClrType == typeof(Zone));
+        Assert.Equal(DeleteBehavior.Restrict, toZone.DeleteBehavior);
+    }
+
+    [Fact]
+    public async Task A_zone_shrunk_while_a_quest_is_approved_keeps_the_quest_objects_inside()
+    {
+        using var server = new ServerFactory();
+        var gate = new SaveGate();
+        var (gated, admin) = await GatedAsync(server, gate);
+        using var _ = gated;
+        var world = await AdminWorldAsync(admin);
+        var center = world.Festival.Center;
+        var food = await DrawnAsync(admin, "Food court", ZoneKind.Authorized, FreeStrip(center));
+        var chill = world.Zones.Single(zone => zone.Key == "chill-zone");
+        (await PlaceAsync(admin, "npc_explorer", Middle(chill.Polygon))).EnsureSuccessStatusCode();
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+        var written = await ReadAsync<QuestDraftView>(await admin.PostAsJsonAsync(
+            "/api/admin/quest-drafts/manual",
+            new WriteDraftRequest("Comoara din food court", "npc_explorer", "Am pierdut două teancuri. Mi le aduci?", "coin_bundle", 2, food.Key, 0, 60, 15),
+            ServerFactory.Json));
+        Assert.Empty(written.Problems);
+
+        // The approval is saving its quest when the organizer shrinks the zone to a corner.
+        gate.When = context => context.ChangeTracker.Entries<Quest>().Any(entry => entry.State == EntityState.Added);
+        var approving = admin.PostAsJsonAsync("/api/admin/quest-drafts/approve", new DraftDecisionRequest(written.Id));
+        await gate.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var shrinking = UpdateAsync(admin, new UpdateZoneRequest(food.Id, Polygon: Box(center, 97, -60, 104, -52)));
+        await Task.Delay(Settle);
+        Assert.False(shrinking.IsCompleted, "the zone changed while the quest was being approved");
+        gate.Release.SetResult();
+
+        Assert.Equal(HttpStatusCode.OK, (await approving).StatusCode);
+        await AssertRefusedAsync(await shrinking, HttpStatusCode.Conflict, ApiErrorCode.ZoneInUse);
+        var after = await AdminWorldAsync(admin);
+        var polygon = after.Zones.Single(zone => zone.Id == food.Id).Polygon;
+        var objects = after.Spawns.Where(spawn => spawn.QuestId != null && spawn.Status == SpawnStatus.Published).ToList();
+        Assert.NotEmpty(objects);
+        Assert.All(objects, spawn => Assert.True(Geo.IsInside(spawn.Position, polygon)));
     }
 }

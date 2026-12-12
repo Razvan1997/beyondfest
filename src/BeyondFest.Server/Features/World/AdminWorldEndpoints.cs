@@ -120,6 +120,8 @@ public static class AdminWorldEndpoints
     private static async Task<Results<Ok<SpawnView>, BadRequest<ApiError>, UnprocessableEntity<ApiError>, UnauthorizedHttpResult>> PlaceSpawn(
         PlaceSpawnRequest request, ClaimsPrincipal user, AppDbContext db, TimeProvider time, CancellationToken cancellation)
     {
+        // One transaction from reading the zones to saving: a zone change waits for it, or it waits for the zone change.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var festival = await WorldEndpoints.LoadFestivalAsync(user, db, cancellation);
         if (festival is null)
         {
@@ -215,6 +217,7 @@ public static class AdminWorldEndpoints
         };
         db.Spawns.Add(spawn);
         await db.SaveChangesAsync(cancellation);
+        await transaction.CommitAsync(cancellation);
 
         return TypedResults.Ok(ToView(spawn, resource, claimCount: 0));
     }
@@ -276,14 +279,40 @@ public static class AdminWorldEndpoints
         return TypedResults.Ok(await SnapshotAsync(festival, db, time, cancellation));
     }
 
-    /// <summary>Makes every draft visible to participants, in one step, and tells the connected clients.</summary>
-    private static async Task<Results<Ok<AdminWorldResponse>, UnauthorizedHttpResult>> Publish(
+    /// <summary>
+    /// Makes every draft visible to participants, in one step, and tells the connected clients. Each
+    /// draft's place is checked again against the zones as they are now: when one is no longer in an
+    /// active zone that takes resources, nothing is published and the organizer is told which.
+    /// </summary>
+    private static async Task<Results<Ok<AdminWorldResponse>, UnprocessableEntity<ApiError>, UnauthorizedHttpResult>> Publish(
         ClaimsPrincipal user, AppDbContext db, TimeProvider time, WorldNotifier notifier, CancellationToken cancellation)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var festival = await WorldEndpoints.LoadFestivalAsync(user, db, cancellation);
         if (festival is null)
         {
             return TypedResults.Unauthorized();
+        }
+
+        var drafts = await db.Spawns.AsNoTracking()
+            .Where(spawn => spawn.FestivalId == festival.Id && spawn.Status == SpawnStatus.Draft)
+            .ToListAsync(cancellation);
+        var stranded = drafts
+            .Where(spawn =>
+            {
+                var at = new LatLng(spawn.Lat, spawn.Lng);
+                var own = festival.Zones.FirstOrDefault(zone => zone.Id == spawn.ZoneId);
+                return own is null || !own.IsActive || own.Kind == ZoneKind.Forbidden || !Geo.IsInside(at, own.Polygon)
+                    || PlacementRules.Evaluate(at, festival.Zones).Verdict != PlacementVerdict.Allowed;
+            })
+            .ToList();
+        if (stranded.Count > 0)
+        {
+            return TypedResults.UnprocessableEntity(ApiError.Of(
+                ApiErrorCode.PlacementForbidden,
+                $"Nu s-a publicat nimic: {AdminZoneEndpoints.Describe(stranded, "nu mai stă", "nu mai stau", subject: false)} " +
+                $"{(stranded.Count == 1 ? "nu mai stă" : "nu mai stau")} într-o zonă unde se pot pune resurse. " +
+                "Scoate de pe hartă ce a rămas pe dinafară, pune din nou unde trebuie și apasă iar „Publică”."));
         }
 
         var now = time.GetUtcNow().UtcDateTime;
@@ -294,6 +323,7 @@ public static class AdminWorldEndpoints
                     .SetProperty(spawn => spawn.Status, SpawnStatus.Published)
                     .SetProperty(spawn => spawn.PublishedUtc, now),
                 cancellation);
+        await transaction.CommitAsync(cancellation);
 
         if (published > 0)
         {

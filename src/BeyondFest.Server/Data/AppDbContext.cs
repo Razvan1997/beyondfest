@@ -92,7 +92,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 "CK_Spawns_Tokens", $"\"Tokens\" >= 0 AND \"Tokens\" <= {Catalog.MaxChestTokens}"));
             spawn.Property(s => s.Status).HasConversion<string>();
             spawn.HasOne<Festival>().WithMany().HasForeignKey(s => s.FestivalId);
-            spawn.HasOne<Zone>().WithMany().HasForeignKey(s => s.ZoneId);
+            // Never cascaded: a zone with something placed in it is refused, not emptied.
+            spawn.HasOne<Zone>().WithMany().HasForeignKey(s => s.ZoneId).OnDelete(DeleteBehavior.Restrict);
             spawn.HasIndex(s => s.QuestId);
             spawn.HasOne<Quest>().WithMany().HasForeignKey(s => s.QuestId).OnDelete(DeleteBehavior.Restrict);
 
