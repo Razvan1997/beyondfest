@@ -322,6 +322,7 @@ public sealed class QuestTests(ServerFactory factory) : IClassFixture<ServerFact
         Assert.Equal(started.Npc.Id, offered.NpcSpawnId);
         Assert.Equal("DJ Vortex", offered.NpcName);
         Assert.Equal(25, offered.RewardTokens);
+        Assert.Empty(offered.TargetSpawnIds);
         Assert.DoesNotContain((await WorldAsync(player)).Spawns, spawn => started.Targets.Any(target => target.Id == spawn.Id));
         var hidden = await ClaimAsync(player, started.Targets[0]);
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
@@ -336,6 +337,8 @@ public sealed class QuestTests(ServerFactory factory) : IClassFixture<ServerFact
         var accepted = await ReadAsync<QuestView>(await AcceptAsync(player, offered.Id, started.Npc.Position));
         Assert.Equal(QuestPlayerState.Accepted, accepted.State);
         Assert.Equal(0, accepted.Collected);
+        Assert.Equal(started.Targets.Select(target => target.Id).Order(), accepted.TargetSpawnIds.Order());
+        Assert.Empty(Assert.Single(await QuestsAsync(other)).TargetSpawnIds);
         Assert.Equal(QuestPlayerState.Accepted, (await ReadAsync<QuestView>(await AcceptAsync(player, offered.Id, Middle(chill.Polygon)))).State);
         Assert.Equal(1, await InDatabaseAsync(isolated, db => db.QuestAcceptances.CountAsync()));
 
