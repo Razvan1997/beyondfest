@@ -8,23 +8,26 @@ public enum ResourceKind
     Npc,
 }
 
-public enum Rarity
-{
-    Common,
-    Rare,
-    Epic,
-    Legendary,
-}
-
-/// <summary>A collectible thing a player can own. Its value (in G) is what wealth is summed from.</summary>
-public sealed record ItemDefinition(string Key, string Name, Rarity Rarity, int Value, string AssetKey);
-
 /// <summary>
-/// Something placeable: a chest (gives its item once per player), a collectible lying in the open,
-/// or an NPC. <c>AssetKey</c> tells the client which 3D model to show.
+/// Something placeable: a chest (gives its content once per player), tokens lying in the open, or an
+/// NPC. <c>AssetKey</c> tells the client which 3D model to show. A chest's content is chosen by the
+/// organizer when it is placed; the defaults here are what the catalog proposes.
 /// </summary>
 public sealed record ResourceDefinition(
-    string Key, ResourceKind Kind, string Name, string AssetKey, string? ItemKey, int DefaultRadiusMeters);
+    string Key,
+    ResourceKind Kind,
+    string Name,
+    string AssetKey,
+    int DefaultRadiusMeters,
+    int DefaultTokens = 0,
+    string? DefaultPrizeKey = null);
+
+/// <summary>
+/// A real-world prize an organizer gives through the game (a voucher, an object from a sponsor).
+/// It is not counted in tokens: it never adds to wealth or to the leaderboard. It is picked up once,
+/// at <c>PickupZoneKey</c>. In the demo every prize is fictional and labelled.
+/// </summary>
+public sealed record PrizeDefinition(string Key, string Name, string Sponsor, string PickupZoneKey, bool IsDemo, int Stock);
 
 /// <summary>
 /// The fixed catalog of the demo festival. It lives in code, under stable keys: world placements,
@@ -32,28 +35,42 @@ public sealed record ResourceDefinition(
 /// </summary>
 public static class Catalog
 {
-    public static readonly IReadOnlyList<ItemDefinition> Items =
-    [
-        new("coin_bundle", "Teanc de monede", Rarity.Common, 100, "coin_bundle"),
-        new("emerald", "Smarald", Rarity.Rare, 500, "emerald"),
-        new("diamond", "Diamant", Rarity.Epic, 1500, "diamond"),
-        new("crown", "Coroană", Rarity.Legendary, 5000, "crown"),
-    ];
+    /// <summary>The festival's token ("jeton"): what chests give and what wealth is counted in.</summary>
+    public const string TokenKey = "token";
+
+    public const string TokenName = "Jetoane";
+
+    /// <summary>The picture of a pile of tokens (the same asset as the tokens lying on the map).</summary>
+    public const string TokenAssetKey = "coin_bundle";
+
+    /// <summary>How many tokens the organizer may put in one chest.</summary>
+    public const int MinChestTokens = 1;
+
+    public const int MaxChestTokens = 100;
 
     public static readonly IReadOnlyList<ResourceDefinition> Resources =
     [
-        new("chest_starter", ResourceKind.Chest, "Cufăr de început", "chest_starter", "coin_bundle", 30),
-        new("chest_rare", ResourceKind.Chest, "Cufăr rar", "chest_rare", "emerald", 30),
-        new("coin_bundle", ResourceKind.Collectible, "Teanc de monede", "coin_bundle", "coin_bundle", 20),
-        new("emerald", ResourceKind.Collectible, "Smarald", "emerald", "emerald", 20),
-        new("npc_dj", ResourceKind.Npc, "DJ Vortex", "npc_dj", null, 30),
-        new("npc_explorer", ResourceKind.Npc, "Exploratoarea Mira", "npc_explorer", null, 30),
-        new("npc_barista", ResourceKind.Npc, "Barista Leo", "npc_barista", null, 30),
+        new("chest_starter", ResourceKind.Chest, "Cufăr de început", "chest_starter", 30, DefaultTokens: 5),
+        new("chest_rare", ResourceKind.Chest, "Cufăr rar", "chest_rare", 30, DefaultTokens: 20),
+        // The chest at the (fictional) sponsor's stand: tokens plus a demo prize, while stock lasts.
+        new("chest_sponsor", ResourceKind.Chest, "Cufărul sponsorului", "chest_rare", 30, DefaultTokens: 10, DefaultPrizeKey: "coffee_voucher"),
+        new("coin_bundle", ResourceKind.Collectible, "Teanc de jetoane", "coin_bundle", 20, DefaultTokens: 2),
+        new("npc_dj", ResourceKind.Npc, "DJ Vortex", "npc_dj", 30),
+        new("npc_explorer", ResourceKind.Npc, "Exploratoarea Mira", "npc_explorer", 30),
+        new("npc_barista", ResourceKind.Npc, "Barista Leo", "npc_barista", 30),
     ];
+
+    /// <summary>Fictional prizes of fictional sponsors, for the demo.</summary>
+    public static readonly IReadOnlyList<PrizeDefinition> Prizes =
+    [
+        new("coffee_voucher", "Voucher de cafea", "Boabe & Bas", "prize-point", IsDemo: true, Stock: 20),
+        new("festival_tshirt", "Tricou de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 10),
+        new("soft_drink", "Băutură răcoritoare", "Fresh Corner", "prize-point", IsDemo: true, Stock: 30),
+    ];
+
+    public static PrizeDefinition? FindPrize(string? key) =>
+        key is null ? null : Prizes.FirstOrDefault(prize => prize.Key == key);
 
     public static ResourceDefinition? FindResource(string key) =>
         Resources.FirstOrDefault(resource => resource.Key == key);
-
-    public static ItemDefinition? FindItem(string? key) =>
-        key is null ? null : Items.FirstOrDefault(item => item.Key == key);
 }

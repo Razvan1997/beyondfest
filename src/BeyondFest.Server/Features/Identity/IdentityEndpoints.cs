@@ -9,7 +9,8 @@ namespace BeyondFest.Server.Features.Identity;
 /// <summary>What a participant types to enter a festival.</summary>
 public sealed record JoinRequest(string EventCode, string Nickname);
 
-public sealed record PlayerProfile(Guid Id, string Nickname, DateTime CreatedUtc);
+/// <summary><c>Avatar</c> is null until the participant has made one: the client then opens the avatar editor.</summary>
+public sealed record PlayerProfile(Guid Id, string Nickname, DateTime CreatedUtc, AvatarLook? Avatar);
 
 /// <summary>
 /// A new session: the token goes in the Authorization header of every later request.
@@ -32,6 +33,9 @@ public static class IdentityEndpoints
         // "Is my saved session still good?" — asked by the client when it loads.
         app.MapGet("/api/me", Me).WithName("GetMe").RequireAuthorization(AuthNames.PlayerPolicy);
 
+        app.MapGet("/api/avatar/options", GetAvatarOptions).WithName("GetAvatarOptions").RequireAuthorization(AuthNames.PlayerPolicy);
+        app.MapPost("/api/avatar", SaveAvatar).WithName("SaveAvatar").RequireAuthorization(AuthNames.PlayerPolicy);
+
         app.MapPost("/api/admin/login", AdminLogin)
             .WithName("AdminLogin")
             .Produces<ApiError>(StatusCodes.Status401Unauthorized)
@@ -39,7 +43,7 @@ public static class IdentityEndpoints
     }
 
     private static async Task<Results<Ok<JoinResponse>, BadRequest<ApiError>, NotFound<ApiError>, Conflict<ApiError>>> Join(
-        JoinRequest request, AppDbContext db, TokenService tokens, TimeProvider time, CancellationToken cancellation)
+        JoinRequest request, AppDbContext db, TokenService tokens, TimeProvider time, WorldNotifier notifier, CancellationToken cancellation)
     {
         var eventCode = request.EventCode.Trim().ToUpperInvariant();
         var festival = await db.Festivals.AsNoTracking()
@@ -91,6 +95,9 @@ public static class IdentityEndpoints
                 await SuggestAsync(db, festival.Id, nickname, cancellation)));
         }
 
+        // A new player changes the leaderboard and the organizer's counters. Told after it is saved.
+        await notifier.LeaderboardChangedAsync(festival.Id);
+
         var token = tokens.IssueForPlayer(player.Id, festival.Id);
         return TypedResults.Ok(new JoinResponse(token.Value, token.ExpiresUtc, ToProfile(player)));
     }
@@ -103,6 +110,36 @@ public static class IdentityEndpoints
             : null;
 
         return player is null ? TypedResults.Unauthorized() : TypedResults.Ok(ToProfile(player));
+    }
+
+    private static Ok<AvatarOptions> GetAvatarOptions() => TypedResults.Ok(Avatars.Options);
+
+    /// <summary>
+    /// Saves the participant's avatar; saving again replaces it. Only the server's own choices are
+    /// accepted, so an avatar can never carry text or a colour somebody typed.
+    /// </summary>
+    private static async Task<Results<Ok<PlayerProfile>, BadRequest<ApiError>, UnauthorizedHttpResult>> SaveAvatar(
+        AvatarLook request, ClaimsPrincipal user, AppDbContext db, WorldNotifier notifier, CancellationToken cancellation)
+    {
+        var player = user.PlayerId() is { } playerId
+            ? await db.Players.SingleOrDefaultAsync(p => p.Id == playerId, cancellation)
+            : null;
+        if (player is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!Avatars.IsValid(request))
+        {
+            return TypedResults.BadRequest(ApiError.Of(ApiErrorCode.AvatarInvalid, "Alege doar dintre opțiunile afișate."));
+        }
+
+        player.SetAvatar(request);
+        await db.SaveChangesAsync(cancellation);
+
+        // Avatars are shown in the leaderboard: the others read it again.
+        await notifier.LeaderboardChangedAsync(player.FestivalId);
+        return TypedResults.Ok(ToProfile(player));
     }
 
     private static Results<Ok<AdminLoginResponse>, JsonHttpResult<ApiError>> AdminLogin(
@@ -132,5 +169,5 @@ public static class IdentityEndpoints
         return candidates.Where(candidate => !used.Contains(Nicknames.Normalize(candidate))).Take(2).ToList();
     }
 
-    private static PlayerProfile ToProfile(Player player) => new(player.Id, player.Nickname, player.CreatedUtc);
+    private static PlayerProfile ToProfile(Player player) => new(player.Id, player.Nickname, player.CreatedUtc, player.Look());
 }

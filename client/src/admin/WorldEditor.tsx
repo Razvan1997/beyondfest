@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { apiGet, apiPost, describeError } from '@/api/client'
-import { useWorldChanged, type LiveState } from '@/api/hub'
+import { useGameHub, type LiveState } from '@/api/hub'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
 import { clearSession, withSession } from '@/shared/session'
 import { Wordmark } from '@/shared/ui'
 import {
-  formatG,
+  formatTokens,
   markerHtml,
   resourceKindLabel,
   spawnStatusLabel,
@@ -36,8 +36,13 @@ function clock(isoUtc: string): string {
   return new Date(isoUtc).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
 }
 
+type Prize = AdminWorld['prizes'][number]
+type ChestContent = { tokens: number; prizeKey: string | null }
+
+/** What the catalog proposes for a resource. A chest's content is then chosen by the organizer. */
 function gives(entry: CatalogEntry): string {
-  return entry.item ? `1 × ${entry.item.name} · ${formatG(entry.item.value)}` : 'Personaj'
+  if (entry.kind === 'Npc') return 'Personaj'
+  return entry.kind === 'Chest' ? `${formatTokens(entry.defaultTokens)} · conținut la alegere` : formatTokens(entry.defaultTokens)
 }
 
 /** The organizer's world editor: catalog on the left, the map in the middle, properties on the right. */
@@ -48,10 +53,12 @@ export default function WorldEditor() {
     queryFn: () => withSession('admin', (token) => apiGet('/api/admin/world', token)),
   })
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: WORLD_KEY }), [queryClient])
-  const live = useWorldChanged('admin', refresh)
+  // The same snapshot carries the counters, so a saved claim refreshes it too.
+  const live = useGameHub('admin', { worldChanged: refresh, leaderboardChanged: refresh })
 
   const [tab, setTab] = useState<ResourceKind>('Chest')
   const [placingKey, setPlacingKey] = useState<string | null>(null)
+  const [content, setContent] = useState<ChestContent>({ tokens: 5, prizeKey: null })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [googleFailed, setGoogleFailed] = useState(false)
@@ -74,7 +81,7 @@ export default function WorldEditor() {
   const fail = (error: unknown) => setNotice({ tone: 'error', text: describeError(error) })
 
   const place = useMutation({
-    mutationFn: (input: { resourceKey: string; position: LatLng }) =>
+    mutationFn: (input: { resourceKey: string; position: LatLng; content?: ChestContent }) =>
       withSession('admin', (token) => apiPost('/api/admin/spawns', input, token)),
     onSuccess: (spawn) => {
       // Shown at once; the count of unpublished changes comes from the server's next snapshot.
@@ -111,7 +118,8 @@ export default function WorldEditor() {
     )
   }
 
-  const { festival, zones, spawns, catalog, unpublishedChanges } = world.data
+  const { festival, zones, spawns, catalog, prizes, rules, unpublishedChanges, stats } = world.data
+  const findPrize = (key: string | null | undefined): Prize | null => (key ? (prizes.find((prize) => prize.key === key) ?? null) : null)
   const placing = catalog.find((entry) => entry.key === placingKey) ?? null
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
   const zoneName = (zoneId: string) => zones.find((zone) => zone.id === zoneId)?.name ?? '—'
@@ -129,7 +137,8 @@ export default function WorldEditor() {
     },
     onMapClick: (position: LatLng) => {
       if (placing) {
-        if (!place.isPending) place.mutate({ resourceKey: placing.key, position })
+        // Only a chest's content is the organizer's choice; the server checks it against its limits.
+        if (!place.isPending) place.mutate({ resourceKey: placing.key, position, content: placing.kind === 'Chest' ? content : undefined })
       } else {
         setSelectedId(null)
       }
@@ -144,6 +153,15 @@ export default function WorldEditor() {
           {festival.name}
         </span>
         <span className="rounded-lg bg-secondary px-3 py-1.5 text-sm font-semibold">Lume</span>
+        <dl className="flex items-center gap-5 border-l border-border pl-4">
+          <Stat label="Jucători" value={stats.players} />
+          <Stat
+            label="Colectări"
+            note={stats.demoLocationClaims > 0 ? `${stats.demoLocationClaims} cu locație demo` : undefined}
+            value={stats.claims}
+          />
+          <Stat label="Premii acordate" note={stats.prizesGranted > 0 ? 'premii demo' : undefined} value={stats.prizesGranted} />
+        </dl>
 
         <div className="ml-auto flex items-center gap-3">
           <LiveBadge state={live} />
@@ -200,6 +218,7 @@ export default function WorldEditor() {
                   onClick={() => {
                     setSelectedId(null)
                     setPlacingKey(active ? null : entry.key)
+                    setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null })
                   }}
                   type="button"
                 >
@@ -207,6 +226,7 @@ export default function WorldEditor() {
                   <span className="min-w-0">
                     <span className="block truncate font-bold">{entry.name}</span>
                     <span className="block text-sm text-muted-foreground">{gives(entry)}</span>
+                    <PrizeLine prize={findPrize(entry.defaultPrizeKey)} />
                   </span>
                   {active && (
                     <span className="absolute -top-2 right-3 rounded-full bg-primary px-2 text-[11px] font-bold text-primary-foreground">
@@ -242,6 +262,11 @@ export default function WorldEditor() {
                   <span className={spawn.status === 'Disabled' ? 'min-w-0 flex-1 truncate font-semibold text-muted-foreground' : 'min-w-0 flex-1 truncate font-semibold'}>
                     {spawn.name}
                   </span>
+                  {spawn.claimCount > 0 && (
+                    <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Participanți care l-au colectat">
+                      ×{spawn.claimCount}
+                    </span>
+                  )}
                   <StatusBadge status={spawn.status} />
                 </button>
               </li>
@@ -309,9 +334,15 @@ export default function WorldEditor() {
                 <MarkerArt kind={placing.kind} status="Draft" />
                 <span>
                   <span className="block text-lg font-extrabold">{placing.name}</span>
-                  <span className="block text-sm text-muted-foreground">{gives(placing)}</span>
+                  <span className="block text-sm text-muted-foreground">{resourceKindLabel[placing.kind]}</span>
                 </span>
               </div>
+              {placing.kind === 'Chest' && <ChestContentEditor content={content} onChange={setContent} prizes={prizes} rules={rules} />}
+              {placing.kind === 'Collectible' && (
+                <p className="rounded-xl bg-background p-3 text-sm">
+                  Dă <span className="font-semibold">{formatTokens(placing.defaultTokens)}</span> fiecărui participant care îl ia.
+                </p>
+              )}
               <dl className="grid grid-cols-2 gap-y-2 rounded-xl bg-background p-3 text-sm">
                 <dt className="text-muted-foreground">Raza implicită</dt>
                 <dd className="font-mono tabular-nums">{placing.defaultRadiusMeters} m</dd>
@@ -332,7 +363,13 @@ export default function WorldEditor() {
           )}
 
           {!placing && selected && (
-            <SelectedSpawn busy={remove.isPending} onRemove={() => remove.mutate(selected.id)} spawn={selected} zoneName={zoneName(selected.zoneId)} />
+            <SelectedSpawn
+              busy={remove.isPending}
+              onRemove={() => remove.mutate(selected.id)}
+              prize={findPrize(selected.prizeKey)}
+              spawn={selected}
+              zoneName={zoneName(selected.zoneId)}
+            />
           )}
 
           {!placing && !selected && (
@@ -344,7 +381,19 @@ export default function WorldEditor() {
   )
 }
 
-function SelectedSpawn({ spawn, zoneName, busy, onRemove }: { spawn: AdminSpawn; zoneName: string; busy: boolean; onRemove: () => void }) {
+function SelectedSpawn({
+  spawn,
+  zoneName,
+  prize,
+  busy,
+  onRemove,
+}: {
+  spawn: AdminSpawn
+  zoneName: string
+  prize: Prize | null
+  busy: boolean
+  onRemove: () => void
+}) {
   return (
     <>
       <div className="flex items-center gap-3">
@@ -356,6 +405,20 @@ function SelectedSpawn({ spawn, zoneName, busy, onRemove }: { spawn: AdminSpawn;
         <StatusBadge status={spawn.status} />
       </div>
       <dl className="grid grid-cols-2 gap-y-2 rounded-xl bg-background p-3 text-sm">
+        {spawn.kind !== 'Npc' && (
+          <>
+            <dt className="text-muted-foreground">Conține</dt>
+            <dd>
+              <span className="font-semibold">{formatTokens(spawn.tokens)}</span>
+              {prize && (
+                <span className="block">
+                  + {prize.name}
+                  {prize.isDemo && <span className="block text-[12px] font-semibold text-warn">premiu demo</span>}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Zonă</dt>
         <dd>{zoneName}</dd>
         <dt className="text-muted-foreground">Rază</dt>
@@ -372,6 +435,14 @@ function SelectedSpawn({ spawn, zoneName, busy, onRemove }: { spawn: AdminSpawn;
             <dd className="font-mono tabular-nums">{clock(spawn.publishedUtc)}</dd>
           </>
         )}
+        {spawn.kind !== 'Npc' && spawn.status !== 'Draft' && (
+          <>
+            <dt className="text-muted-foreground">Colectat de</dt>
+            <dd className="font-mono tabular-nums">
+              {spawn.claimCount} {spawn.claimCount === 1 ? 'participant' : 'participanți'}
+            </dd>
+          </>
+        )}
       </dl>
       {spawn.status === 'Draft' && <p className="text-sm text-muted-foreground">Participanții nu văd ciorna până nu apeși „Publică”.</p>}
       {spawn.status === 'Disabled' && <p className="text-sm text-muted-foreground">Scos de pe hartă. Participanții nu îl mai văd.</p>}
@@ -386,6 +457,113 @@ function SelectedSpawn({ spawn, zoneName, busy, onRemove }: { spawn: AdminSpawn;
         </button>
       )}
     </>
+  )
+}
+
+/** One live counter in the top bar. The numbers are counted by the server from saved rows. */
+function Stat({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div className="flex items-baseline gap-1.5">
+      <dt className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">{label}</dt>
+      <dd className="font-mono text-base font-bold tabular-nums">{value}</dd>
+      {note && <span className="text-[11px] text-muted-foreground">({note})</span>}
+    </div>
+  )
+}
+
+/** The real-world prize a resource also gives. Demo prizes are fictional and say so. */
+function PrizeLine({ prize }: { prize: Prize | null }) {
+  if (!prize) return null
+  return (
+    <span className="mt-1 block text-[12px] leading-snug text-muted-foreground">
+      <span className="font-semibold text-foreground">+ {prize.name}</span> · {prize.sponsor}
+      <span className="block">
+        {prize.isDemo ? 'Premiu demo, fără valoare reală' : 'Premiu real'} ·{' '}
+        <span className="font-mono tabular-nums">
+          {prize.granted}/{prize.stock}
+        </span>{' '}
+        acordate
+      </span>
+    </span>
+  )
+}
+
+const TOKEN_PRESETS = [5, 10, 20, 50]
+
+/** What the organizer puts in the chest being placed. The server enforces the same limits. */
+function ChestContentEditor({
+  content,
+  prizes,
+  rules,
+  onChange,
+}: {
+  content: ChestContent
+  prizes: Prize[]
+  rules: AdminWorld['rules']
+  onChange: (next: ChestContent) => void
+}) {
+  const clamp = (value: number) =>
+    Math.min(rules.maxChestTokens, Math.max(rules.minChestTokens, Number.isFinite(value) ? Math.round(value) : rules.minChestTokens))
+  const prize = prizes.find((candidate) => candidate.key === content.prizeKey) ?? null
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl bg-background p-3">
+      <legend className="float-left mb-1 w-full text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Conținutul cufărului</legend>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-muted-foreground">Jetoane</span>
+        <div className="grid grid-cols-4 gap-1.5">
+          {TOKEN_PRESETS.filter((preset) => preset >= rules.minChestTokens && preset <= rules.maxChestTokens).map((preset) => (
+            <button
+              aria-pressed={content.tokens === preset}
+              className={
+                content.tokens === preset
+                  ? 'h-9 min-w-0 rounded-lg bg-primary font-mono text-sm font-bold text-primary-foreground tabular-nums'
+                  : 'h-9 min-w-0 rounded-lg border border-input font-mono text-sm font-semibold tabular-nums hover:bg-secondary'
+              }
+              key={preset}
+              onClick={() => onChange({ ...content, tokens: preset })}
+              type="button"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+          <span>
+            sau alt număr ({rules.minChestTokens}–{rules.maxChestTokens})
+          </span>
+          <input
+            className="h-9 w-20 min-w-0 rounded-lg border border-input bg-card px-2 text-right font-mono text-sm text-foreground tabular-nums"
+            max={rules.maxChestTokens}
+            min={rules.minChestTokens}
+            onChange={(event) => onChange({ ...content, tokens: clamp(event.target.valueAsNumber) })}
+            type="number"
+            value={content.tokens}
+          />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="text-muted-foreground">Premiu (opțional)</span>
+        <select
+          className="h-10 w-full min-w-0 rounded-lg border border-input bg-card px-2 text-sm"
+          onChange={(event) => onChange({ ...content, prizeKey: event.target.value || null })}
+          value={content.prizeKey ?? ''}
+        >
+          <option value="">Fără premiu</option>
+          {prizes.map((candidate) => (
+            <option key={candidate.key} value={candidate.key}>
+              {candidate.name} · {candidate.sponsor} ({Math.max(0, candidate.stock - candidate.granted)} rămase)
+            </option>
+          ))}
+        </select>
+      </label>
+      {prize && (
+        <p className="text-[12px] leading-snug text-muted-foreground">
+          {prize.isDemo && <span className="font-semibold text-warn">Premiu demo, fără valoare reală. </span>}
+          Se dă în limita stocului și se ridică de la {prize.pickupZoneName}.
+        </p>
+      )}
+      <p className="text-[12px] leading-snug text-muted-foreground">Fiecare participant îl poate deschide o singură dată.</p>
+    </fieldset>
   )
 }
 

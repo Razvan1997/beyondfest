@@ -17,7 +17,17 @@ export type MapSpawn = {
   position: LatLng
   radiusMeters: number
   status: SpawnStatus
+  /** Catalog asset key: the participant's map draws the object itself from it. */
+  assetKey?: string
+  /** True when this participant has already taken it. */
+  claimed?: boolean
 }
+
+/**
+ * Where the participant is, for drawing only. `isDemo` marks a position chosen on the map instead
+ * of read from the GPS; `heading` is in degrees clockwise from north, when the phone knows it.
+ */
+export type PlayerPosition = components['schemas']['PositionSample'] & { heading?: number | null }
 
 /** The same props for every map implementation (Google for the organizer, Leaflet elsewhere). */
 export type WorldMapProps = {
@@ -29,6 +39,17 @@ export type WorldMapProps = {
   selectedId?: string | null
   onMapClick?: (position: LatLng) => void
   onSelect?: (spawnId: string) => void
+  /** The participant's own position. Only the participant's map draws it. */
+  me?: PlayerPosition | null
+  /** Change it to bring the camera back to the participant, or to the whole festival. */
+  recenterKey?: number
+  /** Called once when this map cannot be shown, so the parent switches to the simple one. */
+  onUnavailable?: () => void
+  /**
+   * `mini` is the small, still map in the corner of the camera view: no labels, no gestures,
+   * centred on the participant. Only the participant's map knows it; the default is `full`.
+   */
+  variant?: 'mini' | 'full'
 }
 
 export const resourceKindLabel: Record<ResourceKind, string> = {
@@ -69,6 +90,14 @@ export function zoneColor(zone: Zone): string {
 /** Values in G, written the Romanian way: 1.500 G. */
 export function formatG(value: number): string {
   return `${new Intl.NumberFormat('ro-RO').format(value)} G`
+}
+
+/** "1 jeton", "5 jetoane", "20 de jetoane": the festival's tokens, what chests give and wealth is counted in. */
+export function formatTokens(count: number): string {
+  if (count === 1) return '1 jeton'
+  const last = count % 100
+  const number = count.toLocaleString('ro-RO')
+  return count === 0 || (last >= 1 && last <= 19) ? `${number} jetoane` : `${number} de jetoane`
 }
 
 /** The corner where a zone's name is written: the north-west corner of its bounding box. */

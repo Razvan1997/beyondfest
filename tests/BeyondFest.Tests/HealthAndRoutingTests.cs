@@ -29,7 +29,12 @@ public sealed class ServerFactory : WebApplicationFactory<Program>
 
     private static int _nicknameCounter;
 
+    private Task<string>? _adminToken;
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"beyondfest-test-{Guid.NewGuid():N}");
+
+    /// <summary>Extra configuration for one isolated server (set before its first request).</summary>
+    public Dictionary<string, string> Settings { get; } = [];
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -45,6 +50,10 @@ public sealed class ServerFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Default", $"Data Source={Path.Combine(_root, "test.db")}");
         builder.UseSetting("Auth:JwtSigningKey", "test-signing-key-0123456789-test-signing-key");
         builder.UseSetting("Auth:AdminPassword", AdminPassword);
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
     }
 
     /// <summary>A nickname no other test has used.</summary>
@@ -65,7 +74,13 @@ public sealed class ServerFactory : WebApplicationFactory<Program>
         return (await response.Content.ReadFromJsonAsync<JoinResponse>(Json))!;
     }
 
-    public async Task<string> AdminTokenAsync()
+    /// <summary>
+    /// The organizer's token for this server. Signed in once and reused: the sign-in route allows
+    /// only a few attempts a minute, and a test class asks for it in every test.
+    /// </summary>
+    public Task<string> AdminTokenAsync() => _adminToken ??= SignInAsAdminAsync();
+
+    private async Task<string> SignInAsAdminAsync()
     {
         var response = await CreateClient().PostAsJsonAsync("/api/admin/login", new AdminLoginRequest(AdminPassword));
         response.EnsureSuccessStatusCode();

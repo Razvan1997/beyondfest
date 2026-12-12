@@ -18,9 +18,12 @@ public sealed record FestivalView(
 /// <summary>A zone as a polygon: an ordered list of named lat/lng points (WGS84).</summary>
 public sealed record ZoneView(Guid Id, string Key, string Name, ZoneKind Kind, bool IsActive, IReadOnlyList<LatLng> Polygon);
 
-/// <summary>A published resource on the map, as a participant sees it.</summary>
+/// <summary>
+/// A published resource on the map, as a participant sees it. <c>ClaimedByMe</c> is true when the
+/// caller has already taken it (an opened chest stays on the map, marked as collected).
+/// </summary>
 public sealed record SpawnMarker(
-    Guid Id, ResourceKind Kind, string Name, string AssetKey, LatLng Position, int RadiusMeters, Guid ZoneId);
+    Guid Id, ResourceKind Kind, string Name, string AssetKey, LatLng Position, int RadiusMeters, Guid ZoneId, bool ClaimedByMe);
 
 /// <summary>
 /// A snapshot of what participants can see. <c>ServerUtc</c> is the only clock the game goes by.
@@ -50,10 +53,18 @@ public static class WorldEndpoints
             .OrderBy(spawn => spawn.CreatedUtc)
             .ToListAsync(cancellation);
 
+        var playerId = user.PlayerId();
+        var claimed = playerId is null
+            ? []
+            : (await db.Claims.AsNoTracking()
+                .Where(claim => claim.PlayerId == playerId)
+                .Select(claim => claim.SpawnId)
+                .ToListAsync(cancellation)).ToHashSet();
+
         return TypedResults.Ok(new WorldResponse(
             ToView(festival),
             ToViews(festival.Zones.Where(zone => zone.IsActive)),
-            spawns.Select(ToMarker).OfType<SpawnMarker>().ToList(),
+            spawns.Select(spawn => ToMarker(spawn, claimed.Contains(spawn.Id))).OfType<SpawnMarker>().ToList(),
             time.GetUtcNow().UtcDateTime));
     }
 
@@ -78,10 +89,10 @@ public static class WorldEndpoints
         .ToList();
 
     /// <summary>Null when the placed resource is no longer in the catalog: such a row is simply not shown.</summary>
-    private static SpawnMarker? ToMarker(Spawn spawn) =>
+    private static SpawnMarker? ToMarker(Spawn spawn, bool claimedByMe) =>
         Catalog.FindResource(spawn.ResourceKey) is { } resource
             ? new SpawnMarker(
                 spawn.Id, resource.Kind, resource.Name, resource.AssetKey,
-                new LatLng(spawn.Lat, spawn.Lng), spawn.RadiusMeters, spawn.ZoneId)
+                new LatLng(spawn.Lat, spawn.Lng), spawn.RadiusMeters, spawn.ZoneId, claimedByMe)
             : null;
 }

@@ -11,6 +11,16 @@ public enum ApiErrorCode
     PlacementOutsideZones,
     PlacementForbidden,
     SpawnNotFound,
+    SpawnUnavailable,
+    NotClaimable,
+    TooFar,
+    WeakSignal,
+    OutsidePerimeter,
+    DemoLocationOff,
+    ContentNotAllowed,
+    UnknownPrize,
+    PlayerNotFound,
+    AvatarInvalid,
 }
 
 /// <summary>

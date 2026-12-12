@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/avatar/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAvatarOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SaveAvatar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/login": {
         parameters: {
             query?: never;
@@ -76,6 +108,70 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetWorld"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClaimSpawn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/players/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GetPlayerInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLeaderboard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -181,8 +277,11 @@ export interface components {
             zones: components["schemas"]["ZoneView"][];
             spawns: components["schemas"]["SpawnView"][];
             catalog: components["schemas"]["CatalogEntryView"][];
+            prizes: components["schemas"]["PrizeView"][];
+            rules: components["schemas"]["ContentRules"];
             /** Format: int32 */
             unpublishedChanges: number;
+            stats: components["schemas"]["WorldStats"];
             /** Format: date-time */
             serverUtc: string;
         };
@@ -192,7 +291,28 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid";
+        AvatarChoice: {
+            key: string;
+            name: string;
+        };
+        AvatarLook: {
+            skinColor: string;
+            hair: string;
+            hairColor: string;
+            outfit: string;
+            outfitColor: string;
+            accessory: string;
+        };
+        AvatarOptions: {
+            skinColors: string[];
+            hair: components["schemas"]["AvatarChoice"][];
+            hairColors: string[];
+            outfits: components["schemas"]["AvatarChoice"][];
+            outfitColors: string[];
+            accessories: components["schemas"]["AvatarChoice"][];
+            default: components["schemas"]["AvatarLook"];
+        };
         CatalogEntryView: {
             key: string;
             kind: components["schemas"]["ResourceKind"];
@@ -200,14 +320,27 @@ export interface components {
             assetKey: string;
             /** Format: int32 */
             defaultRadiusMeters: number;
-            item: null | components["schemas"]["CatalogItemView"];
-        };
-        CatalogItemView: {
-            key: string;
-            name: string;
-            rarity: components["schemas"]["Rarity"];
             /** Format: int32 */
-            value: number;
+            defaultTokens: number;
+            defaultPrizeKey: null | string;
+        };
+        ClaimRequest: {
+            /** Format: uuid */
+            spawnId: string;
+            position: components["schemas"]["PositionSample"];
+        };
+        ClaimResponse: {
+            /** Format: uuid */
+            claimId: string;
+            /** Format: uuid */
+            spawnId: string;
+            alreadyClaimed: boolean;
+            items: components["schemas"]["OwnedItemView"][];
+            prizes: components["schemas"]["OwnedPrizeView"][];
+            /** Format: int32 */
+            wealth: number;
+            /** Format: date-time */
+            claimedUtc: string;
         };
         ClientLogEntry: {
             /** Format: date-time */
@@ -223,6 +356,12 @@ export interface components {
             message: string;
             detail: null | string;
             url: null | string;
+        };
+        ContentRules: {
+            /** Format: int32 */
+            minChestTokens: number;
+            /** Format: int32 */
+            maxChestTokens: number;
         };
         FestivalView: {
             /** Format: uuid */
@@ -242,6 +381,12 @@ export interface components {
             /** Format: date-time */
             utc: string;
         };
+        InventoryResponse: {
+            items: components["schemas"]["OwnedItemView"][];
+            prizes: components["schemas"]["OwnedPrizeView"][];
+            /** Format: int32 */
+            wealth: number;
+        };
         JoinRequest: {
             eventCode: string;
             nickname: string;
@@ -258,9 +403,63 @@ export interface components {
             /** Format: double */
             lng: number;
         };
+        LeaderboardEntry: {
+            /** Format: int32 */
+            rank: number;
+            /** Format: uuid */
+            playerId: string;
+            nickname: string;
+            /** Format: int32 */
+            wealth: number;
+            avatar: null | components["schemas"]["AvatarLook"];
+        };
+        LeaderboardResponse: {
+            top: components["schemas"]["LeaderboardEntry"][];
+            me: null | components["schemas"]["LeaderboardEntry"];
+            /** Format: int32 */
+            players: number;
+        };
+        OwnedItemView: {
+            /** Format: uuid */
+            id: string;
+            itemKey: string;
+            name: string;
+            /** Format: int32 */
+            value: number;
+            assetKey: string;
+            /** Format: date-time */
+            acquiredUtc: string;
+        };
+        OwnedPrizeView: {
+            /** Format: uuid */
+            id: string;
+            prizeKey: string;
+            name: string;
+            sponsor: string;
+            pickupZoneName: string;
+            isDemo: boolean;
+            /** Format: date-time */
+            grantedUtc: string;
+            pickedUp: boolean;
+        };
         PlaceSpawnRequest: {
             resourceKey: string;
             position: components["schemas"]["LatLng"];
+            content?: null | components["schemas"]["SpawnContent"];
+        };
+        PlayerInventoryRequest: {
+            /** Format: uuid */
+            playerId: string;
+        };
+        PlayerInventoryResponse: {
+            /** Format: uuid */
+            playerId: string;
+            nickname: string;
+            avatar: null | components["schemas"]["AvatarLook"];
+            items: components["schemas"]["OwnedItemView"][];
+            prizes: components["schemas"]["OwnedPrizeView"][];
+            /** Format: int32 */
+            wealth: number;
         };
         PlayerProfile: {
             /** Format: uuid */
@@ -268,15 +467,39 @@ export interface components {
             nickname: string;
             /** Format: date-time */
             createdUtc: string;
+            avatar: null | components["schemas"]["AvatarLook"];
         };
-        /** @enum {unknown} */
-        Rarity: "Common" | "Rare" | "Epic" | "Legendary";
+        PositionSample: {
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lng: number;
+            /** Format: double */
+            accuracyMeters: number;
+            isDemo: boolean;
+        };
+        PrizeView: {
+            key: string;
+            name: string;
+            sponsor: string;
+            pickupZoneName: string;
+            isDemo: boolean;
+            /** Format: int32 */
+            stock: number;
+            /** Format: int32 */
+            granted: number;
+        };
         RemoveSpawnRequest: {
             /** Format: uuid */
             spawnId: string;
         };
         /** @enum {unknown} */
         ResourceKind: "Chest" | "Collectible" | "Npc";
+        SpawnContent: {
+            /** Format: int32 */
+            tokens: number;
+            prizeKey?: null | string;
+        };
         SpawnMarker: {
             /** Format: uuid */
             id: string;
@@ -288,6 +511,7 @@ export interface components {
             radiusMeters: number;
             /** Format: uuid */
             zoneId: string;
+            claimedByMe: boolean;
         };
         /** @enum {unknown} */
         SpawnStatus: "Draft" | "Published" | "Disabled";
@@ -304,10 +528,15 @@ export interface components {
             status: components["schemas"]["SpawnStatus"];
             /** Format: uuid */
             zoneId: string;
+            /** Format: int32 */
+            tokens: number;
+            prizeKey: null | string;
             /** Format: date-time */
             createdUtc: string;
             /** Format: date-time */
             publishedUtc: null | string;
+            /** Format: int32 */
+            claimCount: number;
         };
         WorldResponse: {
             festival: components["schemas"]["FestivalView"];
@@ -315,6 +544,16 @@ export interface components {
             spawns: components["schemas"]["SpawnMarker"][];
             /** Format: date-time */
             serverUtc: string;
+        };
+        WorldStats: {
+            /** Format: int32 */
+            players: number;
+            /** Format: int32 */
+            claims: number;
+            /** Format: int32 */
+            demoLocationClaims: number;
+            /** Format: int32 */
+            prizesGranted: number;
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
@@ -427,6 +666,59 @@ export interface operations {
             };
         };
     };
+    GetAvatarOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarOptions"];
+                };
+            };
+        };
+    };
+    SaveAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarLook"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerProfile"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     AdminLogin: {
         parameters: {
             query?: never;
@@ -476,6 +768,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorldResponse"];
+                };
+            };
+        };
+    };
+    ClaimSpawn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryResponse"];
+                };
+            };
+        };
+    };
+    GetPlayerInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerInventoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerInventoryResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetLeaderboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaderboardResponse"];
                 };
             };
         };

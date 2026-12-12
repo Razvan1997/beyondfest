@@ -8,7 +8,16 @@ import { clearSession, currentSession, type SessionKind } from '@/shared/session
  */
 export const hubMessages = {
   worldChanged: 'WorldChanged',
+  leaderboardChanged: 'LeaderboardChanged',
 } as const
+
+/** What to do when the server says something changed. Every handler also runs after each (re)connection. */
+export type HubHandlers = {
+  /** What participants can see on the map has changed. */
+  worldChanged?: () => void
+  /** Somebody's wealth changed: the leaderboard and the organizer's counters are out of date. */
+  leaderboardChanged?: () => void
+}
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -19,15 +28,21 @@ function isUnauthorized(error: unknown): boolean {
   return error instanceof Error && error.message.includes("'401'")
 }
 
-/**
- * Keeps a live connection to the game hub for the saved session and calls `onChanged` when
- * the published world changes, and again after every (re)connection, to catch up on what was missed.
- */
+/** The single-message form of {@link useGameHub}: only the published world is watched. */
 export function useWorldChanged(kind: SessionKind, onChanged: () => void): LiveState {
+  return useGameHub(kind, { worldChanged: onChanged })
+}
+
+/**
+ * Keeps a live connection to the game hub for the saved session and calls the matching handler when
+ * the server announces a change, and every handler again after each (re)connection, to catch up on
+ * what was missed.
+ */
+export function useGameHub(kind: SessionKind, handlers: HubHandlers): LiveState {
   const [state, setState] = useState<LiveState>('connecting')
-  const handler = useRef(onChanged)
+  const current = useRef(handlers)
   useEffect(() => {
-    handler.current = onChanged
+    current.current = handlers
   })
 
   useEffect(() => {
@@ -44,11 +59,17 @@ export function useWorldChanged(kind: SessionKind, onChanged: () => void): LiveS
       .configureLogging(LogLevel.Warning)
       .build()
 
-    connection.on(hubMessages.worldChanged, () => handler.current())
+    const catchUp = () => {
+      current.current.worldChanged?.()
+      current.current.leaderboardChanged?.()
+    }
+
+    connection.on(hubMessages.worldChanged, () => current.current.worldChanged?.())
+    connection.on(hubMessages.leaderboardChanged, () => current.current.leaderboardChanged?.())
     connection.onreconnecting(() => setState('connecting'))
     connection.onreconnected(() => {
       setState('live')
-      handler.current()
+      catchUp()
     })
     connection.onclose(() => {
       if (stopped) return
@@ -62,7 +83,7 @@ export function useWorldChanged(kind: SessionKind, onChanged: () => void): LiveS
         await connection.start()
         if (stopped) return
         setState('live')
-        handler.current()
+        catchUp()
       } catch (error) {
         if (stopped) return
         if (isUnauthorized(error)) {

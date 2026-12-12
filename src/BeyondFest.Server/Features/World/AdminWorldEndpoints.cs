@@ -1,16 +1,27 @@
 using System.Security.Claims;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Identity;
+using BeyondFest.Server.Features.Inventory;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
 namespace BeyondFest.Server.Features.World;
 
-/// <summary>What a catalog resource gives, for the organizer's palette.</summary>
-public sealed record CatalogItemView(string Key, string Name, Rarity Rarity, int Value);
-
+/// <summary>
+/// A placeable resource of the catalog. For a chest, <c>DefaultTokens</c> and <c>DefaultPrizeKey</c>
+/// are only what the catalog proposes: the organizer chooses the content when placing it.
+/// </summary>
 public sealed record CatalogEntryView(
-    string Key, ResourceKind Kind, string Name, string AssetKey, int DefaultRadiusMeters, CatalogItemView? Item);
+    string Key, ResourceKind Kind, string Name, string AssetKey, int DefaultRadiusMeters, int DefaultTokens, string? DefaultPrizeKey);
+
+/// <summary>
+/// A real-world prize the organizer can put in a chest, with how many were given out of the stock.
+/// <c>IsDemo</c>: fictional, labelled as such in the interface.
+/// </summary>
+public sealed record PrizeView(string Key, string Name, string Sponsor, string PickupZoneName, bool IsDemo, int Stock, int Granted);
+
+/// <summary>The limits the server enforces on what a chest may hold.</summary>
+public sealed record ContentRules(int MinChestTokens, int MaxChestTokens);
 
 /// <summary>A placed resource as the organizer sees it, drafts and disabled ones included.</summary>
 public sealed record SpawnView(
@@ -23,8 +34,17 @@ public sealed record SpawnView(
     int RadiusMeters,
     SpawnStatus Status,
     Guid ZoneId,
+    int Tokens,
+    string? PrizeKey,
     DateTime CreatedUtc,
-    DateTime? PublishedUtc);
+    DateTime? PublishedUtc,
+    int ClaimCount);
+
+/// <summary>
+/// Live counters of the festival, counted from the saved rows when read.
+/// <c>DemoLocationClaims</c>: how many of the claims were unlocked from a demo location, not from the GPS.
+/// </summary>
+public sealed record WorldStats(int Players, int Claims, int DemoLocationClaims, int PrizesGranted);
 
 /// <summary>The editable world: everything, including zones that are switched off and unpublished drafts.</summary>
 public sealed record AdminWorldResponse(
@@ -32,11 +52,20 @@ public sealed record AdminWorldResponse(
     IReadOnlyList<ZoneView> Zones,
     IReadOnlyList<SpawnView> Spawns,
     IReadOnlyList<CatalogEntryView> Catalog,
+    IReadOnlyList<PrizeView> Prizes,
+    ContentRules Rules,
     int UnpublishedChanges,
+    WorldStats Stats,
     DateTime ServerUtc);
 
-/// <summary>Where to put which catalog resource. The server decides everything else.</summary>
-public sealed record PlaceSpawnRequest(string ResourceKey, LatLng Position);
+/// <summary>What the organizer puts in a chest: how many tokens and, optionally, one prize of the catalog.</summary>
+public sealed record SpawnContent(int Tokens, string? PrizeKey = null);
+
+/// <summary>
+/// Where to put which catalog resource and, for a chest, what it holds (left out: the catalog's
+/// proposal). The server checks the content against its limits and decides everything else.
+/// </summary>
+public sealed record PlaceSpawnRequest(string ResourceKey, LatLng Position, SpawnContent? Content = null);
 
 public sealed record RemoveSpawnRequest(Guid SpawnId);
 
@@ -78,6 +107,27 @@ public static class AdminWorldEndpoints
                 ApiErrorCode.UnknownResource, "Resursa aleasă nu există în catalog."));
         }
 
+        // Only a chest's content is the organizer's choice; tokens on the ground and NPCs keep the catalog's.
+        var tokens = resource.DefaultTokens;
+        var prizeKey = resource.DefaultPrizeKey;
+        if (resource.Kind == ResourceKind.Chest && request.Content is { } content)
+        {
+            if (content.Tokens < Catalog.MinChestTokens || content.Tokens > Catalog.MaxChestTokens)
+            {
+                return TypedResults.UnprocessableEntity(ApiError.Of(
+                    ApiErrorCode.ContentNotAllowed,
+                    $"Un cufăr poate avea între {Catalog.MinChestTokens} și {Catalog.MaxChestTokens} de jetoane."));
+            }
+
+            if (content.PrizeKey is not null && Catalog.FindPrize(content.PrizeKey) is null)
+            {
+                return TypedResults.BadRequest(ApiError.Of(ApiErrorCode.UnknownPrize, "Premiul ales nu există în catalog."));
+            }
+
+            tokens = content.Tokens;
+            prizeKey = content.PrizeKey;
+        }
+
         var placement = PlacementRules.Evaluate(request.Position, festival.Zones);
         if (placement.Verdict == PlacementVerdict.Forbidden)
         {
@@ -99,6 +149,8 @@ public static class AdminWorldEndpoints
             Lat = request.Position.Lat,
             Lng = request.Position.Lng,
             RadiusMeters = resource.DefaultRadiusMeters,
+            Tokens = tokens,
+            PrizeKey = prizeKey,
             Status = SpawnStatus.Draft,
             ZoneId = placement.Zone!.Id,
             CreatedUtc = time.GetUtcNow().UtcDateTime,
@@ -106,7 +158,7 @@ public static class AdminWorldEndpoints
         db.Spawns.Add(spawn);
         await db.SaveChangesAsync(cancellation);
 
-        return TypedResults.Ok(ToView(spawn, resource));
+        return TypedResults.Ok(ToView(spawn, resource, claimCount: 0));
     }
 
     /// <summary>
@@ -186,9 +238,39 @@ public static class AdminWorldEndpoints
             .OrderBy(spawn => spawn.CreatedUtc)
             .ToListAsync(cancellation);
 
+        var claims = await db.Claims.AsNoTracking()
+            .Where(claim => claim.FestivalId == festival.Id)
+            .Select(claim => new { claim.SpawnId, claim.ViaDemoLocation })
+            .ToListAsync(cancellation);
+        var claimsBySpawn = claims.GroupBy(claim => claim.SpawnId).ToDictionary(group => group.Key, group => group.Count());
+
         var views = spawns
-            .Select(spawn => Catalog.FindResource(spawn.ResourceKey) is { } resource ? ToView(spawn, resource) : null)
+            .Select(spawn => Catalog.FindResource(spawn.ResourceKey) is { } resource
+                ? ToView(spawn, resource, claimsBySpawn.GetValueOrDefault(spawn.Id))
+                : null)
             .OfType<SpawnView>()
+            .ToList();
+
+        var stocks = await db.PrizeStocks.AsNoTracking()
+            .Where(stock => stock.FestivalId == festival.Id)
+            .ToDictionaryAsync(stock => stock.PrizeKey, cancellation);
+        var zoneNames = festival.Zones.ToDictionary(zone => zone.Key, zone => zone.Name);
+
+        var stats = new WorldStats(
+            await db.Players.CountAsync(player => player.FestivalId == festival.Id, cancellation),
+            claims.Count,
+            claims.Count(claim => claim.ViaDemoLocation),
+            stocks.Values.Sum(stock => stock.Granted));
+
+        var prizes = Catalog.Prizes
+            .Select(prize => new PrizeView(
+                prize.Key,
+                prize.Name,
+                prize.Sponsor,
+                zoneNames.GetValueOrDefault(prize.PickupZoneKey, prize.PickupZoneKey),
+                prize.IsDemo,
+                stocks.GetValueOrDefault(prize.Key)?.Total ?? 0,
+                stocks.GetValueOrDefault(prize.Key)?.Granted ?? 0))
             .ToList();
 
         return new AdminWorldResponse(
@@ -196,19 +278,18 @@ public static class AdminWorldEndpoints
             WorldEndpoints.ToViews(festival.Zones),
             views,
             Catalog.Resources.Select(ToEntry).ToList(),
+            prizes,
+            new ContentRules(Catalog.MinChestTokens, Catalog.MaxChestTokens),
             views.Count(view => view.Status == SpawnStatus.Draft),
+            stats,
             time.GetUtcNow().UtcDateTime);
     }
 
-    private static CatalogEntryView ToEntry(ResourceDefinition resource)
-    {
-        var item = Catalog.FindItem(resource.ItemKey);
-        return new CatalogEntryView(
-            resource.Key, resource.Kind, resource.Name, resource.AssetKey, resource.DefaultRadiusMeters,
-            item is null ? null : new CatalogItemView(item.Key, item.Name, item.Rarity, item.Value));
-    }
+    private static CatalogEntryView ToEntry(ResourceDefinition resource) => new(
+        resource.Key, resource.Kind, resource.Name, resource.AssetKey, resource.DefaultRadiusMeters,
+        resource.DefaultTokens, resource.DefaultPrizeKey);
 
-    private static SpawnView ToView(Spawn spawn, ResourceDefinition resource) => new(
+    private static SpawnView ToView(Spawn spawn, ResourceDefinition resource, int claimCount) => new(
         spawn.Id,
         spawn.ResourceKey,
         resource.Kind,
@@ -218,6 +299,9 @@ public static class AdminWorldEndpoints
         spawn.RadiusMeters,
         spawn.Status,
         spawn.ZoneId,
+        spawn.Tokens,
+        spawn.PrizeKey,
         spawn.CreatedUtc,
-        spawn.PublishedUtc);
+        spawn.PublishedUtc,
+        claimCount);
 }

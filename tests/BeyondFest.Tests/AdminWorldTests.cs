@@ -179,7 +179,7 @@ public sealed class AdminWorldTests(ServerFactory factory) : IClassFixture<Serve
     {
         var admin = await AdminAsync();
         var zone = await ZoneAsync(admin, "chill-zone");
-        var draft = await ReadAsync<SpawnView>(await PlaceAsync(admin, "emerald", Middle(zone.Polygon)));
+        var draft = await ReadAsync<SpawnView>(await PlaceAsync(admin, "coin_bundle", Middle(zone.Polygon)));
 
         var response = await admin.PostAsJsonAsync("/api/admin/spawns/remove", new RemoveSpawnRequest(draft.Id));
         var world = await ReadAsync<AdminWorldResponse>(response);
@@ -232,16 +232,19 @@ public sealed class AdminWorldTests(ServerFactory factory) : IClassFixture<Serve
         Assert.Contains("\"status\":\"Draft\"", json);
         Assert.Contains("\"position\":{\"lat\":", json);
         Assert.Contains("\"kind\":\"Chest\"", json);
-        Assert.Contains("\"rarity\":\"Rare\"", json);
+        Assert.Contains("\"defaultTokens\":20", json);
         Assert.Matches("\"createdUtc\":\"[^\"]+Z\"", json);
         // Written by a bulk update and read back from SQLite: must still say UTC.
         var published = await (await admin.PostAsync("/api/admin/world/publish", null)).Content.ReadAsStringAsync();
         Assert.Matches("\"publishedUtc\":\"[^\"]+Z\"", published);
         var starter = world.Catalog.Single(entry => entry.Key == "chest_starter");
         Assert.Equal(ResourceKind.Chest, starter.Kind);
-        Assert.Equal("coin_bundle", starter.Item!.Key);
-        Assert.Equal(100, starter.Item.Value);
-        Assert.Null(world.Catalog.Single(entry => entry.Key == "npc_dj").Item);
+        Assert.Equal(5, starter.DefaultTokens);
+        Assert.Null(starter.DefaultPrizeKey);
+        Assert.Equal("coffee_voucher", world.Catalog.Single(entry => entry.Key == "chest_sponsor").DefaultPrizeKey);
+        Assert.Equal(0, world.Catalog.Single(entry => entry.Key == "npc_dj").DefaultTokens);
+        Assert.Equal(Catalog.Prizes.Select(prize => prize.Key), world.Prizes.Select(prize => prize.Key));
+        Assert.Equal(new ContentRules(Catalog.MinChestTokens, Catalog.MaxChestTokens), world.Rules);
     }
 
     [Fact]
@@ -275,13 +278,13 @@ public sealed class AdminWorldTests(ServerFactory factory) : IClassFixture<Serve
     public void Every_catalog_resource_is_complete()
     {
         Assert.Equal(Catalog.Resources.Count, Catalog.Resources.Select(resource => resource.Key).Distinct().Count());
-        Assert.Equal(Catalog.Items.Count, Catalog.Items.Select(item => item.Key).Distinct().Count());
-        Assert.All(Catalog.Items, item => Assert.True(item.Value > 0));
         Assert.All(Catalog.Resources, resource =>
         {
             Assert.True(resource.DefaultRadiusMeters > 0);
-            // A chest or a collectible gives exactly one known item; an NPC gives nothing by itself.
-            Assert.Equal(resource.Kind != ResourceKind.Npc, Catalog.FindItem(resource.ItemKey) is not null);
+            // A chest or tokens on the ground give tokens; an NPC gives nothing by itself.
+            Assert.Equal(resource.Kind != ResourceKind.Npc, resource.DefaultTokens > 0);
+            Assert.True(resource.DefaultTokens <= Catalog.MaxChestTokens);
+            Assert.True(resource.DefaultPrizeKey is null || Catalog.FindPrize(resource.DefaultPrizeKey) is not null);
         });
     }
 

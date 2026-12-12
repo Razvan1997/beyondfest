@@ -81,12 +81,15 @@ public static class DatabaseInitializer
 
 public static class DbErrors
 {
-    private const int SqliteConstraint = 19;
+    // SQLite's extended result codes. The plain code (19) also covers foreign keys, CHECKs and
+    // triggers, which are real errors and must not be read as "the row already exists".
+    private const int SqliteConstraintUnique = 2067;
+    private const int SqliteConstraintPrimaryKey = 1555;
 
     /// <summary>
     /// True when a save failed on a UNIQUE or PRIMARY KEY constraint: the row already exists,
     /// so the caller answers with the existing result instead of an error.
     /// </summary>
     public static bool IsUniqueViolation(this DbUpdateException exception) =>
-        exception.InnerException is SqliteException { SqliteErrorCode: SqliteConstraint };
+        exception.InnerException is SqliteException { SqliteExtendedErrorCode: SqliteConstraintUnique or SqliteConstraintPrimaryKey };
 }

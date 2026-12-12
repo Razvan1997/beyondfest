@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Metrics;
+using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
@@ -26,6 +27,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddBeyondFestAuth();
 builder.Services.AddSingleton<WorldNotifier>();
+builder.Services.Configure<GameSettings>(builder.Configuration.GetSection("Game"));
 
 // The connection string is read when the context is first resolved, so tests can override it.
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
@@ -83,6 +85,8 @@ app.MapGet("/health", () => new HealthResponse("ok", version, DateTime.UtcNow))
 app.MapIdentity();
 app.MapWorld();
 app.MapAdminWorld();
+app.MapClaims();
+app.MapInventory();
 app.MapClientLog();
 
 app.MapHub<GameHub>("/hubs/game");

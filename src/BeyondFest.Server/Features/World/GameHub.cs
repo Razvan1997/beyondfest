@@ -13,6 +13,9 @@ public interface IGameClient
 {
     /// <summary>What participants can see on the map has changed.</summary>
     Task WorldChanged();
+
+    /// <summary>Somebody's wealth changed: the leaderboard and the organizer's counters are out of date.</summary>
+    Task LeaderboardChanged();
 }
 
 /// <summary>The realtime channel. Clients only listen; every action goes through the REST API.</summary>
@@ -33,9 +36,12 @@ public sealed class GameHub : Hub<IGameClient>
     }
 }
 
-/// <summary>Tells every connected client of a festival that the published world changed.</summary>
+/// <summary>Tells every connected client of a festival that something changed, after it is saved.</summary>
 public sealed class WorldNotifier(IHubContext<GameHub, IGameClient> hub)
 {
     public Task WorldChangedAsync(Guid festivalId) =>
         hub.Clients.Group(GameHub.FestivalGroup(festivalId)).WorldChanged();
+
+    public Task LeaderboardChangedAsync(Guid festivalId) =>
+        hub.Clients.Group(GameHub.FestivalGroup(festivalId)).LeaderboardChanged();
 }

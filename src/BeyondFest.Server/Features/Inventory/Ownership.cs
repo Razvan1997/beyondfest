@@ -1,0 +1,93 @@
+namespace BeyondFest.Server.Features.Inventory;
+
+/// <summary>
+/// One player took one placed resource. The UNIQUE index on (spawn, player) is what makes it happen
+/// once: a second request, even a simultaneous one, cannot create a second row.
+/// </summary>
+public sealed class SpawnClaim
+{
+    public Guid Id { get; set; }
+
+    public Guid FestivalId { get; set; }
+
+    public Guid SpawnId { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    public DateTime ClaimedUtc { get; set; }
+
+    /// <summary>
+    /// True when the position that unlocked it was chosen on the map ("demo location") and not read
+    /// from the GPS. Kept so the organizer's numbers can say how many claims were simulated.
+    /// The position itself is never stored.
+    /// </summary>
+    public bool ViaDemoLocation { get; set; }
+}
+
+/// <summary>
+/// One entry of what a player owns that counts for wealth: tokens received at once (from a chest,
+/// later from a quest or a duel). A player's wealth is the sum of the values of these rows; there is
+/// no stored score anywhere.
+/// </summary>
+public sealed class InventoryItem
+{
+    public Guid Id { get; set; }
+
+    public Guid FestivalId { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    /// <summary>What it is: the festival's token.</summary>
+    public required string ItemKey { get; set; }
+
+    /// <summary>How many tokens this entry is worth, fixed when it was granted.</summary>
+    public int Value { get; set; }
+
+    /// <summary>The claim that granted it; null when it came from somewhere else (a quest, a duel).</summary>
+    public Guid? ClaimId { get; set; }
+
+    public DateTime AcquiredUtc { get; set; }
+}
+
+/// <summary>How many pieces of a real-world prize the organizer has, and how many were given out.</summary>
+public sealed class PrizeStock
+{
+    public Guid FestivalId { get; set; }
+
+    /// <summary>Key of the prize in the catalog.</summary>
+    public required string PrizeKey { get; set; }
+
+    public int Total { get; set; }
+
+    /// <summary>Only ever raised by a conditional update that checks it is still below <see cref="Total"/>.</summary>
+    public int Granted { get; set; }
+}
+
+/// <summary>
+/// One real-world prize won by a player, to be picked up once. Prizes live apart from the inventory:
+/// they are not counted in tokens, so they never add to wealth.
+/// </summary>
+public sealed class PrizeGrant
+{
+    public Guid Id { get; set; }
+
+    public Guid FestivalId { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    public required string PrizeKey { get; set; }
+
+    /// <summary>The claim that won it (UNIQUE: a claim gives at most one prize); null for a quest reward.</summary>
+    public Guid? ClaimId { get; set; }
+
+    /// <summary>
+    /// The one-time code the staff checks at pick-up. Unique in the festival. It is not part of any
+    /// response yet: it is shown only inside the pick-up zone (slice <c>prize-pickup</c>).
+    /// </summary>
+    public required string PickupCode { get; set; }
+
+    public DateTime GrantedUtc { get; set; }
+
+    /// <summary>Set when the organizer's staff hands the prize over.</summary>
+    public DateTime? PickedUpUtc { get; set; }
+}

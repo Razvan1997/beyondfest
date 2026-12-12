@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using BeyondFest.Server.Data;
+using BeyondFest.Server.Features.Inventory;
 using Microsoft.EntityFrameworkCore;
 
 namespace BeyondFest.Server.Features.World;
@@ -55,6 +56,27 @@ public static class FestivalSeed
     /// laid out again around it; players and everything they own are left untouched.
     /// </summary>
     public static void Apply(AppDbContext db, LatLng center)
+    {
+        ApplyFestival(db, center);
+        ApplyPrizeStock(db);
+    }
+
+    /// <summary>
+    /// Adds the stock of each catalog prize when it is missing. An existing row is never rewritten:
+    /// restarting the server must not refill what was already given out.
+    /// </summary>
+    private static void ApplyPrizeStock(AppDbContext db)
+    {
+        var existing = db.PrizeStocks.Where(stock => stock.FestivalId == FestivalId).Select(stock => stock.PrizeKey).ToHashSet();
+        foreach (var prize in Catalog.Prizes.Where(prize => !existing.Contains(prize.Key)))
+        {
+            db.PrizeStocks.Add(new PrizeStock { FestivalId = FestivalId, PrizeKey = prize.Key, Total = prize.Stock, Granted = 0 });
+        }
+
+        db.SaveChanges();
+    }
+
+    private static void ApplyFestival(AppDbContext db, LatLng center)
     {
         var festival = db.Festivals.Include(f => f.Zones).SingleOrDefault(f => f.Id == FestivalId);
         if (festival is null)

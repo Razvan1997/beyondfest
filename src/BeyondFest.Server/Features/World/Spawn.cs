@@ -29,6 +29,15 @@ public sealed class Spawn
     /// <summary>How close a player must be to interact with it.</summary>
     public int RadiusMeters { get; set; }
 
+    /// <summary>
+    /// How many tokens it gives to each player who takes it. For a chest the organizer chooses it
+    /// when placing; an NPC gives none.
+    /// </summary>
+    public int Tokens { get; set; }
+
+    /// <summary>Key of the real-world prize it also gives while stock lasts, or null.</summary>
+    public string? PrizeKey { get; set; }
+
     public SpawnStatus Status { get; set; }
 
     /// <summary>The zone the position fell in when it was placed.</summary>
