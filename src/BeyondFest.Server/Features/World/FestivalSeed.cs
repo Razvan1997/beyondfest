@@ -36,6 +36,9 @@ public static class FestivalSeed
 
     private sealed record ZoneLayout(string Key, string Name, ZoneKind Kind, (double East, double North)[] Corners);
 
+    /// <summary>True for the zones the festival comes with. The prepared scenarios name them by key, so they are never removed.</summary>
+    public static bool IsPreparedZone(string key) => Layout.Any(layout => layout.Key == key);
+
     /// <summary>
     /// The site outline, in metres east and north of the centre. Zones are at least 40 m wide:
     /// a phone's position is often 20 m off, more so indoors.

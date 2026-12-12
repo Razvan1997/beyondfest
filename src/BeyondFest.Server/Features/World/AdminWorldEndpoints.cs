@@ -62,6 +62,7 @@ public sealed record WorldStats(int Players, int Claims, int DemoLocationClaims,
 /// <summary>
 /// The editable world: everything, including zones that are switched off and unpublished drafts.
 /// <c>Announcements</c>: every announcement pinned on the map, also the ones not shown yet or no longer shown.
+/// <c>ZoneRules</c>: the limits a drawn zone must keep.
 /// </summary>
 public sealed record AdminWorldResponse(
     FestivalView Festival,
@@ -75,7 +76,8 @@ public sealed record AdminWorldResponse(
     DateTime ServerUtc,
     ClaimLimitRules ClaimLimits,
     IReadOnlyList<AnnouncementView> Announcements,
-    AnnouncementRules AnnouncementRules);
+    AnnouncementRules AnnouncementRules,
+    ZoneRules ZoneRules);
 
 /// <summary>
 /// What the organizer puts in a chest: how many tokens and, optionally, one prize of the catalog.
@@ -358,7 +360,8 @@ public static class AdminWorldEndpoints
             time.GetUtcNow().UtcDateTime,
             new ClaimLimitRules(Catalog.MinChestClaims, Catalog.MaxChestClaims),
             (await AnnouncementEndpoints.LoadAsync(db, festival.Id, cancellation)).Select(AnnouncementEndpoints.ToView).ToList(),
-            new AnnouncementRules(Announcement.MaxTextLength));
+            new AnnouncementRules(Announcement.MaxTextLength),
+            AdminZoneEndpoints.Rules);
     }
 
     private static CatalogEntryView ToEntry(ResourceDefinition resource) => new(

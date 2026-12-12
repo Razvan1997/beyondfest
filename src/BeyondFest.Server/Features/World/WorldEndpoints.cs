@@ -17,7 +17,12 @@ public sealed record FestivalView(
     IReadOnlyList<LatLng> Perimeter);
 
 /// <summary>A zone as a polygon: an ordered list of named lat/lng points (WGS84).</summary>
-public sealed record ZoneView(Guid Id, string Key, string Name, ZoneKind Kind, bool IsActive, IReadOnlyList<LatLng> Polygon);
+/// <summary>
+/// A zone of the festival. <c>Prepared</c>: it came with the festival (the prepared scenarios name
+/// it by key), so the organizer can rename, redraw or switch it off but not remove it.
+/// </summary>
+public sealed record ZoneView(
+    Guid Id, string Key, string Name, ZoneKind Kind, bool IsActive, IReadOnlyList<LatLng> Polygon, bool Prepared = false);
 
 /// <summary>
 /// A published resource on the map, as a participant sees it. <c>ClaimedByMe</c> is true when the
@@ -137,7 +142,8 @@ public static class WorldEndpoints
 
     public static List<ZoneView> ToViews(IEnumerable<Zone> zones) => zones
         .OrderBy(zone => zone.SortOrder)
-        .Select(zone => new ZoneView(zone.Id, zone.Key, zone.Name, zone.Kind, zone.IsActive, zone.Polygon))
+        .Select(zone => new ZoneView(
+            zone.Id, zone.Key, zone.Name, zone.Kind, zone.IsActive, zone.Polygon, FestivalSeed.IsPreparedZone(zone.Key)))
         .ToList();
 
     /// <summary>Null when the placed resource is no longer in the catalog: such a row is simply not shown.</summary>

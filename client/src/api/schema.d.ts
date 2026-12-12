@@ -308,6 +308,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/zones/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UpdateZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/zones/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemoveZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/announcements": {
         parameters: {
             query?: never;
@@ -628,6 +676,7 @@ export interface components {
             claimLimits: components["schemas"]["ClaimLimitRules"];
             announcements: components["schemas"]["AnnouncementView"][];
             announcementRules: components["schemas"]["AnnouncementRules"];
+            zoneRules: components["schemas"]["ZoneRules"];
         };
         AnnouncementRules: {
             /** Format: int32 */
@@ -653,7 +702,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided" | "ZoneInvalid" | "ZoneNotFound" | "ZoneInUse";
         AvatarChoice: {
             key: string;
             name: string;
@@ -743,6 +792,11 @@ export interface components {
         CreateExchangeRequest: {
             offers: components["schemas"]["ExchangeOfferPick"][];
             prizeGrantIds: string[];
+        };
+        CreateZoneRequest: {
+            name: string;
+            kind: components["schemas"]["ZoneKind"];
+            polygon: components["schemas"]["LatLng"][];
         };
         DraftDecisionRequest: {
             /** Format: uuid */
@@ -1121,6 +1175,10 @@ export interface components {
             /** Format: uuid */
             spawnId: string;
         };
+        RemoveZoneRequest: {
+            /** Format: uuid */
+            zoneId: string;
+        };
         /** @enum {unknown} */
         ResourceKind: "Chest" | "Collectible" | "Npc";
         SaveOfferRequest: {
@@ -1211,6 +1269,14 @@ export interface components {
         };
         /** @enum {unknown} */
         TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
+        UpdateZoneRequest: {
+            /** Format: uuid */
+            zoneId: string;
+            name?: null | string;
+            kind?: null | components["schemas"]["ZoneKind"];
+            isActive?: null | boolean;
+            polygon?: null | components["schemas"]["LatLng"][];
+        };
         WorldResponse: {
             festival: components["schemas"]["FestivalView"];
             zones: components["schemas"]["ZoneView"][];
@@ -1233,6 +1299,16 @@ export interface components {
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
+        ZoneRules: {
+            /** Format: int32 */
+            minPoints: number;
+            /** Format: int32 */
+            maxPoints: number;
+            /** Format: int32 */
+            maxNameLength: number;
+            /** Format: int32 */
+            minAreaSquareMeters: number;
+        };
         ZoneView: {
             /** Format: uuid */
             id: string;
@@ -1241,6 +1317,8 @@ export interface components {
             kind: components["schemas"]["ZoneKind"];
             isActive: boolean;
             polygon: components["schemas"]["LatLng"][];
+            /** @default false */
+            prepared: boolean;
         };
     };
     responses: never;
@@ -1842,6 +1920,141 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CreateZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UpdateZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

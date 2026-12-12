@@ -44,6 +44,9 @@ public enum ApiErrorCode
     ExchangePrizeUnavailable,
     ExchangeNotFound,
     ExchangeAlreadyDecided,
+    ZoneInvalid,
+    ZoneNotFound,
+    ZoneInUse,
 }
 
 /// <summary>
