@@ -59,6 +59,8 @@ public enum ApiErrorCode
     ZoneInvalid,
     ZoneNotFound,
     ZoneInUse,
+    WaveInvalid,
+    WaveNotFound,
 }
 
 /// <summary>

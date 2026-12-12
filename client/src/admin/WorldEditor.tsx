@@ -42,6 +42,8 @@ import {
   type SpawnStatus,
 } from '@/shared/world'
 import { NpcMission } from './gamemaster/NpcMissionSheet'
+import CrowdPanel from './crowd/CrowdPanel'
+import { heatByZone, useCrowd } from './crowd/crowd'
 
 // The participant's map, the very same component: the organizer sees the festival as the public does.
 // The map library is heavy, so it loads when the map is shown.
@@ -110,6 +112,9 @@ export default function WorldEditor() {
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: WORLD_KEY }), [queryClient])
   // The same snapshot carries the counters, so a saved claim refreshes it too.
   const live = useGameHub('admin', { worldChanged: refresh, leaderboardChanged: refresh })
+  // How many festival-goers are in each zone right now, and the waves sent ("Trimite publicul aici").
+  const crowd = useCrowd()
+  const [crowdOnPhone, setCrowdOnPhone] = useState(false)
 
   const [tab, setTab] = useState<ResourceKind>('Chest')
   const [placingKey, setPlacingKey] = useState<string | null>(null)
@@ -550,6 +555,8 @@ export default function WorldEditor() {
   const mapProps = {
     festival,
     zones,
+    // The live crowd, as a tint and a count on each zone; not while an outline is being drawn.
+    crowd: zoning ? undefined : heatByZone(crowd.data),
     // Under a chest with rules the map writes its hour and how many opened it.
     spawns: spawns.map((spawn) => ({ ...spawn, note: organizerNote(spawn, festival.timeZoneId) })),
     selectedId,
@@ -880,8 +887,23 @@ export default function WorldEditor() {
             </button>
           )}
 
+          {/* "Mulțimea acum": on a computer always at the map's top left; on a phone opened from its chip. */}
+          {!placing && !announcing && !zoning && (
+            <div className="pointer-events-none absolute top-3 bottom-44 left-3 z-[1000] hidden lg:flex lg:flex-col">
+              <CrowdPanel crowd={crowd.data} failed={crowd.isError} onNotice={setNotice} timeZoneId={festival.timeZoneId} zones={zones} />
+            </div>
+          )}
+          {crowdOnPhone && !placing && !announcing && !zoning && (
+            <div className="pointer-events-none absolute inset-x-3 top-12 bottom-20 z-[1001] flex flex-col lg:hidden">
+              <CrowdPanel crowd={crowd.data} failed={crowd.isError} onNotice={setNotice} timeZoneId={festival.timeZoneId} zones={zones} />
+            </div>
+          )}
+
           {/* Phone: the counters, in one row that scrolls sideways over the map. */}
           <div className="bf-we-chips absolute inset-x-0 top-0 z-[1000] flex gap-2 overflow-x-auto px-3 py-2 lg:hidden">
+            <Chip onClick={() => setCrowdOnPhone((open) => !open)}>
+              Mulțimea <Count value={crowd.data?.total ?? 0} />
+            </Chip>
             <Chip onClick={() => openLeft('more')} tone="warn">
               Locație demo
             </Chip>

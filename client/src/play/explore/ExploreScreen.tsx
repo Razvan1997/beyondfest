@@ -9,6 +9,7 @@ import { NpcTalk } from '@/play/quests/NpcTalk'
 import { nextMissionTarget, useQuests } from '@/play/quests/quests'
 import { reportClientEvent } from '@/shared/clientLog'
 import { PrimaryButton } from '@/shared/ui'
+import NewsBanner from '@/play/NewsBanner'
 import { resourceKindLabel, type Festival, type MapSpawn } from '@/shared/world'
 import type { Zone } from '@/shared/zones'
 import {
@@ -574,6 +575,8 @@ export default function ExploreScreen({
 
       {overFloor
         ? createPortal(
+            <>
+            <NewsBanner />
             <FloorHud
               ahead={ahead}
               auto={Boolean(aim?.offset)}
@@ -592,7 +595,8 @@ export default function ExploreScreen({
               spawn={spawn}
             >
               {targetPanel}
-            </FloorHud>,
+            </FloorHud>
+            </>,
             overFloor,
           )
         : reward}
@@ -879,7 +883,7 @@ function gpsText(location: PlayerLocation): string {
   if (location.gps === 'denied') return 'Locația e blocată în browser. Poți folosi locația demo.'
   if (location.gps === 'unavailable') return 'Nu primim poziția de la telefon. Poți folosi locația demo.'
   if (location.gps === 'unsupported') return 'Acest browser nu ne dă poziția. Poți folosi locația demo.'
-  return 'Nu știm încă unde ești, deci nu îți putem arăta drumul.'
+  return 'Nu știm încă unde ești, deci nu îți putem arăta drumul. Organizatorul vede doar câți sunteți în fiecare zonă, nu cine.'
 }
 
 type GuideProps = { spawn: MapSpawn; location: PlayerLocation; onOpenMap: () => void }

@@ -1,0 +1,60 @@
+using System.Collections.Concurrent;
+
+namespace BeyondFest.Server.Features.Crowd;
+
+/// <summary>
+/// One "Trimite publicul aici": chests and an announcement put in a zone at one moment, and how many
+/// participants were in that zone at that moment. The chests and the announcement are ordinary rows
+/// of the database; this record only ties them together for the organizer's card.
+/// </summary>
+public sealed record Wave(
+    Guid Id,
+    Guid FestivalId,
+    Guid ZoneId,
+    DateTime StartedUtc,
+    IReadOnlyList<Guid> SpawnIds,
+    Guid AnnouncementId,
+    int ActiveBefore,
+    int Tokens,
+    int ClaimsPerChest,
+    DateTime? StoppedUtc = null);
+
+/// <summary>
+/// The waves of the last hours, in memory. A restart forgets the cards (not the chests, which stay on
+/// the map as ordinary chests): the "before" count they compare with was in memory too.
+/// </summary>
+public sealed class WaveLog
+{
+    /// <summary>The cards an organizer sees; older waves drop off.</summary>
+    public const int Kept = 12;
+
+    private readonly ConcurrentDictionary<Guid, Wave> _waves = new();
+
+    public void Add(Wave wave)
+    {
+        _waves[wave.Id] = wave;
+        foreach (var old in _waves.Values.Where(w => w.FestivalId == wave.FestivalId).OrderByDescending(w => w.StartedUtc).Skip(Kept))
+        {
+            _waves.TryRemove(old.Id, out _);
+        }
+    }
+
+    public Wave? Find(Guid festivalId, Guid waveId) =>
+        _waves.TryGetValue(waveId, out var wave) && wave.FestivalId == festivalId ? wave : null;
+
+    /// <summary>Marks the wave stopped; returns false when it was stopped already (or is unknown).</summary>
+    public bool Stop(Guid waveId, DateTime now)
+    {
+        while (_waves.TryGetValue(waveId, out var wave))
+        {
+            if (wave.StoppedUtc is not null) return false;
+            if (_waves.TryUpdate(waveId, wave with { StoppedUtc = now }, wave)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The festival's waves, newest first.</summary>
+    public IReadOnlyList<Wave> Of(Guid festivalId) =>
+        _waves.Values.Where(w => w.FestivalId == festivalId).OrderByDescending(w => w.StartedUtc).ToList();
+}

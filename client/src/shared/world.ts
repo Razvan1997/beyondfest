@@ -83,6 +83,11 @@ export type WorldMapProps = {
    * closes it. Only the festival's own map can do this, not the simple one.
    */
   drawing?: boolean
+  /**
+   * Organizer: the live crowd per zone id: how many festival-goers with the app open are there (null:
+   * some, under the anonymity threshold), how many on a demo location, and how warm the zone's tint is (0–1).
+   */
+  crowd?: Record<string, { active: number | null; demo: number; level: number }>
   /** Organizer, while drawing: the corners placed so far, in order. */
   draftCorners?: LatLng[]
   /** Organizer, while drawing: a click on the map adds a corner here. */

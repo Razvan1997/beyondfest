@@ -141,6 +141,7 @@ export default function PlayMap({
   onMapClick,
   onSelect,
   onAnnouncement,
+  crowd,
   draftCorners,
   onCornerAdd,
   onDraftClose,
@@ -163,6 +164,8 @@ export default function PlayMap({
   const selected = spawns.find((spawn) => spawn.id === selectedId)
   // As text, so a parent that builds the outline anew on every render does not redraw it.
   const outlineKey = outline ? JSON.stringify(outline) : ''
+  // Only the tint of each zone, as text, so the counts refreshing every few seconds redraw the zones only when a tint changes.
+  const heatKey = crowd ? JSON.stringify(Object.fromEntries(Object.entries(crowd).map(([id, zone]) => [id, Math.round(zone.level * 20) / 20]))) : ''
 
   // Built from plain numbers, so a parent that re-renders does not redraw the map for nothing.
   const reachLat = selected?.position.lat
@@ -180,7 +183,7 @@ export default function PlayMap({
     () => ({
       veil: veilData(festival),
       perimeter: perimeterData(festival),
-      zones: zonesData(zones),
+      zones: zonesData(zones, heatKey ? (JSON.parse(heatKey) as Record<string, number>) : undefined),
       reach: reachData(
         reachLat === undefined || reachLng === undefined || reachRadius === undefined
           ? undefined
@@ -198,7 +201,7 @@ export default function PlayMap({
           : { from: { lat: routeFromLat, lng: routeFromLng }, to: { lat: routeToLat, lng: routeToLng } },
       ),
     }),
-    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey, routeFromLat, routeFromLng, routeToLat, routeToLng],
+    [festival, zones, heatKey, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey, routeFromLat, routeFromLng, routeToLat, routeToLng],
   )
 
   // The map is created once per festival; what changes later reaches it through these.
@@ -621,6 +624,13 @@ export default function PlayMap({
               const art = landmarkArt(zone)
               return art && zone.isActive ? <Landmark art={art} key={zone.id} map={map} polygon={zone.polygon} /> : null
             })}
+          {/* Organizer: how many festival-goers are in each zone right now. */}
+          {!mini &&
+            crowd &&
+            zones.map((zone) => {
+              const count = crowd[zone.id]
+              return count && zone.isActive ? <CrowdBadge count={count} key={`crowd-${zone.id}`} map={map} polygon={zone.polygon} /> : null
+            })}
           {me && <MeMarker look={meLook ?? null} map={map} me={me} mini={mini} />}
           {/* The organizer's announcements stand under the resources, so a bubble never hides something to take.
               The corner map of the camera view does not show them. */}
@@ -889,6 +899,33 @@ function CornerHandle({
 }
 
 /** How long a finger rests on a resource before it lifts off to be moved, and how far it may slip meanwhile. */
+/**
+ * Organizer: the live count of one zone, a little south of its middle (the landmark sits north of it):
+ * a people sign and the number, warmer as the zone fills; "<N" when under the anonymity threshold.
+ */
+function CrowdBadge({ map, polygon, count }: { map: MapLibreMap; polygon: LatLng[]; count: { active: number | null; demo: number; level: number } }) {
+  const key = JSON.stringify(polygon)
+  const spot = useMemo(() => {
+    const ring = JSON.parse(key) as LatLng[]
+    const centre = outlineMiddle(ring)
+    const south = ring.reduce((best, point) => (point.lat < best.lat ? point : best), ring[0])
+    return { lat: centre.lat + (south.lat - centre.lat) * 0.55, lng: centre.lng + (south.lng - centre.lng) * 0.55 }
+  }, [key])
+  const hot = count.active !== null && count.level >= 0.6
+  return (
+    <MapMarker anchor="center" layer={1} map={map} position={spot}>
+      <span aria-label={count.active === null ? 'Sub pragul de anonimat' : `${count.active} festivalieri`} className="bf-crowd" data-hot={hot} data-zero={count.active === 0}>
+        <svg aria-hidden fill="none" height="14" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24" width="14">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <span>{count.active === null ? 'puțini' : count.active}</span>
+      </span>
+    </MapMarker>
+  )
+}
+
 /** A click this close to the first corner (in pixels) closes the outline being drawn. */
 const CLOSE_ON_FIRST_PX = 16
 

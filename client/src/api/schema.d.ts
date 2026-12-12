@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/crowd/here": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReportCrowdSample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/duels/current": {
         parameters: {
             query?: never;
@@ -542,6 +558,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["RemoveAnnouncement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/crowd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminCrowd"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/crowd/waves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StartWave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/crowd/waves/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StopWave"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1030,7 +1094,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid" | "QuestionInUse" | "ZoneInvalid" | "ZoneNotFound" | "ZoneInUse";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "OfferNotFound" | "OfferInvalid" | "OfferOutOfStock" | "ExchangeEmpty" | "ExchangeInvalid" | "ExchangePending" | "ExchangeNotEnoughTokens" | "ExchangePrizeUnavailable" | "ExchangeNotFound" | "ExchangeAlreadyDecided" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid" | "QuestionInUse" | "ZoneInvalid" | "ZoneNotFound" | "ZoneInUse" | "WaveInvalid" | "WaveNotFound";
         AvatarChoice: {
             key: string;
             name: string;
@@ -1135,6 +1199,27 @@ export interface components {
             name: string;
             kind: components["schemas"]["ZoneKind"];
             polygon: components["schemas"]["LatLng"][];
+        };
+        CrowdSampleRequest: {
+            position: components["schemas"]["PositionSample"];
+        };
+        CrowdView: {
+            /** Format: int32 */
+            windowSeconds: number;
+            /** Format: int32 */
+            anonymityThreshold: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            totalDemo: number;
+            /** Format: int32 */
+            hidden: number;
+            /** Format: int32 */
+            betweenZones: null | number;
+            zones: components["schemas"]["ZoneCrowdView"][];
+            waves: components["schemas"]["WaveView"][];
+            /** Format: date-time */
+            serverUtc: string;
         };
         CurrentDuelResponse: {
             duel: null | components["schemas"]["DuelView"];
@@ -1813,6 +1898,30 @@ export interface components {
             /** Format: date-time */
             decidedUtc: null | string;
         };
+        StartWaveRequest: {
+            /** Format: uuid */
+            zoneId: string;
+            /**
+             * Format: int32
+             * @default 3
+             */
+            chests: number;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            tokens: number;
+            /**
+             * Format: int32
+             * @default 3
+             */
+            claimsPerChest: number;
+            text?: null | string;
+        };
+        StopWaveRequest: {
+            /** Format: uuid */
+            waveId: string;
+        };
         /** @enum {unknown} */
         TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
         UpdateQuestionRequest: {
@@ -1832,6 +1941,36 @@ export interface components {
             kind?: null | components["schemas"]["ZoneKind"];
             isActive?: null | boolean;
             polygon?: null | components["schemas"]["LatLng"][];
+        };
+        WaveView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            zoneId: string;
+            zoneName: string;
+            /** Format: date-time */
+            startedUtc: string;
+            /** Format: int32 */
+            chests: number;
+            /** Format: int32 */
+            tokens: number;
+            /** Format: int32 */
+            claimsPerChest: number;
+            /** Format: int32 */
+            opened: number;
+            /** Format: int32 */
+            players: number;
+            /** Format: int32 */
+            openedViaDemo: number;
+            /** Format: int32 */
+            firstOpenSeconds: null | number;
+            /** Format: int32 */
+            activeBefore: null | number;
+            /** Format: int32 */
+            activeNow: null | number;
+            running: boolean;
+            /** Format: date-time */
+            stoppedUtc: null | string;
         };
         WorldResponse: {
             festival: components["schemas"]["FestivalView"];
@@ -1881,6 +2020,14 @@ export interface components {
             /** @default true */
             differentOpponents: boolean;
             onlyAgainst?: null | string[];
+        };
+        ZoneCrowdView: {
+            /** Format: uuid */
+            zoneId: string;
+            /** Format: int32 */
+            active: null | number;
+            /** Format: int32 */
+            demo: number;
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
@@ -2336,6 +2483,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["QuestsResponse"];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReportCrowdSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrowdSampleRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -3118,6 +3296,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetAdminCrowd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrowdView"];
+                };
+            };
+        };
+    };
+    StartWave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartWaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrowdView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    StopWave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopWaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrowdView"];
                 };
             };
             /** @description Not Found */

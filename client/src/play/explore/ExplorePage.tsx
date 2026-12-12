@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { apiGet, describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
 import JoinPage from '@/play/JoinPage'
@@ -12,6 +12,8 @@ import { useSession, withSession } from '@/shared/session'
 import { PrimaryButton } from '@/shared/ui'
 import ExploreScreen from './ExploreScreen'
 import { useQuestPositionReporter } from '@/play/quests/questPosition'
+import { noteAnnouncements, useCrowdReporter } from '@/play/crowd'
+import NewsBanner from '@/play/NewsBanner'
 
 const MapScreen = lazy(() => import('@/play/map/MapScreen'))
 
@@ -45,6 +47,8 @@ function Explore() {
   const location = usePlayerLocation(world.data?.festival)
   // Presence and steps quests move only with the positions the server receives while this screen is open.
   useQuestPositionReporter(location)
+  useCrowdReporter(location)
+  useEffect(() => noteAnnouncements(world.data?.announcements), [world.data])
 
   const [targetId, setTargetId] = useState<string | null>(null)
   const [pocket, setPocket] = useState<PocketTab | null>(null)
@@ -63,6 +67,7 @@ function Explore() {
   if (mapOpen) {
     return (
       <Suspense fallback={<main className="flex h-dvh items-center justify-center text-sm text-muted-foreground">Se încarcă harta…</main>}>
+        <NewsBanner />
         <MapScreen
           actions={
             <PrimaryButton onClick={() => setMapOpen(false)} type="button">
@@ -81,6 +86,7 @@ function Explore() {
 
   return (
     <>
+      <NewsBanner />
       <ExploreScreen
         festival={world.data.festival}
         // On this address the AR floor mode is offered, so it can be tried on the demo phone.

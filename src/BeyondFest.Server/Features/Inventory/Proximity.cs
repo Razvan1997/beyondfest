@@ -13,6 +13,12 @@ public sealed class GameSettings
     /// demo festival, where it is labelled in the interface; a real event turns it off.
     /// </summary>
     public bool AllowDemoLocation { get; set; } = true;
+
+    /// <summary>
+    /// The organizer sees how many participants are in a zone only from this many up; fewer show as
+    /// "sub N". 1 for the demo festival (two phones at a table); a real event sets 5 or more.
+    /// </summary>
+    public int CrowdAnonymityThreshold { get; set; } = 1;
 }
 
 /// <summary>

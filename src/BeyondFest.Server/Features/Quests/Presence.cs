@@ -174,6 +174,7 @@ public static class QuestPositions
         PresenceTracker presence,
         StepTracker steps,
         WorldNotifier notifier,
+        Crowd.CrowdTracker crowd,
         CancellationToken cancellation)
     {
         if (user.PlayerId() is not { } playerId || user.FestivalId() is not { } festivalId)
@@ -217,6 +218,17 @@ public static class QuestPositions
             var point = new LatLng(sample.Lat, sample.Lng);
             var inFestival = Geo.IsInside(point, festival.Perimeter);
             var inForbidden = festival.Zones.Any(z => z.IsActive && z.Kind == ZoneKind.Forbidden && Geo.IsInside(point, z.Polygon));
+
+            // The same sample also counts toward the organizer's crowd view: only its zone is kept.
+            if (inFestival)
+            {
+                var here = festival.Zones.Where(z => z.IsActive).OrderBy(z => z.SortOrder).FirstOrDefault(z => Geo.IsInside(point, z.Polygon));
+                crowd.Observe(playerId, festivalId, here?.Id, sample.IsDemo, now);
+            }
+            else
+            {
+                crowd.Forget(playerId);
+            }
 
             foreach (var row in mine.Where(row => row.Quest.ObjectiveKind == ObjectiveKind.Attend))
             {

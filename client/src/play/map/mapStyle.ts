@@ -102,11 +102,12 @@ export function perimeterData(festival: Festival): Collection {
   ])
 }
 
-export function zonesData(zones: Zone[]): Collection {
+export function zonesData(zones: Zone[], heat?: Record<string, number>): Collection {
   return collection(
     zones.map((zone) => ({
       type: 'Feature',
-      properties: { id: zone.id, name: zone.name, forbidden: zone.kind === 'Forbidden', active: zone.isActive },
+      // `heat`: the organizer's live crowd, 0–1; -1 where there is none to show (every participant's map).
+      properties: { id: zone.id, name: zone.name, forbidden: zone.kind === 'Forbidden', active: zone.isActive, heat: heat?.[zone.id] ?? -1 },
       geometry: { type: 'Polygon', coordinates: [closedRing(zone.polygon)] },
     })),
   )
@@ -329,8 +330,16 @@ function layers(): unknown[] {
       type: 'fill',
       source: overlaySources.zones,
       paint: {
-        'fill-color': ['case', forbidden, p.forbidden, p.zone],
-        'fill-opacity': ['case', ['!', active], 0.06, forbidden, 0.22, 0.17],
+        // On the organizer's map a zone warms up with the crowd in it: lime when quiet, amber, then orange when full.
+        'fill-color': [
+          'case',
+          forbidden,
+          p.forbidden,
+          ['>=', ['get', 'heat'], 0],
+          ['interpolate', ['linear'], ['get', 'heat'], 0, p.zone, 0.5, '#f5c451', 1, '#ff6a3d'],
+          p.zone,
+        ],
+        'fill-opacity': ['case', ['!', active], 0.06, forbidden, 0.22, ['>', ['get', 'heat'], 0], ['+', 0.22, ['*', 0.38, ['get', 'heat']]], 0.17],
       },
     },
     {

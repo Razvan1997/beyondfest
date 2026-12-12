@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
@@ -25,6 +25,8 @@ import { QuestButton, QuestSheet } from '@/play/quests/QuestSheet'
 import { clearSession, useSession, withSession } from '@/shared/session'
 import { PrimaryButton, Wordmark } from '@/shared/ui'
 import { useQuestPositionReporter } from '@/play/quests/questPosition'
+import { noteAnnouncements, useCrowdReporter } from '@/play/crowd'
+import NewsBanner from '@/play/NewsBanner'
 
 /** Participant entry: the join screen until there is a session, then the festival. */
 export default function PlayHome() {
@@ -85,6 +87,10 @@ function Festival() {
   const location = usePlayerLocation(world.data?.festival)
   // Presence and steps quests move only with the positions the server receives while this screen is open.
   useQuestPositionReporter(location)
+  // The organizer's live crowd view: only the zone this phone is in reaches the server.
+  useCrowdReporter(location)
+  // A new announcement (a wave of chests, a set about to start) is said across the screen, with a buzz.
+  useEffect(() => noteAnnouncements(world.data?.announcements), [world.data])
   const spawns = useMemo(() => toMapSpawns(world.data), [world.data])
 
   const [view, setView] = useState<'camera' | 'map'>('camera')
@@ -140,6 +146,7 @@ function Festival() {
 
   return (
     <>
+      <NewsBanner />
       {view === 'camera' ? (
         <ExploreScreen
           avatar={me.data?.avatar ? <AvatarPortrait look={me.data.avatar} size={40} /> : undefined}
