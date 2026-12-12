@@ -8,12 +8,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BeyondFest.Server.Features.Quests;
 
-/// <summary>The limits the validator enforces on a quest draft.</summary>
-public sealed record QuestRules(int MinRewardTokens, int MaxRewardTokens, int MaxTargets, int MaxWindowHours);
+/// <summary>
+/// The limits the validator enforces on a quest draft, and how long the texts of a mission written
+/// by the organizer may be.
+/// </summary>
+public sealed record QuestRules(
+    int MinRewardTokens, int MaxRewardTokens, int MaxTargets, int MaxWindowHours, int MaxTitleLength, int MaxDialogueLength);
 
 /// <summary>
 /// A quest proposal as the organizer sees it: the content, the names behind its keys and the
 /// validator's verdict as it stands now (<c>Problems</c> empty: it can be approved).
+/// <c>Source</c> says who wrote it: a prepared scenario (then <c>ScenarioId</c> names it) or the organizer.
 /// </summary>
 public sealed record QuestDraftView(
     Guid Id,
@@ -27,7 +32,8 @@ public sealed record QuestDraftView(
     string? RewardPrizeName,
     IReadOnlyList<DraftProblem> Problems,
     DateTime CreatedUtc,
-    DateTime? DecidedUtc);
+    DateTime? DecidedUtc,
+    DraftSource Source);
 
 /// <summary>A published quest with its live numbers, counted from the saved rows when read.</summary>
 public sealed record AdminQuestView(
@@ -46,7 +52,8 @@ public sealed record AdminQuestView(
     DateTime EndsUtc,
     DateTime PublishedUtc,
     int Accepted,
-    int Completed);
+    int Completed,
+    DraftSource Source);
 
 /// <summary>
 /// Everything the Game Master panel shows. <c>Mode</c> says how drafts are produced
@@ -78,6 +85,7 @@ public static class AdminQuestEndpoints
 
         admin.MapGet("/quests", GetQuests).WithName("GetAdminQuests");
         admin.MapPost("/quest-drafts", GenerateDraft).WithName("GenerateQuestDraft");
+        admin.MapPost("/quest-drafts/manual", OrganizerDrafts.Write).WithName("WriteQuestDraft");
         admin.MapPost("/quest-drafts/approve", ApproveDraft).WithName("ApproveQuestDraft");
         admin.MapPost("/quest-drafts/reject", RejectDraft).WithName("RejectQuestDraft");
     }
@@ -379,16 +387,19 @@ public static class AdminQuestEndpoints
                 quest.EndsUtc,
                 quest.PublishedUtc,
                 accepted.GetValueOrDefault(quest.Id),
-                completed.GetValueOrDefault(quest.Id))).ToList(),
+                completed.GetValueOrDefault(quest.Id),
+                OrganizerDrafts.SourceOf(quest.ScenarioId))).ToList(),
             new QuestRules(
                 QuestDraftValidator.MinRewardTokens,
                 QuestDraftValidator.MaxRewardTokens,
                 QuestDraftValidator.MaxTargets,
-                (int)QuestDraftValidator.MaxWindow.TotalHours),
+                (int)QuestDraftValidator.MaxWindow.TotalHours,
+                OrganizerDrafts.MaxTitleLength,
+                OrganizerDrafts.MaxDialogueLength),
             now);
     }
 
-    private static QuestDraftView ToView(QuestDraft draft, Festival festival, DraftWorld world)
+    internal static QuestDraftView ToView(QuestDraft draft, Festival festival, DraftWorld world)
     {
         var content = QuestDrafts.Read(draft.ContentJson);
 
@@ -407,6 +418,7 @@ public static class AdminQuestEndpoints
             Catalog.FindPrize(content.Reward.PrizeKey)?.Name,
             problems,
             draft.CreatedUtc,
-            draft.DecidedUtc);
+            draft.DecidedUtc,
+            OrganizerDrafts.SourceOf(draft.ScenarioId));
     }
 }

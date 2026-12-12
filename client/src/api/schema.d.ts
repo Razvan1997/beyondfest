@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/quest-drafts/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WriteQuestDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/quest-drafts/approve": {
         parameters: {
             query?: never;
@@ -612,6 +628,7 @@ export interface components {
             accepted: number;
             /** Format: int32 */
             completed: number;
+            source: components["schemas"]["DraftSource"];
         };
         AdminWorldResponse: {
             festival: components["schemas"]["FestivalView"];
@@ -767,6 +784,8 @@ export interface components {
             tokens: number;
             prizeKey?: null | string;
         };
+        /** @enum {unknown} */
+        DraftSource: "Scenario" | "Organizer";
         /** @enum {unknown} */
         DraftStatus: "Pending" | "Approved" | "Rejected";
         DraftWindow: {
@@ -1052,6 +1071,7 @@ export interface components {
             createdUtc: string;
             /** Format: date-time */
             decidedUtc: null | string;
+            source: components["schemas"]["DraftSource"];
         };
         /** @enum {unknown} */
         QuestPlayerState: "Offered" | "Accepted" | "Completed";
@@ -1071,6 +1091,10 @@ export interface components {
             maxTargets: number;
             /** Format: int32 */
             maxWindowHours: number;
+            /** Format: int32 */
+            maxTitleLength: number;
+            /** Format: int32 */
+            maxDialogueLength: number;
         };
         QuestScenario: {
             id: string;
@@ -1230,6 +1254,22 @@ export interface components {
             demoLocationClaims: number;
             /** Format: int32 */
             prizesGranted: number;
+        };
+        WriteDraftRequest: {
+            title: null | string;
+            npcKey: null | string;
+            npcDialogue: null | string;
+            resourceKey: null | string;
+            /** Format: int32 */
+            count: number;
+            zoneKey: null | string;
+            /** Format: int32 */
+            startsInMinutes: number;
+            /** Format: int32 */
+            durationMinutes: number;
+            /** Format: int32 */
+            rewardTokens: number;
+            rewardPrizeKey?: null | string;
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
@@ -1947,6 +1987,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GenerateDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestDraftView"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    WriteQuestDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteDraftRequest"];
             };
         };
         responses: {
