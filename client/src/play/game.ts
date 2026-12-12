@@ -14,6 +14,8 @@ export type Leaderboard = components['schemas']['LeaderboardResponse']
 export const worldKey = ['world'] as const
 export const inventoryKey = ['inventory'] as const
 export const leaderboardKey = ['leaderboard'] as const
+/** The participant's quests. It lives here because a claim refreshes it; `quests/quests.ts` hands it on. */
+export const questsKey = ['quests'] as const
 
 /** Everything the participant owns. The token count ("wealth") is summed by the server. */
 export function useInventory() {
@@ -64,6 +66,8 @@ export function useClaim() {
       void queryClient.invalidateQueries({ queryKey: worldKey })
       void queryClient.invalidateQueries({ queryKey: inventoryKey })
       void queryClient.invalidateQueries({ queryKey: leaderboardKey })
+      // A quest's object counts towards the quest; the last one finishes it.
+      void queryClient.invalidateQueries({ queryKey: questsKey })
     },
   })
 }
