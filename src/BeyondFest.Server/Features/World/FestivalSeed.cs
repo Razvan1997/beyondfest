@@ -6,12 +6,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BeyondFest.Server.Features.World;
 
-/// <summary>Where the demo festival is laid out (section "Festival"). The centre is the venue.</summary>
+/// <summary>
+/// Where the demo festival is laid out when it is first created (section "Festival"): the Romexpo
+/// grounds in Bucharest, where the contest venue stands. Afterwards the organizer moves the site
+/// from the console and the saved centre is the one that counts.
+/// </summary>
 public sealed class FestivalSiteSettings
 {
-    public double CenterLat { get; set; } = 44.4268;
+    public double CenterLat { get; set; } = 44.4774401;
 
-    public double CenterLng { get; set; } = 26.1025;
+    public double CenterLng { get; set; } = 26.0657972;
 }
 
 /// <summary>Identifiers that stay the same every time the demo data is recreated.</summary>
@@ -22,7 +26,7 @@ public static class SeedIds
 
 /// <summary>
 /// The fictional demo festival: "BeyondFest Demo", with its zones as polygons around a configurable
-/// centre. Artists, sponsors and zones are invented test data.
+/// centre. Artists, partners and zones are invented test data.
 /// </summary>
 public static class FestivalSeed
 {
@@ -44,16 +48,24 @@ public static class FestivalSeed
         new("main-stage", "Main Stage", ZoneKind.Stage, [(-95, 15), (-25, 15), (-25, 68), (-95, 68)]),
         new("discovery-stage", "Discovery Stage", ZoneKind.Stage, [(25, 15), (95, 15), (95, 68), (25, 68)]),
         new("chill-zone", "Chill Zone", ZoneKind.Authorized, [(-95, -68), (-45, -68), (-28, -48), (-28, -8), (-95, -8)]),
-        new("sponsor-corner", "Sponsor Corner", ZoneKind.Authorized, [(40, -68), (95, -68), (95, -8), (28, -8), (28, -50)]),
+        new("sponsor-corner", "Zona Partenerilor", ZoneKind.Authorized, [(40, -68), (95, -68), (95, -8), (28, -8), (28, -50)]),
         new("prize-point", "Punct de premii", ZoneKind.Authorized, [(-20, -68), (20, -68), (20, -28), (-20, -28)]),
+        // The walkways between the areas, as one cross-shaped zone around the centre: wherever the
+        // organizer stands after bringing the site to their position, a resource can be put down.
+        new("central-alley", "Aleea centrală", ZoneKind.Authorized,
+        [
+            (-95, -6), (-24, -6), (-24, -26), (24, -26), (24, -6), (95, -6),
+            (95, 13), (24, 13), (24, 24), (-24, 24), (-24, 13), (-95, 13),
+        ]),
         new("backstage", "Backstage", ZoneKind.Forbidden, [(-20, 28), (20, 28), (20, 68), (-20, 68)]),
     ];
 
     public static Guid ZoneId(string key) => SeedIds.For($"zone:{key}");
 
     /// <summary>
-    /// Creates the festival when it is missing. When the configured centre has moved, the zones are
-    /// laid out again around it; players and everything they own are left untouched.
+    /// Creates the festival around the given centre when it is missing. An existing festival keeps
+    /// the centre it was saved with (the organizer may have moved it) and only gets the zones of the
+    /// layout it does not have yet; players and everything they own are left untouched.
     /// </summary>
     public static void Apply(AppDbContext db, LatLng center)
     {
@@ -91,37 +103,35 @@ public static class FestivalSeed
                 EndsUtc = new DateTime(2026, 12, 14, 22, 0, 0, DateTimeKind.Utc),
                 TimeZoneId = "Europe/Bucharest",
             };
+            festival.CenterLat = center.Lat;
+            festival.CenterLng = center.Lng;
+            festival.Perimeter = Place(center, PerimeterCorners);
             db.Festivals.Add(festival);
         }
-        else if (festival.CenterLat == center.Lat && festival.CenterLng == center.Lng
-            && Layout.All(layout => festival.Zones.Any(zone => zone.Key == layout.Key)))
+        else if (Layout.All(layout => festival.Zones.Any(zone => zone.Key == layout.Key)))
         {
             return;
         }
 
-        festival.CenterLat = center.Lat;
-        festival.CenterLng = center.Lng;
-        festival.Perimeter = Place(center, PerimeterCorners);
-
+        var saved = new LatLng(festival.CenterLat, festival.CenterLng);
         for (var index = 0; index < Layout.Length; index++)
         {
             var layout = Layout[index];
-            var zone = festival.Zones.SingleOrDefault(z => z.Key == layout.Key);
-            if (zone is null)
+            if (festival.Zones.Any(zone => zone.Key == layout.Key))
             {
-                zone = new Zone
-                {
-                    Id = ZoneId(layout.Key),
-                    FestivalId = festival.Id,
-                    Key = layout.Key,
-                    Name = layout.Name,
-                    Kind = layout.Kind,
-                    SortOrder = index,
-                };
-                festival.Zones.Add(zone);
+                continue;
             }
 
-            zone.Polygon = Place(center, layout.Corners);
+            festival.Zones.Add(new Zone
+            {
+                Id = ZoneId(layout.Key),
+                FestivalId = festival.Id,
+                Key = layout.Key,
+                Name = layout.Name,
+                Kind = layout.Kind,
+                SortOrder = index,
+                Polygon = Place(saved, layout.Corners),
+            });
         }
 
         db.SaveChanges();

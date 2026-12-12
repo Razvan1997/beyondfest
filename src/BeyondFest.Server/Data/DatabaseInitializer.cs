@@ -15,7 +15,7 @@ namespace BeyondFest.Server.Data;
 public static class DatabaseInitializer
 {
     /// <summary>Bump when the seeded rows change in a way an existing database must not keep.</summary>
-    public const int SeedVersion = 1;
+    public const int SeedVersion = 2;
 
     public static void InitializeDatabase(this WebApplication app)
     {
