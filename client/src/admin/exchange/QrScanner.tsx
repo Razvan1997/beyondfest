@@ -8,6 +8,9 @@ type DetectorClass = { new (options: { formats: string[] }): Detector; getSuppor
 
 type Reader = { engine: 'browser' | 'library'; read: (video: HTMLVideoElement) => Promise<string | null> }
 
+/** The part of the picture's short side that the library reads: a little more than the frame drawn over it (68%). */
+const FRAMED_PART = 0.74
+
 /**
  * How QR codes are read from the camera picture: the browser's own detector where it exists
  * (Chrome on Android), otherwise a small library that is downloaded only then.
@@ -33,13 +36,15 @@ async function makeReader(): Promise<Reader> {
   return {
     engine: 'library',
     read: async (video) => {
-      const square = Math.min(video.videoWidth, video.videoHeight)
-      if (!context || square === 0) return null
-      // The middle square of the picture, at most 480 px: enough for a code held in front of the camera.
-      const side = Math.min(square, 480)
+      const short = Math.min(video.videoWidth, video.videoHeight)
+      if (!context || short === 0) return null
+      // Only the framed middle of the picture, at the camera's own sharpness (at most 720 px across):
+      // a code shown from arm's length still gets a few pixels for each of its squares.
+      const crop = Math.round(short * FRAMED_PART)
+      const side = Math.min(crop, 720)
       canvas.width = side
       canvas.height = side
-      context.drawImage(video, (video.videoWidth - square) / 2, (video.videoHeight - square) / 2, square, square, 0, 0, side, side)
+      context.drawImage(video, (video.videoWidth - crop) / 2, (video.videoHeight - crop) / 2, crop, crop, 0, 0, side, side)
       return jsQR(context.getImageData(0, 0, side, side).data, side, side, { inversionAttempts: 'dontInvert' })?.data || null
     },
   }
@@ -112,7 +117,11 @@ export function QrScanner({ onText, onClose, onType }: { onText: (text: string) 
 
     const start = async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+        stream = await navigator.mediaDevices.getUserMedia({
+          // The back camera, sharp enough to read a small code; the browser gives the nearest it has.
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        })
       } catch (error) {
         fail(startProblem(error))
         return

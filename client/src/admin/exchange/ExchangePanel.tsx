@@ -19,7 +19,7 @@ export default function ExchangePanel() {
   const counters = overview.data?.counters
 
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-4 pb-6 sm:px-8 sm:pt-8">
+    <section className="bf-exchange-panel mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8 sm:pt-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-extrabold">Premii și ridicare</h1>
         <p className="text-sm text-muted-foreground">Festivalierii își schimbă jetoanele pe premii la standul tău. Premiile din demo sunt fictive.</p>
