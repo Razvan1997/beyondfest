@@ -70,7 +70,7 @@ export default function ExchangeScreen({ onClose }: { onClose: () => void }) {
         <header className="flex items-center gap-3 px-4 pt-4 pb-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-xl leading-tight font-extrabold">Premii</h2>
-            <p className="truncate text-[13px] text-muted-foreground">Schimbi jetoane pe premii, la standul organizatorului</p>
+            <p className="truncate text-[13px] text-muted-foreground">Jetoane pe premii, la stand</p>
           </div>
           {state && <Balance free={state.freeTokens} held={state.heldTokens} />}
           <button
@@ -166,7 +166,7 @@ function PickView({ state }: { state: ExchangeState }) {
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="bf-exchange-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {nothingToShow && (
           <p className="rounded-2xl bg-background px-4 py-6 text-center text-sm text-muted-foreground">
             Organizatorul nu a pus încă premii. Strânge jetoane până atunci.
@@ -348,7 +348,7 @@ function OfferStep({
           <div aria-hidden className="bf-exchange-bar mt-1.5">
             <span style={{ ...place(index), width: `${share * 100}%` }} />
           </div>
-          <p className={cn('mt-1 truncate text-[12px]', quantity > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{caption}</p>
+          <p className={cn('mt-1 text-[12px] leading-snug', quantity > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{caption}</p>
         </div>
         <Stepper canAdd={canAdd} name={offer.name} onChange={onChange} quantity={quantity} />
       </div>
@@ -494,7 +494,7 @@ function WaitingView({ exchange, onGivenUp }: { exchange: Exchange; onGivenUp: (
   const letters = formatCode(exchange.code).split('')
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="bf-exchange-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col items-center gap-4 pt-1">
         <p className="text-center text-lg leading-tight font-extrabold">Arată-l la standul de premii</p>
         <div className="bf-exchange-code p-3">
@@ -507,7 +507,7 @@ function WaitingView({ exchange, onGivenUp }: { exchange: Exchange; onGivenUp: (
             </span>
           ))}
         </p>
-        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        <p className="flex items-center gap-2.5 text-[13px] leading-snug text-muted-foreground">
           <span aria-hidden className="bf-exchange-wait">
             <span />
             <span />
@@ -563,7 +563,7 @@ const sparkColours = ['var(--primary)', 'var(--wealth)', '#ffffff']
 function OutcomeView({ exchange, freeTokens, onDone }: { exchange: Exchange; freeTokens: number; onDone: () => void }) {
   const handedOver = exchange.status === 'Confirmed'
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="bf-exchange-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col items-center gap-3 pt-6 pb-2 text-center">
         <div className={cn('bf-exchange-seal', !handedOver && 'bf-exchange-seal-refused')}>
           {handedOver &&

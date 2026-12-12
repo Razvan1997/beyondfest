@@ -1,5 +1,11 @@
 /* exchange: tokens for prizes (client/src/play/exchange and client/src/admin/exchange). */
 
+/* The scrolling parts of the sheet: a thin, dark scrollbar where the browser draws one. */
+.bf-exchange-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-3) transparent;
+}
+
 /* Rows that come in one after another; each sets --i to its place in the list. */
 @keyframes bf-exchange-in {
     from {
@@ -206,6 +212,12 @@
         opacity: 1;
         transform: translateY(-3px);
     }
+}
+
+.bf-exchange-wait {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
 }
 
 .bf-exchange-wait > span {

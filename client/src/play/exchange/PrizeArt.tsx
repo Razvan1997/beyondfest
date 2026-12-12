@@ -68,10 +68,10 @@ const drawings: Record<string, ReactNode> = {
   ),
   cap: (
     <>
-      <path d="M4 15a8 8 0 0 1 14.6-4.5" />
-      <path d="M4 15h9c3.5 0 6.5.8 8 3-1.2.7-3 1-5 1H9.5" />
-      <path d="M4 15c0 2.2 2.4 4 5.5 4" />
-      <path d="M11 7.1V5.5" />
+      <path d="M3 16a8 8 0 0 1 16 0H3Z" />
+      <path d="M19 16c1.7.2 3 1 3.5 2.4h-8" />
+      <path d="M11 8c-1.7 1.8-2.5 4.5-2.5 8" />
+      <path d="M11 8V6.5" />
     </>
   ),
   wristband: (
