@@ -1,0 +1,443 @@
+import type { LayerSpecification, StyleSpecification } from 'maplibre-gl'
+import type { Zone } from '@/shared/zones'
+import { outsideVeil, type Festival, type LatLng, type PlayerPosition } from '@/shared/world'
+
+/**
+ * The participant's map style, written here: a bright, calm street map so the festival and what is
+ * placed in it stand out. Only the tiles and the label fonts come from the network (OpenFreeMap's
+ * public instance: OpenMapTiles schema, OpenStreetMap data).
+ */
+const TILES = 'https://tiles.openfreemap.org/planet'
+const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
+
+export const playMapPalette = {
+  land: '#f1f3f7',
+  green: '#cfeac3',
+  sport: '#bfe3b1',
+  sand: '#f5efdc',
+  water: '#a9d6f6',
+  plaza: '#f9fafc',
+  building: '#e3e7ee',
+  buildingEdge: '#d3d9e2',
+  road: '#ffffff',
+  roadMain: '#fff3c9',
+  roadMotorway: '#ffe08f',
+  casing: '#c8cfda',
+  casingMain: '#e9d28b',
+  path: '#c3cad5',
+  rail: '#c9cfd9',
+  roadLabel: '#77808e',
+  placeLabel: '#566070',
+  halo: '#ffffff',
+  veil: '#1c2633',
+  perimeter: '#1f2632',
+  zone: '#2fd6a3',
+  zoneInk: '#0a7f5e',
+  forbidden: '#f87171',
+  forbiddenInk: '#c92a2a',
+  reach: '#9bd10c',
+  me: '#cdf551',
+} as const
+
+/** Names of the sources this style declares for the festival; the map component feeds them. */
+export const overlaySources = {
+  veil: 'bf-veil',
+  perimeter: 'bf-perimeter',
+  zones: 'bf-zones',
+  reach: 'bf-reach',
+  me: 'bf-me',
+} as const
+
+/** The image the forbidden zones are hatched with; the map component draws it on demand. */
+export const HATCH_IMAGE = 'bf-hatch'
+
+type Collection = GeoJSON.FeatureCollection
+
+/** The one place where our `lat`/`lng` objects become the `[lng, lat]` pairs of GeoJSON and MapLibre. */
+export function toLngLat(point: LatLng): [number, number] {
+  return [point.lng, point.lat]
+}
+
+function closedRing(points: LatLng[]): [number, number][] {
+  const ring = points.map(toLngLat)
+  return ring.length > 0 ? [...ring, ring[0]] : ring
+}
+
+function collection(features: GeoJSON.Feature[]): Collection {
+  return { type: 'FeatureCollection', features }
+}
+
+/** A circle of `radiusMeters` around a point, as a polygon lying on the ground. */
+function groundCircle(center: LatLng, radiusMeters: number, properties: GeoJSON.GeoJsonProperties): GeoJSON.Feature {
+  const steps = 64
+  const latDegrees = radiusMeters / 111_320
+  const lngDegrees = radiusMeters / (111_320 * Math.cos((center.lat * Math.PI) / 180))
+  const ring = Array.from({ length: steps + 1 }, (_, index) => {
+    const angle = (index / steps) * 2 * Math.PI
+    return [center.lng + lngDegrees * Math.cos(angle), center.lat + latDegrees * Math.sin(angle)]
+  })
+  return { type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: [ring] } }
+}
+
+export function veilData(festival: Festival): Collection {
+  const { outer, hole } = outsideVeil(festival)
+  return collection([
+    { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [closedRing(outer), closedRing(hole)] } },
+  ])
+}
+
+export function perimeterData(festival: Festival): Collection {
+  return collection([
+    { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: closedRing(festival.perimeter) } },
+  ])
+}
+
+export function zonesData(zones: Zone[]): Collection {
+  return collection(
+    zones.map((zone) => ({
+      type: 'Feature',
+      properties: { name: zone.name, forbidden: zone.kind === 'Forbidden', active: zone.isActive },
+      geometry: { type: 'Polygon', coordinates: [closedRing(zone.polygon)] },
+    })),
+  )
+}
+
+/** How far the selected resource reaches. */
+export function reachData(selected: { position: LatLng; radiusMeters: number } | undefined): Collection {
+  return collection(selected ? [groundCircle(selected.position, selected.radiusMeters, {})] : [])
+}
+
+/** How sure the phone is of the participant's position. */
+export function accuracyData(me: PlayerPosition | null | undefined): Collection {
+  return collection(me && me.accuracyMeters > 0 ? [groundCircle(me, me.accuracyMeters, {})] : [])
+}
+
+export type OverlayData = Record<keyof typeof overlaySources, Collection>
+
+const roadClasses = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'track']
+const isLine = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false]
+const isPolygon = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false]
+const isRoad = ['all', isLine, ['match', ['get', 'class'], roadClasses, true, false]]
+const byClass = (motorway: unknown, main: unknown, middle: unknown, minor: unknown, service: unknown) => [
+  'match',
+  ['get', 'class'],
+  'motorway',
+  motorway,
+  ['trunk', 'primary'],
+  main,
+  ['secondary', 'tertiary'],
+  middle,
+  ['service', 'track'],
+  service,
+  minor,
+]
+const name = ['coalesce', ['get', 'name:latin'], ['get', 'name']]
+const forbidden = ['==', ['get', 'forbidden'], true]
+const active = ['==', ['get', 'active'], true]
+
+/**
+ * The layers, bottom to top: ground, streets, the festival, buildings, names. The festival sits
+ * under the buildings so they still stand up through a zone's tint.
+ */
+function layers(): unknown[] {
+  const p = playMapPalette
+  return [
+    { id: 'land', type: 'background', paint: { 'background-color': p.land } },
+    {
+      id: 'green',
+      type: 'fill',
+      source: 'streets',
+      'source-layer': 'landcover',
+      filter: ['match', ['get', 'class'], ['wood', 'grass', 'farmland'], true, false],
+      paint: { 'fill-color': p.green, 'fill-opacity': 0.75 },
+    },
+    {
+      id: 'sand',
+      type: 'fill',
+      source: 'streets',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'sand'],
+      paint: { 'fill-color': p.sand },
+    },
+    { id: 'park', type: 'fill', source: 'streets', 'source-layer': 'park', filter: isPolygon, paint: { 'fill-color': p.green } },
+    {
+      id: 'sport',
+      type: 'fill',
+      source: 'streets',
+      'source-layer': 'landuse',
+      filter: ['match', ['get', 'class'], ['pitch', 'track', 'stadium', 'playground'], true, false],
+      paint: { 'fill-color': p.sport },
+    },
+    { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': p.water } },
+    {
+      id: 'waterway',
+      type: 'line',
+      source: 'streets',
+      'source-layer': 'waterway',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': p.water, 'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 12, 1, 20, 10] },
+    },
+    {
+      id: 'plaza',
+      type: 'fill',
+      source: 'streets',
+      'source-layer': 'transportation',
+      filter: ['all', isPolygon, ['match', ['get', 'class'], ['pedestrian', 'path'], true, false]],
+      paint: { 'fill-color': p.plaza },
+    },
+    {
+      id: 'building',
+      type: 'fill',
+      source: 'streets',
+      'source-layer': 'building',
+      minzoom: 13,
+      maxzoom: 15,
+      paint: { 'fill-color': p.building, 'fill-outline-color': p.buildingEdge },
+    },
+    {
+      id: 'path',
+      type: 'line',
+      source: 'streets',
+      'source-layer': 'transportation',
+      minzoom: 14,
+      filter: ['all', isLine, ['match', ['get', 'class'], ['path', 'pedestrian'], true, false]],
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': p.path,
+        'line-dasharray': [2, 1.4],
+        'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 14, 0.8, 20, 5],
+      },
+    },
+    {
+      id: 'rail',
+      type: 'line',
+      source: 'streets',
+      'source-layer': 'transportation',
+      minzoom: 13,
+      filter: ['match', ['get', 'class'], ['rail', 'transit'], true, false],
+      paint: { 'line-color': p.rail, 'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 13, 0.6, 20, 3] },
+    },
+    {
+      id: 'road-casing',
+      type: 'line',
+      source: 'streets',
+      'source-layer': 'transportation',
+      filter: isRoad,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': byClass(p.casingMain, p.casingMain, p.casing, p.casing, p.casing),
+        'line-width': [
+          'interpolate',
+          ['exponential', 1.35],
+          ['zoom'],
+          11,
+          byClass(2.4, 1.8, 1.2, 0.4, 0),
+          15,
+          byClass(13, 11, 9, 6.5, 3.5),
+          20,
+          byClass(64, 58, 50, 40, 22),
+        ],
+      },
+    },
+    {
+      id: 'road',
+      type: 'line',
+      source: 'streets',
+      'source-layer': 'transportation',
+      filter: isRoad,
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+        // Bigger streets are drawn last, so a side street never cuts across an avenue.
+        'line-sort-key': byClass(5, 4, 3, 2, 1),
+      },
+      paint: {
+        'line-color': byClass(p.roadMotorway, p.roadMain, p.road, p.road, p.road),
+        'line-width': [
+          'interpolate',
+          ['exponential', 1.35],
+          ['zoom'],
+          11,
+          byClass(1.4, 1, 0.6, 0, 0),
+          15,
+          byClass(10.5, 8.5, 6.5, 4.5, 2),
+          20,
+          byClass(58, 52, 44, 34, 18),
+        ],
+      },
+    },
+
+    // The festival.
+    { id: 'veil', type: 'fill', source: overlaySources.veil, paint: { 'fill-color': p.veil, 'fill-opacity': 0.13 } },
+    {
+      id: 'zone-fill',
+      type: 'fill',
+      source: overlaySources.zones,
+      paint: {
+        'fill-color': ['case', forbidden, p.forbidden, p.zone],
+        'fill-opacity': ['case', ['!', active], 0.08, forbidden, 0.3, 0.26],
+      },
+    },
+    {
+      id: 'zone-hatch',
+      type: 'fill',
+      source: overlaySources.zones,
+      filter: forbidden,
+      paint: { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': 0.85 },
+    },
+    {
+      id: 'zone-edge',
+      type: 'line',
+      source: overlaySources.zones,
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': ['case', forbidden, p.forbiddenInk, p.zoneInk],
+        'line-opacity': ['case', active, 0.95, 0.4],
+        'line-width': 2.5,
+      },
+    },
+    {
+      id: 'perimeter-glow',
+      type: 'line',
+      source: overlaySources.perimeter,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.75 },
+    },
+    {
+      id: 'perimeter',
+      type: 'line',
+      source: overlaySources.perimeter,
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': p.perimeter, 'line-width': 2.5, 'line-dasharray': [3, 2] },
+    },
+    { id: 'reach-fill', type: 'fill', source: overlaySources.reach, paint: { 'fill-color': p.reach, 'fill-opacity': 0.2 } },
+    { id: 'reach-edge', type: 'line', source: overlaySources.reach, paint: { 'line-color': p.reach, 'line-width': 2 } },
+    { id: 'me-accuracy', type: 'fill', source: overlaySources.me, paint: { 'fill-color': p.perimeter, 'fill-opacity': 0.1 } },
+    {
+      id: 'me-accuracy-edge',
+      type: 'line',
+      source: overlaySources.me,
+      paint: { 'line-color': p.perimeter, 'line-width': 1, 'line-opacity': 0.35 },
+    },
+
+    {
+      id: 'building-3d',
+      type: 'fill-extrusion',
+      source: 'streets',
+      'source-layer': 'building',
+      minzoom: 15,
+      filter: ['!', ['has', 'hide_3d']],
+      paint: {
+        'fill-extrusion-color': p.building,
+        // Kept low on purpose: the city is a backdrop, it must not hide the festival.
+        'fill-extrusion-height': ['*', 0.45, ['coalesce', ['get', 'render_height'], 6]],
+        'fill-extrusion-base': ['*', 0.45, ['coalesce', ['get', 'render_min_height'], 0]],
+        'fill-extrusion-opacity': 0.9,
+      },
+    },
+
+    {
+      id: 'road-name',
+      type: 'symbol',
+      source: 'streets',
+      'source-layer': 'transportation_name',
+      minzoom: 14,
+      filter: isLine,
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': name,
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 18, 14],
+        'text-rotation-alignment': 'map',
+      },
+      paint: { 'text-color': p.roadLabel, 'text-halo-color': p.halo, 'text-halo-width': 1.6 },
+    },
+    {
+      // Written on the ground inside each zone, so whatever stands in the zone stays readable above it.
+      id: 'zone-name',
+      type: 'symbol',
+      source: overlaySources.zones,
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10, 17, 13, 19, 17],
+        'text-transform': 'uppercase',
+        'text-letter-spacing': 0.08,
+        'text-max-width': 7,
+        'text-anchor': 'top',
+        'text-offset': [0, 1.1],
+        'text-pitch-alignment': 'map',
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'text-color': ['case', forbidden, p.forbiddenInk, p.zoneInk],
+        'text-opacity': ['case', active, 1, 0.5],
+        'text-halo-color': 'rgb(255 255 255 / 85%)',
+        'text-halo-width': 1.6,
+      },
+    },
+    {
+      id: 'place-name',
+      type: 'symbol',
+      source: 'streets',
+      'source-layer': 'place',
+      minzoom: 10,
+      filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood'], true, false],
+      layout: {
+        'text-field': name,
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 12, 16, 15],
+        'text-max-width': 8,
+        'text-letter-spacing': 0.04,
+      },
+      paint: { 'text-color': p.placeLabel, 'text-halo-color': p.halo, 'text-halo-width': 1.8 },
+    },
+  ]
+}
+
+/** What the small corner map leaves out: everything written, and everything that only matters up close. */
+const fullOnly = new Set(['building-3d', 'road-name', 'place-name', 'zone-name', 'path', 'rail', 'reach-fill', 'reach-edge'])
+
+/**
+ * The whole style, with the festival already in it so it is there from the first frame.
+ * `mini` drops the names (so no fonts are downloaded), the raised buildings and the fine detail.
+ */
+export function playMapStyle(overlay: OverlayData, mini = false): StyleSpecification {
+  const sources: StyleSpecification['sources'] = { streets: { type: 'vector', url: TILES } }
+  for (const key of Object.keys(overlaySources) as (keyof typeof overlaySources)[]) {
+    sources[overlaySources[key]] = { type: 'geojson', data: overlay[key] }
+  }
+
+  return {
+    version: 8,
+    name: 'BeyondFest play map',
+    ...(mini ? {} : { glyphs: GLYPHS }),
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.3 },
+    sources,
+    // Written as plain data above; the style specification's own types are too narrow for shared expressions.
+    layers: (layers() as LayerSpecification[]).filter((layer) => !mini || !fullOnly.has(layer.id)),
+  }
+}
+
+/** A see-through tile of diagonal red lines, for the zones where nothing may be placed. */
+export function hatchImage(): ImageData | null {
+  const size = 32
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (!context) {
+    return null
+  }
+
+  context.strokeStyle = 'rgb(201 42 42 / 60%)'
+  context.lineWidth = 3
+  for (let offset = -size; offset <= size * 2; offset += size / 2) {
+    context.beginPath()
+    context.moveTo(offset, size)
+    context.lineTo(offset + size, 0)
+    context.stroke()
+  }
+  return context.getImageData(0, 0, size, size)
+}
