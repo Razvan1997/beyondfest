@@ -28,14 +28,14 @@
 | `lucide-react` | 1.91.0 | ISC | client (icons) |
 | `qrcode-generator` | 2.0.4 | MIT (package `package.json` and the header of its type file, read on 12 Dec) | client (participant: draws the QR of the exchange code shown at the prize stand; the QR holds only the code) |
 | `jsqr` | 1.4.0 | Apache-2.0 (package `LICENSE` file, read on 12 Dec) | client (organizer's stand view: reads the QR from the camera picture where the browser has no `BarcodeDetector`; loaded as its own chunk only then) |
-| `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | 5.3.1 | OFL-1.1 | client (fonts, self-hosted) |
+| `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | 5.3.1 | OFL-1.1 | client (fonts, self-hosted); the same two typefaces set the words of the pitch film |
 | `vite`, `@vitejs/plugin-react`, `oxlint` | 8.4.2 / 6.3.1 / 1.97.0 | MIT | client build tooling, not shipped |
 | `typescript` | 7.0.2 | Apache-2.0 | client build tooling, not shipped |
 | `openapi-typescript` (run through `npx`) | 7.13.0 | MIT | generates `client/src/api/schema.d.ts`; not shipped |
 | `@types/*` (node, react, react-dom, three, leaflet) | see `client/package.json` | MIT | type definitions, not shipped |
-| `puppeteer-core`, `esbuild` (pitch/) | _(exact version)_ | Apache-2.0 / MIT | pitch video rendering only, not shipped in the product |
+| `puppeteer-core` (pitch film: the RGScreens motion tooling, used as the team's own external tool with the organizer's consent; also `pitch/tools/` capture scripts), `esbuild` (bundled by that tooling) | 23.11.1 / as installed with it | Apache-2.0 / MIT | rendering and capturing for the pitch video only, not shipped in the product |
 | `@gltf-transform/cli` (tool, run through `npx`) | 4.5.1 | MIT | compressing the `.glb` models (`optimize --compress meshopt`); not shipped |
-| ffmpeg (tool) | _(version)_ | LGPL/GPL (build dependent) | encoding the pitch videos; not distributed |
+| ffmpeg (tool, Gyan.dev full build via winget) | 9.0.2 | GPL-3.0 (this build) | encoding and checking the pitch videos; not distributed |
 | Music and sound effects of the pitch films | _(source URL or "composed in code")_ | _(e.g. Pixabay Content License)_ | pitch videos only |
 
 ## 3D models, icons, sounds, fonts
