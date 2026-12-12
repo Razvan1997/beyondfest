@@ -8,7 +8,6 @@ import {
   setWorkerUrl,
   type GeoJSONSource,
   type MapMouseEvent,
-  type MapTouchEvent,
   type PositionAnchor,
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -118,7 +117,7 @@ function framingBearing(frame: LngLatBounds, screen: HTMLElement): number {
  * resources look their state (`status`), a place being picked changes the cursor (`placing`,
  * `pointing`), an announcement tells the parent it was tapped (`onAnnouncement`) instead of
  * opening on the map, a zone's name can be tapped (`onZone`), while `drawing` one finger
- * draws an outline on the map (`onDrawn`) instead of moving it, and the corners of `outline` can
+ * puts the corners of an outline one click at a time (`onCornerAdd`), and the corners of `outline` can
  * be moved by their handles (`onOutlineChange`).
  */
 export default function PlayMap({
@@ -142,7 +141,10 @@ export default function PlayMap({
   onMapClick,
   onSelect,
   onAnnouncement,
-  onDrawn,
+  draftCorners,
+  onCornerAdd,
+  onDraftClose,
+  onCornerUndo,
   onOutlineChange,
   onZone,
   onSpawnMove,
@@ -154,8 +156,10 @@ export default function PlayMap({
   const [map, setMap] = useState<MapLibreMap | null>(null)
   // The announcement whose whole text is open. A tap anywhere else on the map, or on a resource, folds it back.
   const [openAnnouncementId, setOpenAnnouncementId] = useState<string | null>(null)
-  // Organizer: the line under the finger while an outline is drawn, in screen pixels.
-  const [stroke, setStroke] = useState<[number, number][] | null>(null)
+  // Organizer, while drawing: where the mouse is (for the line to the next corner), and a tick that
+  // redraws the corners when the map moves under them.
+  const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
+  const [, setViewTick] = useState(0)
   const selected = spawns.find((spawn) => spawn.id === selectedId)
   // As text, so a parent that builds the outline anew on every render does not redraw it.
   const outlineKey = outline ? JSON.stringify(outline) : ''
@@ -198,9 +202,9 @@ export default function PlayMap({
   )
 
   // The map is created once per festival; what changes later reaches it through these.
-  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline, camera, onCameraFree })
+  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, draftCorners, onCornerAdd, onDraftClose, onCornerUndo, onZone, zones, outline, camera, onCameraFree })
   useEffect(() => {
-    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline, camera, onCameraFree }
+    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, draftCorners, onCornerAdd, onDraftClose, onCornerUndo, onZone, zones, outline, camera, onCameraFree }
   })
 
   const view = useRef({ bearing: SKEW })
@@ -290,8 +294,17 @@ export default function PlayMap({
       if (target instanceof Element && target.closest(`[${MARKER_ATTRIBUTE}]`)) {
         return
       }
-      // While an outline is drawn, the end of a stroke is not a tap on the map.
+      // While an outline is drawn, a click adds a corner; a click on the first corner closes it.
       if (latest.current.drawing) {
+        const corners = latest.current.draftCorners ?? []
+        if (corners.length >= 3) {
+          const first = created.project([corners[0].lng, corners[0].lat])
+          if (Math.hypot(first.x - event.point.x, first.y - event.point.y) <= CLOSE_ON_FIRST_PX) {
+            latest.current.onDraftClose?.()
+            return
+          }
+        }
+        latest.current.onCornerAdd?.({ lat: event.lngLat.lat, lng: event.lngLat.lng })
         return
       }
       // Organizer: a tap on a zone's name opens that zone. A finger is wider than a letter.
@@ -376,76 +389,48 @@ export default function PlayMap({
     }
   }, [map])
 
-  // Organizer: while drawing, one finger (or the pressed mouse) traces an outline and the map stays
-  // still under it; two fingers still zoom. The stroke is handed over when the finger lifts.
+  // Organizer, while drawing: clicks add corners (see the click handler), the map still pans and
+  // zooms between them, a double click or Enter closes the outline, Backspace takes back a corner.
   useEffect(() => {
     if (!map || !drawing) {
       return
     }
-    const moves = [map.dragPan, map.dragRotate, map.touchPitch, map.doubleClickZoom, map.boxZoom]
-    const wereOn = moves.map((move) => move.isEnabled())
-    moves.forEach((move) => move.disable())
-
-    let points: { screen: [number, number]; at: LatLng }[] | null = null
-    const begin = (point: { x: number; y: number }, at: { lat: number; lng: number }) => {
-      points = [{ screen: [point.x, point.y], at: { lat: at.lat, lng: at.lng } }]
-      setStroke([[point.x, point.y]])
+    const quiet = [map.doubleClickZoom, map.boxZoom]
+    const wereOn = quiet.map((handler) => handler.isEnabled())
+    quiet.forEach((handler) => handler.disable())
+    const onMove = (event: MapMouseEvent) => setCursor({ x: event.point.x, y: event.point.y })
+    const onOut = () => setCursor(null)
+    const onView = () => setViewTick((tick) => tick + 1)
+    const onDouble = (event: MapMouseEvent) => {
+      event.preventDefault()
+      latest.current.onDraftClose?.()
     }
-    const extend = (point: { x: number; y: number }, at: { lat: number; lng: number }) => {
-      if (!points) {
-        return
-      }
-      const [lastX, lastY] = points[points.length - 1].screen
-      if (Math.hypot(point.x - lastX, point.y - lastY) < 4) {
-        return
-      }
-      points.push({ screen: [point.x, point.y], at: { lat: at.lat, lng: at.lng } })
-      setStroke(points.map((sample) => sample.screen))
-    }
-    const drop = () => {
-      points = null
-      setStroke(null)
-    }
-    const finish = () => {
-      const drawn = points
-      drop()
-      // A tap, or a twitch of the finger, is not an outline.
-      if (drawn && drawn.length >= 8) {
-        latest.current.onDrawn?.(drawn.map((sample) => sample.at))
+    const onKey = (event: KeyboardEvent) => {
+      const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName))
+      if (typing) return
+      if (event.key === 'Enter') latest.current.onDraftClose?.()
+      if (event.key === 'Backspace' || (event.key === 'z' && (event.ctrlKey || event.metaKey))) {
+        event.preventDefault()
+        latest.current.onCornerUndo?.()
       }
     }
-    const onMouseDown = (event: MapMouseEvent) => {
-      if (event.originalEvent.button === 0) {
-        begin(event.point, event.lngLat)
-      }
-    }
-    const onMouseMove = (event: MapMouseEvent) => extend(event.point, event.lngLat)
-    // A second finger means the map is being zoomed: the line begun by the first one is dropped.
-    const onTouchStart = (event: MapTouchEvent) => (event.points.length === 1 ? begin(event.points[0], event.lngLats[0]) : drop())
-    const onTouchMove = (event: MapTouchEvent) => (event.points.length === 1 ? extend(event.points[0], event.lngLats[0]) : drop())
-
-    map.on('mousedown', onMouseDown)
-    map.on('mousemove', onMouseMove)
-    map.on('touchstart', onTouchStart)
-    map.on('touchmove', onTouchMove)
-    map.on('touchend', finish)
-    map.on('touchcancel', drop)
-    // The mouse may be released outside the map.
-    window.addEventListener('mouseup', finish)
+    map.on('mousemove', onMove)
+    map.on('mouseout', onOut)
+    map.on('move', onView)
+    map.on('dblclick', onDouble)
+    window.addEventListener('keydown', onKey)
     return () => {
-      map.off('mousedown', onMouseDown)
-      map.off('mousemove', onMouseMove)
-      map.off('touchstart', onTouchStart)
-      map.off('touchmove', onTouchMove)
-      map.off('touchend', finish)
-      map.off('touchcancel', drop)
-      window.removeEventListener('mouseup', finish)
-      moves.forEach((move, index) => {
+      map.off('mousemove', onMove)
+      map.off('mouseout', onOut)
+      map.off('move', onView)
+      map.off('dblclick', onDouble)
+      window.removeEventListener('keydown', onKey)
+      quiet.forEach((handler, index) => {
         if (wereOn[index]) {
-          move.enable()
+          handler.enable()
         }
       })
-      setStroke(null)
+      setCursor(null)
     }
   }, [map, drawing])
 
@@ -625,11 +610,8 @@ export default function PlayMap({
       style={{ background: playMapPalette.land }}
     >
       {!map && !mini && <MapLoading perimeter={festival.perimeter} zones={zones} />}
-      {stroke && stroke.length > 1 && (
-        <svg aria-hidden className="bf-draw">
-          <polyline className="bf-draw-casing" points={stroke.map((point) => point.join(',')).join(' ')} />
-          <polyline className="bf-draw-line" points={stroke.map((point) => point.join(',')).join(' ')} />
-        </svg>
+      {map && drawing && draftCorners && draftCorners.length > 0 && (
+        <DraftOutline cursor={cursor} points={draftCorners.map((corner) => map.project([corner.lng, corner.lat]))} />
       )}
       {map && (
         <>
@@ -907,6 +889,31 @@ function CornerHandle({
 }
 
 /** How long a finger rests on a resource before it lifts off to be moved, and how far it may slip meanwhile. */
+/** A click this close to the first corner (in pixels) closes the outline being drawn. */
+const CLOSE_ON_FIRST_PX = 16
+
+/**
+ * The outline being drawn: the sides placed so far, a dashed line from the last corner to the mouse
+ * and back to the first (how it would close), and the corners, the first one larger (a click on it closes).
+ */
+function DraftOutline({ points, cursor }: { points: { x: number; y: number }[]; cursor: { x: number; y: number } | null }) {
+  const path = points.map((point) => `${point.x},${point.y}`).join(' ')
+  const last = points[points.length - 1]
+  const first = points[0]
+  const closing = cursor && points.length >= 2 ? `${last.x},${last.y} ${cursor.x},${cursor.y} ${first.x},${first.y}` : cursor ? `${last.x},${last.y} ${cursor.x},${cursor.y}` : null
+  return (
+    <svg aria-hidden className="bf-draw">
+      {points.length >= 3 && <polygon className="bf-draw-fill" points={path} />}
+      {points.length > 1 && <polyline className="bf-draw-casing" points={path} />}
+      {points.length > 1 && <polyline className="bf-draw-line" points={path} />}
+      {closing && <polyline className="bf-draw-next" points={closing} />}
+      {points.map((point, index) => (
+        <circle className={index === 0 ? 'bf-draw-first' : 'bf-draw-corner'} cx={point.x} cy={point.y} key={index} r={index === 0 ? 8 : 5} />
+      ))}
+    </svg>
+  )
+}
+
 const HOLD_MS = 450
 const HOLD_SLIP_PX = 10
 

@@ -178,6 +178,30 @@ export function outlineArea(polygon: LatLng[]): number {
 export type DrawnShape = { ok: true; polygon: LatLng[]; areaSquareMeters: number } | { ok: false; problem: string }
 
 /**
+ * The corners clicked one by one, as the zone they close: kept inside the festival, corners on top of
+ * each other counted once, and refused (with the reason) when two sides cross or it covers too little.
+ * The server checks all of it again.
+ */
+export function shapeFromCorners(corners: LatLng[], perimeter: LatLng[], rules: { maxPoints: number; minAreaSquareMeters: number }): DrawnShape {
+  if (corners.length < 3) return { ok: false, problem: 'Pune cel puțin 3 colțuri, apoi închide zona.' }
+  if (corners.length > rules.maxPoints) return { ok: false, problem: `O zonă are cel mult ${rules.maxPoints} de colțuri.` }
+  const origin = corners[0]
+  const edge = perimeter.map((point) => toLocal(origin, point))
+  let ring = corners.map((point) => toLocal(origin, point)).map((point) => (inside(point, edge) ? point : pullInside(point, edge)))
+  ring = ring.filter((point, index) => index === 0 || distance(point, ring[index - 1]) > 0.5)
+  if (ring.length > 3 && distance(ring[0], ring[ring.length - 1]) < 0.5) ring.pop()
+  if (ring.length < 3) return { ok: false, problem: 'Pune cel puțin 3 colțuri diferite, apoi închide zona.' }
+  if (ring.length >= 4 && crossesItself(ring)) {
+    return { ok: false, problem: 'Două laturi ale zonei se încrucișează. Pune colțurile pe rând, de jur împrejur („Șterge ultimul colț” și reia).' }
+  }
+  const squareMeters = area(ring)
+  if (squareMeters < rules.minAreaSquareMeters) {
+    return { ok: false, problem: `Zona e prea mică (cam ${Math.round(squareMeters)} m²). Pune colțurile mai departe: cel puțin ${rules.minAreaSquareMeters} m².` }
+  }
+  return { ok: true, polygon: ring.map((point) => toLatLng(origin, point)), areaSquareMeters: squareMeters }
+}
+
+/**
  * The most corners a hand-drawn zone is tidied to. The server allows more; with fewer, each corner's
  * handle has room for a finger.
  */

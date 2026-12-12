@@ -1,4 +1,4 @@
-import { Hand, Move, PenLine, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Move, PenLine, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import type { components } from '@/api/schema'
 import type { Zone } from '@/shared/zones'
@@ -55,11 +55,14 @@ function KindPicker({ value, busy, onChange }: { value: ZoneKind; busy: boolean;
 type DrawBarProps = {
   /** The name of the zone being redrawn, or null for a new one. */
   zoneName: string | null
-  /** True once an outline was drawn and waits to be saved. */
+  /** True once an outline was closed and waits to be saved. */
   drawn: boolean
-  /** True while one finger moves the map instead of drawing. */
-  moving: boolean
-  onToggleMove: () => void
+  /** How many corners were clicked so far. */
+  corners: number
+  /** Closes the outline (three corners at least). */
+  onClose: () => void
+  /** Takes back the last corner. */
+  onUndo: () => void
   /** A phone's main button once the outline is drawn: the name and the kind of a new zone, or saving a redrawn one. */
   onDetails: () => void
   busy: boolean
@@ -67,10 +70,11 @@ type DrawBarProps = {
   onCancel: () => void
 }
 
-/** What sits over the map while a zone is drawn: what to do, and the two ways a finger can act. */
-export function DrawBar({ zoneName, drawn, moving, busy, onToggleMove, onDetails, onAgain, onCancel }: DrawBarProps) {
+/** What sits over the map while a zone is drawn: what to do next, and the buttons for it. */
+export function DrawBar({ zoneName, drawn, corners, busy, onClose, onUndo, onDetails, onAgain, onCancel }: DrawBarProps) {
+  const which = zoneName ? `nou pentru ${zoneName}` : 'zonei'
   return (
-    <div className="bf-we-placing absolute inset-x-3 bottom-3 z-[1000] flex flex-col gap-2.5 rounded-2xl border border-border bg-popover/95 p-3 shadow-2xl lg:inset-x-auto lg:bottom-8 lg:left-1/2 lg:w-max lg:max-w-[min(92%,46rem)] lg:-translate-x-1/2 lg:flex-row lg:items-center lg:gap-3 lg:rounded-xl lg:px-4 lg:py-2">
+    <div className="bf-we-placing absolute inset-x-3 bottom-3 z-[1000] flex flex-col gap-2.5 rounded-2xl border border-border bg-popover/95 p-3 shadow-2xl lg:inset-x-auto lg:bottom-8 lg:left-1/2 lg:w-max lg:max-w-[min(92%,52rem)] lg:-translate-x-1/2 lg:flex-row lg:items-center lg:gap-3 lg:rounded-xl lg:px-4 lg:py-2">
       <p className="flex items-start gap-2 text-sm font-semibold lg:items-center" role="status">
         <PenLine aria-hidden className="mt-0.5 size-4 shrink-0 text-primary lg:mt-0" />
         <span>
@@ -79,19 +83,25 @@ export function DrawBar({ zoneName, drawn, moving, busy, onToggleMove, onDetails
               {zoneName ? `Contur nou pentru ${zoneName}` : 'Zonă nouă'}: așa va arăta.
               <span className="font-normal text-muted-foreground"> Trage de colțuri ca s-o potrivești.</span>
             </>
-          ) : moving ? (
-            <>Muți harta. Apasă „Desenează” când ai ajuns unde vrei zona.</>
+          ) : corners === 0 ? (
+            <>
+              Dă click pe hartă în primul colț al {which}.
+              <span className="font-normal text-muted-foreground"> Între clicuri poți muta și apropia harta.</span>
+            </>
+          ) : corners < 3 ? (
+            <>
+              {corners === 1 ? 'Primul colț e pus.' : '2 colțuri.'} Dă click în următorul colț.
+              <span className="font-normal text-muted-foreground"> Fiecare click prelungește conturul.</span>
+            </>
           ) : (
             <>
-              <span className="lg:hidden">Trage cu degetul conturul {zoneName ? `nou pentru ${zoneName}` : 'zonei'}, de jur împrejur.</span>
-              <span className="hidden lg:inline">Ține apăsat și trage conturul {zoneName ? `nou pentru ${zoneName}` : 'zonei'}, de jur împrejur.</span>
-              <span className="font-normal text-muted-foreground lg:hidden"> Cu două degete apropii harta.</span>
-              <span className="hidden font-normal text-muted-foreground lg:inline"> Cu rotița apropii harta.</span>
+              {corners} colțuri. Mai pune unul sau închide zona.
+              <span className="font-normal text-muted-foreground"> Click pe primul colț, dublu-click sau Enter o închide.</span>
             </>
           )}
         </span>
       </p>
-      <div className="flex items-center gap-2 lg:shrink-0">
+      <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
         {drawn ? (
           <>
             <button
@@ -109,19 +119,25 @@ export function DrawBar({ zoneName, drawn, moving, busy, onToggleMove, onDetails
             </button>
           </>
         ) : (
-          <button
-            aria-pressed={moving}
-            className={
-              moving
-                ? 'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground lg:h-9 lg:flex-none'
-                : 'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-input px-3 text-sm font-bold hover:bg-secondary lg:h-9 lg:flex-none'
-            }
-            onClick={onToggleMove}
-            type="button"
-          >
-            {moving ? <PenLine aria-hidden className="size-4 shrink-0" /> : <Hand aria-hidden className="size-4 shrink-0" />}
-            <span className="truncate">{moving ? 'Desenează' : 'Mută harta'}</span>
-          </button>
+          <>
+            <button
+              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground disabled:opacity-40 lg:h-9 lg:flex-none"
+              disabled={corners < 3}
+              onClick={onClose}
+              type="button"
+            >
+              Închide zona
+            </button>
+            <button
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-input px-3 text-sm font-bold hover:bg-secondary disabled:opacity-40 lg:h-9"
+              disabled={corners === 0}
+              onClick={onUndo}
+              type="button"
+            >
+              <Undo2 aria-hidden className="size-4" />
+              Șterge ultimul colț
+            </button>
+          </>
         )}
         <button
           aria-label="Renunță la zonă"

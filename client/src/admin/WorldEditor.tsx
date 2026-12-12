@@ -17,7 +17,7 @@ import { readMarkerScale } from '@/admin/markerScale'
 import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
 import '@/admin/worldEditor.css'
-import { keepInside, outlineArea, outlineHolds, shapeFromStroke } from '@/admin/zoneShape'
+import { keepInside, outlineArea, outlineHolds, shapeFromCorners } from '@/admin/zoneShape'
 import { DrawBar, ZoneDetails, ZoneForm, ZoneList, ZoneSwatch, type ZoneKind } from '@/admin/ZoneTool'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
@@ -62,7 +62,7 @@ type Here = { state: 'idle' } | { state: 'reading' } | { state: 'refused'; text:
 
 const IDLE: Here = { state: 'idle' }
 /** A zone being drawn. `zoneId`: the existing zone that gets a new outline, or null for a new zone. */
-type Zoning = { zoneId: string | null; polygon: LatLng[] | null; areaSquareMeters: number; name: string; kind: ZoneKind }
+type Zoning = { zoneId: string | null; polygon: LatLng[] | null; areaSquareMeters: number; name: string; kind: ZoneKind; corners: LatLng[] }
 /** The id the map knows the announcement being written by, until the server gives it a real one. */
 const DRAFT_ANNOUNCEMENT = 'draft'
 
@@ -141,7 +141,6 @@ export default function WorldEditor() {
   // A zone being drawn: a new one, or a new outline for an existing one. The outline is null until the finger has drawn it.
   const [zoning, setZoning] = useState<Zoning | null>(null)
   // While drawing, one finger can be switched to moving the map instead.
-  const [movingMap, setMovingMap] = useState(false)
   const [zoneError, setZoneError] = useState<string | null>(null)
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
   const isZoning = zoning !== null
@@ -448,14 +447,31 @@ export default function WorldEditor() {
     setSelectedAnnouncementId(null)
     setSelectedZoneId(zone?.id ?? null)
     setZoneError(null)
-    setMovingMap(false)
-    setZoning({ zoneId: zone?.id ?? null, polygon: null, areaSquareMeters: 0, name: '', kind: zone?.kind ?? 'Authorized' })
+    setZoning({ zoneId: zone?.id ?? null, polygon: null, areaSquareMeters: 0, name: '', kind: zone?.kind ?? 'Authorized', corners: [] })
     setSheet(null)
   }
-  /** The finger lifted: the stroke becomes the outline the zone will have, or a sentence saying why it cannot. */
-  const drawn = (stroke: LatLng[]) => {
-    if (!zoning) return
-    const shape = shapeFromStroke(stroke, festival.perimeter, zoneRules)
+  /** A click on the map while drawing: one more corner, held inside the festival so the zone stays valid. */
+  const addCorner = (at: LatLng) => {
+    if (!zoning || zoning.polygon) return
+    const kept = keepInside(at, festival.perimeter)
+    const last = zoning.corners[zoning.corners.length - 1]
+    // The two clicks of a double click (which closes) land on the same spot: one corner.
+    if (last && Math.abs(last.lat - kept.lat) < 2e-6 && Math.abs(last.lng - kept.lng) < 2e-6) return
+    if (zoning.corners.length >= zoneRules.maxPoints) {
+      setNotice({ tone: 'error', text: `O zonă are cel mult ${zoneRules.maxPoints} de colțuri. Închide zona.` })
+      return
+    }
+    if (kept.lat !== at.lat || kept.lng !== at.lng) setNotice({ tone: 'ok', text: 'Colțul era în afara festivalului: l-am pus pe marginea lui.' })
+    setZoning({ ...zoning, corners: [...zoning.corners, kept] })
+  }
+  const undoCorner = () => {
+    if (!zoning || zoning.polygon || zoning.corners.length === 0) return
+    setZoning({ ...zoning, corners: zoning.corners.slice(0, -1) })
+  }
+  /** The outline closed: the corners become the zone it will be, or a sentence saying why it cannot. */
+  const closeDraft = () => {
+    if (!zoning || zoning.polygon) return
+    const shape = shapeFromCorners(zoning.corners, festival.perimeter, zoneRules)
     if (!shape.ok) {
       setNotice({ tone: 'error', text: shape.problem })
       return
@@ -474,13 +490,12 @@ export default function WorldEditor() {
     const zone = zones.find((candidate) => candidate.id === zoneId)
     if (!zone) return
     startZone(zoneId)
-    setZoning({ zoneId, polygon: zone.polygon, areaSquareMeters: outlineArea(zone.polygon), name: '', kind: zone.kind })
+    setZoning({ zoneId, polygon: zone.polygon, areaSquareMeters: outlineArea(zone.polygon), name: '', kind: zone.kind, corners: zone.polygon })
   }
   const drawAgain = () => {
     if (!zoning) return
-    setZoning({ ...zoning, polygon: null, areaSquareMeters: 0 })
+    setZoning({ ...zoning, polygon: null, areaSquareMeters: 0, corners: [] })
     setZoneError(null)
-    setMovingMap(false)
     setSheet(null)
   }
   const cancelZone = () => {
@@ -569,9 +584,12 @@ export default function WorldEditor() {
       if (announcementId !== DRAFT_ANNOUNCEMENT) selectAnnouncement(announcementId)
     },
     pointing: isAnnouncing,
-    // One finger draws the outline, unless it was switched to moving the map.
-    drawing: zoning !== null && zoning.polygon === null && !movingMap,
-    onDrawn: drawn,
+    // Clicks put the outline's corners one by one; the map still moves between them.
+    drawing: zoning !== null && zoning.polygon === null,
+    draftCorners: zoning && !zoning.polygon ? zoning.corners : undefined,
+    onCornerAdd: addCorner,
+    onDraftClose: closeDraft,
+    onCornerUndo: undoCorner,
     // The outline drawn and not saved yet; otherwise the zone being redrawn or looked at.
     outline: zoning?.polygon
       ? { polygon: zoning.polygon, forbidden: zoning.kind === 'Forbidden' }
@@ -939,14 +957,15 @@ export default function WorldEditor() {
           )}
           {zoning && (
             <DrawBar
+              corners={zoning.corners.length}
               drawn={zoning.polygon !== null}
-              moving={movingMap}
               onAgain={drawAgain}
+              onClose={closeDraft}
+              onUndo={undoCorner}
               onCancel={cancelZone}
               busy={zoneSave.isPending}
               // A redrawn zone has nothing more to ask: its main button saves. A new one opens its name and kind.
               onDetails={() => (zoning.zoneId ? saveZone() : setSheet('properties'))}
-              onToggleMove={() => setMovingMap((moving) => !moving)}
               zoneName={zoningZone?.name ?? null}
             />
           )}
@@ -982,7 +1001,7 @@ export default function WorldEditor() {
               />
             ) : (
               <p className="text-sm text-muted-foreground">
-                Desenează pe hartă conturul {zoningZone ? `nou pentru ${zoningZone.name}` : 'zonei'}: ține apăsat și trage de jur împrejur. Apoi îi dai
+                Desenează pe hartă conturul {zoningZone ? `nou pentru ${zoningZone.name}` : 'zonei'}: dă click pe rând în fiecare colț, apoi pe primul colț ca s-o închizi. Apoi îi dai
                 {zoningZone ? ' doar „Salvează”.' : ' un nume și alegi ce fel de zonă e.'}
               </p>
             ))}

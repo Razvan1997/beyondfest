@@ -265,6 +265,32 @@
     stroke-width: 6;
 }
 
+/* The outline being drawn corner by corner: a faint fill once it has three corners, a dashed line to
+   the mouse and back to the first corner, and the corners (the first one larger: a click on it closes). */
+.bf-draw-fill {
+    fill: rgb(205 245 81 / 0.16);
+    stroke: none;
+}
+
+.bf-draw-next {
+    stroke: #cdf551;
+    stroke-width: 3;
+    stroke-dasharray: 8 7;
+    opacity: 0.85;
+}
+
+.bf-draw-corner,
+.bf-draw-first {
+    fill: #cdf551;
+    stroke: #14150f;
+    stroke-width: 3;
+}
+
+.bf-draw-first {
+    fill: #14150f;
+    stroke: #cdf551;
+}
+
 /* A zone's landmark: a sign above the zone's name. Taps go through it, the marker's own box included. */
 .maplibregl-marker:has(> .bf-lm) {
     pointer-events: none;
