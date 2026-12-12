@@ -76,6 +76,7 @@ Scripturile citesc parola de organizator din user-secrets și nu o afișează. *
   - Festivalul e la Halo Events Center.
   - Commit-urile se împing pe `main`.
   - Partea de organizator e complet responsive (Android și iPhone 13).
+- **16:00 (owner): misiunea „Dueluri la rând” dă doar jetoane**, niciodată premii de la parteneri (seria se poate aranja între prieteni; `bf-invariants-qa`). Tot la 16:00: slider de mărime a obiectelor pe harta organizatorului și bare de derulare proprii în toată aplicația.
 - **15:40 (owner): premiile pot fi miză la duel.** Trecut în `CLAUDE.md` (invariantul 9), doc 10, doc 03, doc 05 și PLAN (`224ea04`): doar un premiu neridicat și neblocat în alt duel sau la stand; câștigătorul îl primește o singură dată.
 - **11:21 (owner):** parola de organizator e una simplă, de demo (în user-secrets). Înainte de release trebuie una mai lungă.
 - **10:55 (Claude, cu `bf-architect` și `bf-contract-guardian`):** `ApiError {code, message, suggestions}`, rutele întorc 200, fără migrații, mesaje SignalR fără date.
