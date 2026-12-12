@@ -26,7 +26,7 @@ export function SelectedSpawnCard({ spawn, zoneName, onClose, actions }: Selecte
           <span className="block truncate text-lg font-extrabold">{spawn.name}</span>
           <span className="block truncate text-sm text-muted-foreground">
             {resourceKindLabel[spawn.kind]} · {zoneName}
-            {spawn.claimed ? ' · luat deja' : ''}
+            {state(spawn)}
           </span>
         </span>
         <button
@@ -40,7 +40,21 @@ export function SelectedSpawnCard({ spawn, zoneName, onClose, actions }: Selecte
           </svg>
         </button>
       </div>
-      {actions}
+      {spawn.closed ? (
+        <p className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-muted-foreground">
+          {spawn.closed === 'notYet' ? (
+            <>
+              <span className="font-semibold text-foreground">Încă nu a apărut: {spawn.note}.</span> Fii lângă el atunci ca să-l deschizi.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-foreground">Epuizat.</span> L-au deschis deja toți participanții pentru care era. Caută altul pe hartă.
+            </>
+          )}
+        </p>
+      ) : (
+        actions
+      )}
     </div>
   )
 }
@@ -93,6 +107,12 @@ export function SpawnGuide({ spawn, distance, onGuide }: SpawnGuideProps) {
 
 function formatDistance(metres: number): string {
   return metres < 1000 ? `${Math.max(1, Math.round(metres))} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`
+}
+
+/** What is written after a resource's kind and zone: taken, not here yet, used up. */
+function state(spawn: MapSpawn): string {
+  if (spawn.claimed) return ' · luat deja'
+  return spawn.note ? ` · ${spawn.note}` : ''
 }
 
 type NowOnMapProps = {
@@ -161,7 +181,7 @@ export function NowOnMap({ spawns, zoneName, open, onToggle, onSelect, ready }: 
                     <span className="block truncate font-semibold">{spawn.name}</span>
                     <span className="block truncate text-sm text-muted-foreground">
                       {resourceKindLabel[spawn.kind]} · {zoneName(spawn)}
-                      {spawn.claimed ? ' · luat deja' : ''}
+                      {state(spawn)}
                     </span>
                   </span>
                 </button>

@@ -23,8 +23,9 @@ public static class AdminFestivalEndpoints
     }
 
     /// <summary>
-    /// Brings the whole site to a new centre: the perimeter, the zones, every placed resource and
-    /// the positions of quest drafts keep their place relative to the centre, in metres. One save,
+    /// Brings the whole site to a new centre: the perimeter, the zones, every placed resource, the
+    /// notes pinned on the map and the positions of quest drafts keep their place relative to the
+    /// centre, in metres. One save,
     /// so participants never see zones in one place and resources in another.
     /// </summary>
     private static async Task<Results<Ok<AdminWorldResponse>, BadRequest<ApiError>, UnauthorizedHttpResult>> Move(
@@ -63,6 +64,14 @@ public static class AdminFestivalEndpoints
             var moved = Moved(new LatLng(spawn.Lat, spawn.Lng));
             spawn.Lat = moved.Lat;
             spawn.Lng = moved.Lng;
+        }
+
+        var announcements = await db.Announcements.Where(note => note.FestivalId == festival.Id).ToListAsync(cancellation);
+        foreach (var note in announcements)
+        {
+            var moved = Moved(new LatLng(note.Lat, note.Lng));
+            note.Lat = moved.Lat;
+            note.Lng = moved.Lng;
         }
 
         // A draft names exact positions too: one waiting for a decision must still fall in its zone.

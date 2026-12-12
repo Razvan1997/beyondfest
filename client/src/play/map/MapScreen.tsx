@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useAppearances } from '@/play/map/appearances'
 import { NowOnMap, SelectedSpawnCard } from '@/play/map/MapSheet'
 import { toMapSpawns, zoneNameOf } from '@/play/map/spawns'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
@@ -43,6 +44,7 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
 
   const spawns: MapSpawn[] = useMemo(() => toMapSpawns(world), [world])
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
+  useAppearances(world)
 
   const select = useCallback(
     (spawnId: string) => {
