@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { describeError } from '@/api/client'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
+import { ChallengeButton } from '@/play/duel/ChallengeButton'
 import { PrizeRow } from '@/play/Collect'
 import { useInventory, useLeaderboard, usePlayerInventory, type Leaderboard, type OwnedPrize } from '@/play/game'
 import { formatTokens } from '@/shared/world'
@@ -34,10 +35,12 @@ type PocketSheetProps = {
   myPlayerId: string | undefined
   onTab: (tab: PocketTab) => void
   onClose: () => void
+  /** Opens what tokens can be exchanged for. */
+  onOpenExchange?: () => void
 }
 
 /** Inventory and leaderboard, over the game screen. Both are read from the server when they open. */
-export function PocketSheet({ tab, myPlayerId, onTab, onClose }: PocketSheetProps) {
+export function PocketSheet({ tab, myPlayerId, onTab, onClose, onOpenExchange }: PocketSheetProps) {
   // Another participant whose inventory is being looked at, from the leaderboard.
   const [viewing, setViewing] = useState<string | null>(null)
 
@@ -83,6 +86,11 @@ export function PocketSheet({ tab, myPlayerId, onTab, onClose }: PocketSheetProp
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {tab === 'inventory' && <MyInventory />}
+          {tab === 'inventory' && onOpenExchange && (
+            <button className="mt-4 h-12 w-full rounded-2xl border border-input text-sm font-bold" onClick={onOpenExchange} type="button">
+              Vezi pe ce poți schimba jetoanele
+            </button>
+          )}
           {tab === 'leaderboard' && viewing === null && (
             <LeaderboardPanel
               myPlayerId={myPlayerId}
@@ -166,6 +174,7 @@ function OtherInventory({ playerId, onBack }: { playerId: string; onBack: () => 
             <AvatarPortrait look={inventory.data.avatar} size={64} />
             <h3 className="min-w-0 truncate text-xl font-extrabold">{inventory.data.nickname}</h3>
           </div>
+          <ChallengeButton nickname={inventory.data.nickname} playerId={playerId} />
           <InventoryBody
             chests={inventory.data.items.length}
             emptyText="Nu a strâns încă nimic."

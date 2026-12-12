@@ -7,6 +7,11 @@ import { type AvatarLook } from '@/play/avatar/avatar'
 import AvatarEditor from '@/play/avatar/AvatarEditor'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
 import { ClaimAction, RewardCard } from '@/play/Collect'
+import { duelsKey } from '@/play/duel/duel'
+import DuelLayer from '@/play/duel/DuelLayer'
+import { exchangeKey } from '@/play/exchange/exchange'
+import ExchangeScreen from '@/play/exchange/ExchangeScreen'
+import { GiftIcon, RoundButton } from '@/play/explore/Hud'
 import ExploreScreen from '@/play/explore/ExploreScreen'
 import { inventoryKey, leaderboardKey, worldKey, type ClaimResult } from '@/play/game'
 import JoinPage from '@/play/JoinPage'
@@ -15,6 +20,7 @@ import MiniMap from '@/play/map/MiniMap'
 import { toMapSpawns } from '@/play/map/spawns'
 import { PocketSheet, WealthChip, type PocketTab } from '@/play/Pockets'
 import { usePlayerLocation } from '@/play/position'
+import { questsKey } from '@/play/quests/quests'
 import { clearSession, useSession, withSession } from '@/shared/session'
 import { PrimaryButton, Wordmark } from '@/shared/ui'
 
@@ -44,7 +50,16 @@ function Festival() {
     void queryClient.invalidateQueries({ queryKey: leaderboardKey })
     void queryClient.invalidateQueries({ queryKey: ['player-inventory'] })
   }, [queryClient])
-  const live = useGameHub('player', { worldChanged: refreshWorld, leaderboardChanged: refreshPlayers })
+  const refreshQuests = useCallback(() => void queryClient.invalidateQueries({ queryKey: questsKey }), [queryClient])
+  const refreshDuels = useCallback(() => void queryClient.invalidateQueries({ queryKey: duelsKey }), [queryClient])
+  const refreshExchange = useCallback(() => void queryClient.invalidateQueries({ queryKey: exchangeKey }), [queryClient])
+  const live = useGameHub('player', {
+    worldChanged: refreshWorld,
+    leaderboardChanged: refreshPlayers,
+    questsChanged: refreshQuests,
+    duelsChanged: refreshDuels,
+    exchangeChanged: refreshExchange,
+  })
 
   const location = usePlayerLocation(world.data?.festival)
   const spawns = useMemo(() => toMapSpawns(world.data), [world.data])
@@ -55,6 +70,7 @@ function Festival() {
   const [pocket, setPocket] = useState<PocketTab | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [reward, setReward] = useState<Reward | null>(null)
+  const [exchangeOpen, setExchangeOpen] = useState(false)
   // The avatar editor: opened from the profile, and once by itself for a participant without an avatar.
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [avatarPutOff, setAvatarPutOff] = useState(false)
@@ -105,6 +121,11 @@ function Festival() {
       {view === 'camera' ? (
         <ExploreScreen
           avatar={me.data?.avatar ? <AvatarPortrait look={me.data.avatar} size={40} /> : undefined}
+          extraBadges={
+            <RoundButton label="Premii" onClick={() => setExchangeOpen(true)}>
+              <GiftIcon />
+            </RoundButton>
+          }
           festival={world.data.festival}
           live={live}
           location={location}
@@ -140,6 +161,13 @@ function Festival() {
               >
                 Clasament
               </button>
+              <button
+                className="h-11 rounded-full border border-border bg-card/95 px-4 text-sm font-bold shadow-lg backdrop-blur"
+                onClick={() => setExchangeOpen(true)}
+                type="button"
+              >
+                Premii
+              </button>
             </div>
           }
           world={world.data}
@@ -156,7 +184,20 @@ function Festival() {
           title={reward.title}
         />
       )}
-      {pocket && <PocketSheet myPlayerId={me.data?.id} onClose={() => setPocket(null)} onTab={setPocket} tab={pocket} />}
+      {pocket && (
+        <PocketSheet
+          myPlayerId={me.data?.id}
+          onClose={() => setPocket(null)}
+          onOpenExchange={() => {
+            setPocket(null)
+            setExchangeOpen(true)
+          }}
+          onTab={setPocket}
+          tab={pocket}
+        />
+      )}
+      {exchangeOpen && <ExchangeScreen onClose={() => setExchangeOpen(false)} />}
+      <DuelLayer me={me.data} />
       {profileOpen && (
         <ProfileSheet
           avatar={me.data?.avatar ?? null}

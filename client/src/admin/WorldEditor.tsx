@@ -146,7 +146,7 @@ export default function WorldEditor() {
   }
 
   return (
-    <main className="flex h-dvh flex-col">
+    <main className="flex h-full flex-col">
       <header className="flex h-[54px] shrink-0 items-center gap-4 border-b border-border bg-card px-5">
         <Wordmark className="text-lg" />
         <span className="border-l border-border pl-4 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">

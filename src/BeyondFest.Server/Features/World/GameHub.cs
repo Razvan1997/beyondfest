@@ -19,6 +19,12 @@ public interface IGameClient
 
     /// <summary>A quest was published or closed, or somebody accepted or finished one.</summary>
     Task QuestsChanged();
+
+    /// <summary>A duel this participant takes part in changed: a challenge, an answer, the result.</summary>
+    Task DuelsChanged();
+
+    /// <summary>This participant's exchange for prizes changed: created, handed over at the stand, cancelled.</summary>
+    Task ExchangeChanged();
 }
 
 /// <summary>The realtime channel. Clients only listen; every action goes through the REST API.</summary>
@@ -27,12 +33,20 @@ public sealed class GameHub : Hub<IGameClient>
 {
     public static string FestivalGroup(Guid festivalId) => $"festival:{festivalId:N}";
 
+    /// <summary>The connections of one participant, for notices that concern only them.</summary>
+    public static string PlayerGroup(Guid playerId) => $"player:{playerId:N}";
+
     public override async Task OnConnectedAsync()
     {
         // The group comes from the validated token, never from something the client sends.
         if (Context.User?.FestivalId() is { } festivalId)
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, FestivalGroup(festivalId));
+        }
+
+        if (Context.User?.PlayerId() is { } playerId)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, PlayerGroup(playerId));
         }
 
         await base.OnConnectedAsync();
@@ -50,4 +64,12 @@ public sealed class WorldNotifier(IHubContext<GameHub, IGameClient> hub)
 
     public Task QuestsChangedAsync(Guid festivalId) =>
         hub.Clients.Group(GameHub.FestivalGroup(festivalId)).QuestsChanged();
+
+    /// <summary>Tells only the participants of a duel.</summary>
+    public Task DuelsChangedAsync(params Guid[] playerIds) =>
+        hub.Clients.Groups(playerIds.Select(GameHub.PlayerGroup).ToList()).DuelsChanged();
+
+    /// <summary>Tells only the participant whose exchange it is.</summary>
+    public Task ExchangeChangedAsync(Guid playerId) =>
+        hub.Clients.Group(GameHub.PlayerGroup(playerId)).ExchangeChanged();
 }

@@ -9,6 +9,9 @@ import { clearSession, currentSession, type SessionKind } from '@/shared/session
 export const hubMessages = {
   worldChanged: 'WorldChanged',
   leaderboardChanged: 'LeaderboardChanged',
+  questsChanged: 'QuestsChanged',
+  duelsChanged: 'DuelsChanged',
+  exchangeChanged: 'ExchangeChanged',
 } as const
 
 /** What to do when the server says something changed. Every handler also runs after each (re)connection. */
@@ -17,6 +20,12 @@ export type HubHandlers = {
   worldChanged?: () => void
   /** Somebody's wealth changed: the leaderboard and the organizer's counters are out of date. */
   leaderboardChanged?: () => void
+  /** A quest was published or closed, or somebody accepted or finished one. */
+  questsChanged?: () => void
+  /** A duel this participant takes part in changed. Sent only to its two participants. */
+  duelsChanged?: () => void
+  /** This participant's exchange for prizes changed. Sent only to them. */
+  exchangeChanged?: () => void
 }
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -62,10 +71,16 @@ export function useGameHub(kind: SessionKind, handlers: HubHandlers): LiveState 
     const catchUp = () => {
       current.current.worldChanged?.()
       current.current.leaderboardChanged?.()
+      current.current.questsChanged?.()
+      current.current.duelsChanged?.()
+      current.current.exchangeChanged?.()
     }
 
     connection.on(hubMessages.worldChanged, () => current.current.worldChanged?.())
     connection.on(hubMessages.leaderboardChanged, () => current.current.leaderboardChanged?.())
+    connection.on(hubMessages.questsChanged, () => current.current.questsChanged?.())
+    connection.on(hubMessages.duelsChanged, () => current.current.duelsChanged?.())
+    connection.on(hubMessages.exchangeChanged, () => current.current.exchangeChanged?.())
     connection.onreconnecting(() => setState('connecting'))
     connection.onreconnected(() => {
       setState('live')

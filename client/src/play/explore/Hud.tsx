@@ -90,6 +90,25 @@ export function BagIcon() {
   )
 }
 
+export function GiftIcon() {
+  return (
+    <svg aria-hidden fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="22">
+      <path d="M4 11h16v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-8Z" />
+      <path d="M3 7.5h18V11H3zM12 7.5v13" />
+      <path d="M12 7.5C10.5 4 7 4.2 7 6.2c0 1.3 2 1.3 5 1.3Zm0 0c1.5-3.5 5-3.3 5-1.3 0 1.3-2 1.3-5 1.3Z" />
+    </svg>
+  )
+}
+
+export function QuestIcon() {
+  return (
+    <svg aria-hidden fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="22">
+      <path d="M6 21V4" />
+      <path d="M6 5h11l-2.500 3.5L17 12H6" fill="currentColor" fillOpacity="0.25" />
+    </svg>
+  )
+}
+
 export function PodiumIcon() {
   return (
     <svg aria-hidden fill="currentColor" height="22" viewBox="0 0 24 24" width="22">

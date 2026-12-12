@@ -64,6 +64,8 @@ export type ExploreScreenProps = {
   onOpenInventory: () => void
   onOpenLeaderboard: () => void
   onOpenProfile?: () => void
+  /** More round buttons for the badge row (prizes, quests), drawn after the leaderboard one. */
+  extraBadges?: ReactNode
 }
 
 type Opening = { spawn: MapSpawn; result: ClaimResult; stage: 'opening' | 'reward' }
@@ -108,6 +110,7 @@ export default function ExploreScreen({
   onOpenInventory,
   onOpenLeaderboard,
   onOpenProfile,
+  extraBadges,
 }: ExploreScreenProps) {
   const camera = useCamera()
   const compass = useCompass()
@@ -336,6 +339,7 @@ export default function ExploreScreen({
               <RoundButton label="Clasament" onClick={onOpenLeaderboard}>
                 <PodiumIcon />
               </RoundButton>
+              {extraBadges}
             </div>
             {/* Honesty labels: what on this screen is limited or simulated. */}
             <NoteChip>Cameră · fără tracking spațial</NoteChip>
