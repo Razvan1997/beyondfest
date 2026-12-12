@@ -28,6 +28,7 @@ public enum ApiErrorCode
     QuestNotFound,
     QuestClosed,
     SpawnInUse,
+    FestivalPositionInvalid,
     SpawnNotYetAvailable,
     SpawnExhausted,
     AnnouncementInvalid,

@@ -59,8 +59,8 @@ public static class Catalog
     [
         new("chest_starter", ResourceKind.Chest, "Cufăr de început", "chest_starter", 30, DefaultTokens: 5),
         new("chest_rare", ResourceKind.Chest, "Cufăr rar", "chest_rare", 30, DefaultTokens: 20),
-        // The chest at the (fictional) sponsor's stand: tokens plus a demo prize, while stock lasts.
-        new("chest_sponsor", ResourceKind.Chest, "Cufărul sponsorului", "chest_rare", 30, DefaultTokens: 10, DefaultPrizeKey: "coffee_voucher"),
+        // The chest at the (fictional) partner's stand: tokens plus a demo prize, while stock lasts.
+        new("chest_sponsor", ResourceKind.Chest, "Cufărul partenerului", "chest_rare", 30, DefaultTokens: 10, DefaultPrizeKey: "coffee_voucher"),
         new("coin_bundle", ResourceKind.Collectible, "Teanc de jetoane", "coin_bundle", 20, DefaultTokens: 2),
         new("npc_dj", ResourceKind.Npc, "DJ Vortex", "npc_dj", 30),
         new("npc_explorer", ResourceKind.Npc, "Exploratoarea Mira", "npc_explorer", 30),

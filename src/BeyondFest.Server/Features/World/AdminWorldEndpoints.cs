@@ -302,7 +302,7 @@ public static class AdminWorldEndpoints
     }
 
     /// <summary>The organizer's whole view of the festival, read again from the database.</summary>
-    public static async Task<AdminWorldResponse> SnapshotAsync(
+    internal static async Task<AdminWorldResponse> SnapshotAsync(
         Festival festival, AppDbContext db, TimeProvider time, CancellationToken cancellation)
     {
         var spawns = await db.Spawns.AsNoTracking()

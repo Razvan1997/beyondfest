@@ -30,14 +30,18 @@ function Console() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <nav aria-label="Secțiuni" className="flex h-11 shrink-0 items-stretch gap-1 border-b border-border bg-background px-3">
+      {/* On a phone the sections do not fit in one row: the row scrolls sideways, the page never does. */}
+      <nav
+        aria-label="Secțiuni"
+        className="flex h-12 shrink-0 items-stretch gap-1 overflow-x-auto overscroll-x-contain border-b border-border bg-background px-2 [scrollbar-width:none] sm:px-3 [&::-webkit-scrollbar]:hidden"
+      >
         {SECTIONS.map((item) => (
           <button
             aria-current={section === item.key ? 'page' : undefined}
             className={
               section === item.key
-                ? 'border-b-2 border-primary px-3 text-sm font-bold text-foreground'
-                : 'border-b-2 border-transparent px-3 text-sm font-semibold text-muted-foreground hover:text-foreground'
+                ? 'shrink-0 border-b-2 border-primary px-3 text-sm font-bold whitespace-nowrap text-foreground'
+                : 'shrink-0 border-b-2 border-transparent px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground'
             }
             key={item.key}
             onClick={() => setSection(item.key)}

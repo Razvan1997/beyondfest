@@ -94,6 +94,21 @@ public static class Geo
         return new LatLng(lat, lng);
     }
 
+    /// <summary>How far east and north of an origin a position lies, in metres. The inverse of <see cref="Offset"/>.</summary>
+    public static (double East, double North) MetersFrom(LatLng origin, LatLng point) => (
+        ToRadians(point.Lng - origin.Lng) * EarthRadiusMeters * Math.Cos(ToRadians(origin.Lat)),
+        ToRadians(point.Lat - origin.Lat) * EarthRadiusMeters);
+
+    /// <summary>
+    /// The same place seen from a new origin: what lay 10 m east of <paramref name="from"/> lies
+    /// 10 m east of <paramref name="to"/>. Used to move a whole site without bending its shapes.
+    /// </summary>
+    public static LatLng Rebase(LatLng point, LatLng from, LatLng to)
+    {
+        var (east, north) = MetersFrom(from, point);
+        return Offset(to, east, north);
+    }
+
     private static double ToRadians(double degrees) => degrees * Math.PI / 180;
 
     private static double ToDegrees(double radians) => radians * 180 / Math.PI;

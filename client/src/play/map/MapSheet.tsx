@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { SpawnArt } from '@/play/map/SpawnArt'
+import { PrimaryButton } from '@/shared/ui'
 import { resourceKindLabel, type MapSpawn } from '@/shared/world'
 
 /** A light tile behind each picture, like the map: the dark chests would vanish on the dark sheet. */
@@ -9,11 +10,11 @@ type SelectedSpawnCardProps = {
   spawn: MapSpawn
   zoneName: string
   onClose: () => void
-  /** What the participant can do with it (open, talk…). Empty until those slices land. */
+  /** Shown under the name: on the map, the way to it (see `SpawnGuide`). */
   actions?: ReactNode
 }
 
-/** The resource the participant tapped: what it is, where it is, and what can be done with it. */
+/** The resource the participant tapped: what it is and where it is. */
 export function SelectedSpawnCard({ spawn, zoneName, onClose, actions }: SelectedSpawnCardProps) {
   return (
     <div className="flex flex-col gap-3 px-4 pt-3 pb-1">
@@ -62,6 +63,56 @@ export function SelectedSpawnCard({ spawn, zoneName, onClose, actions }: Selecte
 function state(spawn: MapSpawn): string {
   if (spawn.claimed) return ' · luat deja'
   return spawn.note ? ` · ${spawn.note}` : ''
+}
+
+type SpawnGuideProps = {
+  spawn: MapSpawn
+  /** How far the participant is, in metres; null while their position is unknown. */
+  distance: number | null
+  /** Switch to the camera, which guides to this resource. */
+  onGuide: () => void
+}
+
+const howToUse: Record<MapSpawn['kind'], string> = {
+  Chest: 'Se deschide doar prin cameră, când ajungi lângă el.',
+  Collectible: 'Se iau doar prin cameră, când ajungi lângă ele.',
+  Npc: 'Vorbești cu personajul prin cameră, când ajungi lângă el.',
+}
+
+/**
+ * What the map offers for the selected resource: where it is and the way to it. Opening, taking
+ * and talking are done in the camera, next to the object, never from the map.
+ */
+export function SpawnGuide({ spawn, distance, onGuide }: SpawnGuideProps) {
+  if (spawn.claimed) {
+    return (
+      <p className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-semibold">
+        <svg aria-hidden className="text-ok" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.6" viewBox="0 0 24 24" width="18">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+        E deja în inventarul tău.
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="text-sm text-muted-foreground">
+        {distance !== null && <span className="font-semibold text-foreground">La ~{formatDistance(distance)}. </span>}
+        {howToUse[spawn.kind]}
+      </p>
+      <PrimaryButton onClick={onGuide} type="button">
+        <svg aria-hidden fill="currentColor" height="18" viewBox="0 0 24 24" width="18">
+          <path d="M12 2.5 19.5 21 12 16.8 4.5 21 12 2.5Z" />
+        </svg>
+        Du-mă acolo
+      </PrimaryButton>
+    </div>
+  )
+}
+
+function formatDistance(metres: number): string {
+  return metres < 1000 ? `${Math.max(1, Math.round(metres))} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`
 }
 
 type NowOnMapProps = {
