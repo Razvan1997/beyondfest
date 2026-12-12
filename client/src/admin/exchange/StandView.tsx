@@ -346,15 +346,8 @@ function Found({
             <p className="text-[15px] leading-snug font-semibold">
               Respingi schimbul lui {exchange.nickname}? Jetoanele și obiectele îi revin, iar codul nu mai e bun. De la stand nu se mai poate anula.
             </p>
+            {/* "Înapoi" sits where "Respinge" was, so a double tap on "Respinge" refuses nothing. */}
             <div className="mt-3 flex gap-2">
-              <button
-                className="h-14 flex-1 rounded-2xl bg-destructive/15 px-3 text-base font-bold text-destructive disabled:opacity-50"
-                disabled={busy !== undefined}
-                onClick={() => onAct('reject')}
-                type="button"
-              >
-                {busy === 'reject' ? 'Se respinge…' : 'Da, respinge'}
-              </button>
               <button
                 className="h-14 flex-1 rounded-2xl bg-surface-2 px-3 text-base font-bold disabled:opacity-50"
                 disabled={busy !== undefined}
@@ -362,6 +355,14 @@ function Found({
                 type="button"
               >
                 Înapoi
+              </button>
+              <button
+                className="h-14 flex-1 rounded-2xl bg-destructive/15 px-3 text-base font-bold text-destructive disabled:opacity-50"
+                disabled={busy !== undefined}
+                onClick={() => onAct('reject')}
+                type="button"
+              >
+                {busy === 'reject' ? 'Se respinge…' : 'Da, respinge'}
               </button>
             </div>
           </div>
