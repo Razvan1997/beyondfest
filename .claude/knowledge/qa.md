@@ -9,3 +9,5 @@
 - [build 12 dec] Testul live de concurență se face pe o resursă fără premiu, cu un singur jucător `qa_*` și `isDemo:true`, ca să nu consume stoc și să nu falsifice contorul.
 - [build 12 dec] Body-urile se testează brute, nu doar prin DTO: un câmp obligatoriu lipsă dă 400 fără `code`. Limitele din cod (`if`) se dublează cu CHECK în bază când valoarea poate veni și pe alt drum.
 - [build 12 dec] „Rândul există deja” se recunoaște după codurile extinse SQLite 2067 și 1555, nu după 19, care prinde și FK, CHECK și triggere.
+- [build 12 dec] Un filtru de mișcare din GPS se testează cu un model staționar: două puncte la ~1,5× precizia, alternate la 3 s, trebuie să dea 0 pași; viteza se măsoară față de mostra anterioară, nu față de ultimul punct numărat, iar pragul de zgomot e suma preciziilor.
+- [build 12 dec] Orice „prin locație demo” pe care îl poartă un claim trebuie purtat și de finalizarea unei misiuni; altfel metricile numără prezența simulată drept reală. O misiune care cere ecranul pornit mai mult de 30 s are nevoie de Wake Lock, altfel nu se poate termina pe un telefon real.
