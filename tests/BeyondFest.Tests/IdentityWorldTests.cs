@@ -35,8 +35,8 @@ public sealed class IdentityWorldTests(ServerFactory factory) : IClassFixture<Se
         Assert.Equal(session.Player.Id, me!.Id);
         Assert.InRange(session.ExpiresUtc, DateTime.UtcNow.AddDays(2), DateTime.UtcNow.AddDays(8));
         Assert.Equal("BeyondFest Demo", world!.Festival.Name);
-        // The venue of the contest (the Romexpo grounds), until the organizer moves the site.
-        Assert.Equal(new LatLng(44.4774401, 26.0657972), world.Festival.Center);
+        // The venue of the contest (Halo Events Center, Bucharest), until the organizer moves the site.
+        Assert.Equal(new LatLng(44.4762178, 26.0631944), world.Festival.Center);
         Assert.Equal("Zona Partenerilor", world.Zones.Single(zone => zone.Key == "sponsor-corner").Name);
         Assert.Equal(
             ["main-stage", "discovery-stage", "chill-zone", "sponsor-corner", "prize-point", "central-alley", "backstage"],
