@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { describeError } from '@/api/client'
+import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
 import { PrizeRow } from '@/play/Collect'
 import { useInventory, useLeaderboard, usePlayerInventory, type Leaderboard, type OwnedPrize } from '@/play/game'
 import { formatTokens } from '@/shared/world'
@@ -161,7 +162,10 @@ function OtherInventory({ playerId, onBack }: { playerId: string; onBack: () => 
       )}
       {inventory.data && (
         <>
-          <h3 className="text-xl font-extrabold">{inventory.data.nickname}</h3>
+          <div className="flex items-center gap-3">
+            <AvatarPortrait look={inventory.data.avatar} size={64} />
+            <h3 className="min-w-0 truncate text-xl font-extrabold">{inventory.data.nickname}</h3>
+          </div>
           <InventoryBody
             chests={inventory.data.items.length}
             emptyText="Nu a strâns încă nimic."
@@ -218,7 +222,8 @@ function BoardRow({ entry, mine, onOpen }: { entry: Leaderboard['top'][number]; 
         onClick={() => onOpen(entry.playerId)}
         type="button"
       >
-        <span className="w-7 shrink-0 text-center font-mono text-sm font-bold text-muted-foreground tabular-nums">{entry.rank}</span>
+        <span className="w-6 shrink-0 text-center font-mono text-sm font-bold text-muted-foreground tabular-nums">{entry.rank}</span>
+        <AvatarPortrait className="shrink-0" look={entry.avatar} size={32} />
         <span className="min-w-0 flex-1 truncate font-bold">
           {entry.nickname}
           {mine && <span className="ml-2 text-[12px] font-semibold text-muted-foreground">tu</span>}

@@ -3,6 +3,9 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
+import { type AvatarLook } from '@/play/avatar/avatar'
+import AvatarEditor from '@/play/avatar/AvatarEditor'
+import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
 import { ClaimAction, RewardCard } from '@/play/Collect'
 import ExploreScreen from '@/play/explore/ExploreScreen'
 import { inventoryKey, leaderboardKey, worldKey, type ClaimResult } from '@/play/game'
@@ -52,6 +55,9 @@ function Festival() {
   const [pocket, setPocket] = useState<PocketTab | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [reward, setReward] = useState<Reward | null>(null)
+  // The avatar editor: opened from the profile, and once by itself for a participant without an avatar.
+  const [avatarOpen, setAvatarOpen] = useState(false)
+  const [avatarPutOff, setAvatarPutOff] = useState(false)
 
   if (!world.data) {
     return (
@@ -76,12 +82,29 @@ function Festival() {
     )
   }
 
+  // The editor takes the whole screen in place of the game, so only one 3D view is alive at a time.
+  const firstAvatar = me.data !== undefined && me.data.avatar === null && !avatarPutOff
+  if (me.data && (firstAvatar || avatarOpen)) {
+    return (
+      <AvatarEditor
+        firstTime={firstAvatar}
+        initial={me.data.avatar}
+        nickname={me.data.nickname}
+        onDone={() => {
+          setAvatarOpen(false)
+          setAvatarPutOff(true)
+        }}
+      />
+    )
+  }
+
   const selected = spawns.find((spawn) => spawn.id === targetId) ?? null
 
   return (
     <>
       {view === 'camera' ? (
         <ExploreScreen
+          avatar={me.data?.avatar ? <AvatarPortrait look={me.data.avatar} size={40} /> : undefined}
           festival={world.data.festival}
           live={live}
           location={location}
@@ -134,19 +157,47 @@ function Festival() {
         />
       )}
       {pocket && <PocketSheet myPlayerId={me.data?.id} onClose={() => setPocket(null)} onTab={setPocket} tab={pocket} />}
-      {profileOpen && <ProfileSheet nickname={me.data?.nickname} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && (
+        <ProfileSheet
+          avatar={me.data?.avatar ?? null}
+          nickname={me.data?.nickname}
+          onClose={() => setProfileOpen(false)}
+          onEditAvatar={() => {
+            setProfileOpen(false)
+            setAvatarOpen(true)
+          }}
+        />
+      )}
     </>
   )
 }
 
 /** Who is playing, and the way out. */
-function ProfileSheet({ nickname, onClose }: { nickname: string | undefined; onClose: () => void }) {
+function ProfileSheet({
+  nickname,
+  avatar,
+  onClose,
+  onEditAvatar,
+}: {
+  nickname: string | undefined
+  avatar: AvatarLook | null
+  onClose: () => void
+  onEditAvatar: () => void
+}) {
   return (
     <div aria-label="Profilul tău" aria-modal className="fixed inset-0 z-[1900] flex items-end justify-center bg-black/55" role="dialog">
       <button aria-label="Închide" className="absolute inset-0 cursor-default" onClick={onClose} type="button" />
       <div className="bf-rise relative flex w-full max-w-md flex-col gap-3 rounded-t-3xl border border-b-0 border-border bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Joci ca</p>
-        <h2 className="text-2xl font-extrabold">{nickname ?? '…'}</h2>
+        <div className="flex items-center gap-4">
+          <AvatarPortrait look={avatar} size={72} />
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Joci ca</p>
+            <h2 className="truncate text-2xl font-extrabold">{nickname ?? '…'}</h2>
+          </div>
+          <button className="h-11 shrink-0 rounded-full border border-input px-4 text-sm font-bold" onClick={onEditAvatar} type="button">
+            {avatar ? 'Schimbă avatarul' : 'Fă-ți avatarul'}
+          </button>
+        </div>
         <p className="text-sm text-muted-foreground">Fără cont și fără date personale: doar acest nickname, în acest festival.</p>
         <PrimaryButton onClick={onClose} type="button">
           Înapoi la joc

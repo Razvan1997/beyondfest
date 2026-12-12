@@ -8,7 +8,7 @@ import { VIEW_VERTICAL_DEGREES } from './geo'
 /** Height of the phone above the floor, in metres, for a person holding it up to look at the screen. */
 const EYE_HEIGHT = 1.4
 /** How far below the middle of the screen the object sits (0 = middle, 1 = bottom edge). */
-const LOW_ON_SCREEN = 0.08
+const LOW_ON_SCREEN = 0.02
 /** The object never fills more than this share of the screen's width and height. */
 const MAX_WIDTH_SHARE = 0.44
 const MAX_HEIGHT_SHARE = 0.3

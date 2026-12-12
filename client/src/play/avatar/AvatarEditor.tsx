@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { describeError } from '@/api/client'
 import { randomLook, sameLook, useAvatarOptions, useSaveAvatar, type AvatarLook, type AvatarOptions } from '@/play/avatar/avatar'
@@ -60,6 +60,20 @@ export default function AvatarEditor({ nickname, initial, firstTime, onDone }: A
   // Until something is chosen, a new participant sees the server's starting look.
   const look = draft ?? options.data?.default ?? null
   const busy = save.isPending
+
+  // A small pop each time the look changes. The stage itself stays mounted (it may hold a 3D canvas).
+  const stage = useRef<HTMLDivElement>(null)
+  const lookKey = look ? JSON.stringify(look) : ''
+  useEffect(() => {
+    if (!lookKey || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    stage.current?.animate(
+      [
+        { transform: 'scale(0.94)', opacity: 0.6 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      { duration: 260, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.3)' },
+    )
+  }, [lookKey])
 
   function change(part: Partial<AvatarLook>) {
     if (busy) return
@@ -123,7 +137,7 @@ export default function AvatarEditor({ nickname, initial, firstTime, onDone }: A
           <div aria-hidden className="bf-avatar-floor" />
           <div className="absolute inset-x-0 top-[11%] bottom-[15%] flex items-end justify-center">
             {look ? (
-              <div className="bf-avatar-pop flex h-full items-end justify-center" key={JSON.stringify(look)}>
+              <div className="flex h-full w-full origin-bottom items-end justify-center" ref={stage}>
                 <AvatarStage look={look} />
               </div>
             ) : (

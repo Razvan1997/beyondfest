@@ -58,6 +58,8 @@ export type ExploreScreenProps = {
    * on the real floor. Off unless asked for, until it has been checked on the demo phone.
    */
   floorMode?: boolean
+  /** Told when an AR session starts and ends, so whoever shows the screen can lighten what it passes in (the mini-map). */
+  onFloorModeChange?: (active: boolean) => void
   onOpenMap: () => void
   onOpenInventory: () => void
   onOpenLeaderboard: () => void
@@ -101,6 +103,7 @@ export default function ExploreScreen({
   onTargetChange,
   miniMap,
   floorMode = false,
+  onFloorModeChange,
   onOpenMap,
   onOpenInventory,
   onOpenLeaderboard,
@@ -189,9 +192,14 @@ export default function ExploreScreen({
   }
 
   const releaseCamera = camera.setReleased
+  const tellFloorMode = useRef(onFloorModeChange)
+  useEffect(() => {
+    tellFloorMode.current = onFloorModeChange
+  })
   const onFloorActive = useCallback(
     (running: boolean) => {
       setFloorActive(running)
+      tellFloorMode.current?.(running)
       if (running) return
       // However the session ended (the button, the phone's back gesture, an error), the camera comes back.
       setFloorSpawn(null)
@@ -432,7 +440,8 @@ function FloorHud({ spawn, phase, demoOn, onExit, onReplace, reward, children }:
       </div>
 
       {reward && (
-        <div className="pointer-events-auto" ref={blockSceneTap}>
+        // No box of its own: the card inside covers the screen by itself.
+        <div className="pointer-events-auto contents" ref={blockSceneTap}>
           {reward}
         </div>
       )}
@@ -694,7 +703,7 @@ function DirectionSign({ spawn, kind, turn, distance, aspect }: DirectionSignPro
 /** The object's picture, in the place where the 3D object goes: shown until that loads, or instead of it. */
 function StagePicture({ spawn }: { spawn: MapSpawn }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[58%] flex -translate-y-1/2 justify-center">
+    <div className="pointer-events-none absolute inset-x-0 top-[52%] flex -translate-y-1/2 justify-center">
       <SpawnArt assetKey={spawn.assetKey} kind={spawn.kind} size={160} />
     </div>
   )

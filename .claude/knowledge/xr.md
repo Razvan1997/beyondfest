@@ -16,3 +16,6 @@
 - [build 12 dec] `getUserMedia` și `immersive-ar` nu țin camera simultan: oprești track-urile în același tap, înainte de `enterAR()`, fără `await`; repornești stream-ul când `session` devine null. (din spec, netestat pe telefon)
 - [build 12 dec] R3F 9.8: în sesiune XR cadrele rulează cu `frameloop="demand"`, nu cu `"never"`; în modul cameră `demand` cât nu e nimic animat și `dpr` maxim 1,5.
 - [build 12 dec] Ecranul principal e modul cameră, etichetat „Cameră · fără tracking spațial”; sesiunea AR e un moment scurt per cufăr, cu HUD redus. Un singur canvas WebGL viu lângă cameră.
+- [build 12 dec] HUD-ul din AR care are nevoie de contextele aplicației (react-query, router) se randează cu `createPortal` în `store.getState().domOverlayRoot`, nu în `<XRDomOverlay>`. (verificat doar în emulatorul de desktop)
+- [build 12 dec] Emulatorul `@react-three/xr` nu dă rezultate de hit-test: e bun doar pentru intrarea și ieșirea din sesiune și pentru overlay. Plasarea pe podea se verifică numai pe telefon.
+- [build 12 dec] Chrome de desktop poate expune `DeviceOrientationEvent.requestPermission`: ascultătorii de orientare se atașează mereu, iar cererea de permisiune e un pas în plus, făcut dintr-un tap.

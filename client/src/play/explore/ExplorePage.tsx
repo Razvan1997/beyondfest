@@ -38,6 +38,7 @@ function Explore() {
   const [targetId, setTargetId] = useState<string | null>(null)
   const [pocket, setPocket] = useState<PocketTab | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
+  const [inAr, setInAr] = useState(false)
   const spawns = useMemo(() => toMapSpawns(world.data), [world.data])
 
   if (!world.data) {
@@ -71,10 +72,21 @@ function Explore() {
     <>
       <ExploreScreen
         festival={world.data.festival}
+        // On this address the AR floor mode is offered, so it can be tried on the demo phone.
+        floorMode
         live={live}
         location={location}
         me={me.data}
-        miniMap={<MiniMap className="size-full rounded-none border-0 shadow-none" me={location.position} world={world.data} />}
+        // During an AR session the street map (a second 3D surface) gives way to the plain diagram.
+        miniMap={
+          <MiniMap
+            className="size-full rounded-none border-0 shadow-none"
+            me={location.position}
+            mode={inAr ? 'plan' : 'map'}
+            world={world.data}
+          />
+        }
+        onFloorModeChange={setInAr}
         onOpenInventory={() => setPocket('inventory')}
         onOpenLeaderboard={() => setPocket('leaderboard')}
         onOpenMap={() => setMapOpen(true)}

@@ -10,3 +10,6 @@
 - [build 12 dec] Un `<fieldset>` nu se micșorează sub conținut: într-un panou îngust primește `min-w-0`, iar rândurile de butoane devin grilă, nu flex.
 - [build 12 dec] `index.css` e atins de mai mulți agenți: se adaugă doar la sfârșit (Edit sau deschidere în mod „append”), niciodată rescris dintr-un script.
 - [build 12 dec] HMR-ul merge doar prin tunel (`hmr.clientPort: 443`): pe `127.0.0.1:5173` pagina se reîncarcă de mână după o schimbare.
+- [build 12 dec] Părul și hainele închise dispar pe grafit: avatarele mici stau pe un disc gri mediu.
+- [build 12 dec] Schimbările dintr-un editor se derivă din starea cea mai nouă (`setDraft(current => …)`); altfel două atingeri rapide pierd una.
+- [build 12 dec] Peste cameră: pastile `bg-[rgb(12_13_17/0.68)]` + `backdrop-blur` cu text alb; obiectul din rază stă cu centrul la ~51% din înălțime, ca să nu intre sub panoul de jos.
