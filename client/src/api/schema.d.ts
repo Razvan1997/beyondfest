@@ -724,6 +724,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminPlayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/players/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GetAdminPlayerInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -769,6 +801,38 @@ export interface components {
             sortOrder: number;
             pictureKey: null | string;
             isDemo: boolean;
+        };
+        AdminPlayerRow: {
+            /** Format: int32 */
+            rank: number;
+            /** Format: uuid */
+            playerId: string;
+            nickname: string;
+            avatar: null | components["schemas"]["AvatarLook"];
+            /** Format: int32 */
+            wealth: number;
+            /** Format: int32 */
+            tokensOnHold: number;
+            /** Format: int32 */
+            prizes: number;
+            /** Format: int32 */
+            prizesPickedUp: number;
+            /** Format: int32 */
+            claims: number;
+            /** Format: int32 */
+            chestsOpened: number;
+            /** Format: int32 */
+            questsCompleted: number;
+            /** Format: int32 */
+            duelsWon: number;
+            /** Format: date-time */
+            joinedUtc: string;
+        };
+        AdminPlayersResponse: {
+            totals: components["schemas"]["FestivalTotals"];
+            players: components["schemas"]["AdminPlayerRow"][];
+            /** Format: date-time */
+            serverUtc: string;
         };
         AdminQuestionsResponse: {
             questions: components["schemas"]["AdminQuestionView"][];
@@ -1194,6 +1258,34 @@ export interface components {
             createdUtc: string;
             /** Format: date-time */
             decidedUtc: null | string;
+        };
+        FestivalTotals: {
+            /** Format: int32 */
+            participants: number;
+            /** Format: int32 */
+            tokensInPlay: number;
+            /** Format: int32 */
+            tokensOnHold: number;
+            /** Format: int32 */
+            claims: number;
+            /** Format: int32 */
+            chestsOpened: number;
+            /** Format: int32 */
+            demoLocationClaims: number;
+            /** Format: int32 */
+            prizesGranted: number;
+            /** Format: int32 */
+            prizesInStock: number;
+            /** Format: int32 */
+            prizesPickedUp: number;
+            /** Format: int32 */
+            handedOverAtStand: number;
+            /** Format: int32 */
+            questsAccepted: number;
+            /** Format: int32 */
+            questsCompleted: number;
+            /** Format: int32 */
+            duelsPlayed: number;
         };
         FestivalView: {
             /** Format: uuid */
@@ -3225,6 +3317,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminQuestionView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetAdminPlayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlayersResponse"];
+                };
+            };
+        };
+    };
+    GetAdminPlayerInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayerInventoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerInventoryResponse"];
                 };
             };
             /** @description Not Found */
