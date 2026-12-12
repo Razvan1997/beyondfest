@@ -227,6 +227,7 @@ public static class ExchangeEndpoints
         }
 
         await notifier.ExchangeChangedAsync(playerId);
+        await notifier.ExchangeDeskChangedAsync(festivalId);
         return TypedResults.Ok(await ReadAsync(db, festivalId, playerId, now, cancellation));
     }
 
@@ -267,6 +268,7 @@ public static class ExchangeEndpoints
 
             default:
                 await notifier.ExchangeChangedAsync(playerId);
+                await notifier.ExchangeDeskChangedAsync(festivalId);
                 break;
         }
 

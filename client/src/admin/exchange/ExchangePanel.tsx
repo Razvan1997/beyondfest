@@ -49,7 +49,12 @@ export default function ExchangePanel() {
         </div>
       )}
 
-      {overview.data && (view === 'stand' ? <StandView recent={overview.data.recent} /> : <LadderEditor overview={overview.data} />)}
+      {overview.data &&
+        (view === 'stand' ? (
+          <StandView recent={overview.data.recent} stamp={overview.dataUpdatedAt} />
+        ) : (
+          <LadderEditor overview={overview.data} />
+        ))}
     </section>
   )
 }

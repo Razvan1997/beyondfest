@@ -24,7 +24,7 @@ export type HubHandlers = {
   questsChanged?: () => void
   /** A duel this participant takes part in changed. Sent only to its two participants. */
   duelsChanged?: () => void
-  /** This participant's exchange for prizes changed. Sent only to them. */
+  /** An exchange for prizes changed. A participant gets it only for their own; the organizer for every one at the festival. */
   exchangeChanged?: () => void
 }
 

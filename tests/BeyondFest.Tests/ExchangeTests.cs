@@ -880,4 +880,68 @@ public sealed class ExchangeTests(ServerFactory factory) : IClassFixture<ServerF
             })
             .Build();
     }
+
+    [Fact]
+    public async Task The_organizer_is_told_about_every_exchange_and_other_participants_about_none()
+    {
+        using var server = new ServerFactory();
+        var admin = await AdminAsync(server);
+        var offer = await OfferAsync(admin, cost: 4, stock: 9);
+        var owner = await server.JoinAsync();
+        await GiveTokensAsync(server, owner.Player.Id, 40);
+        var ownerClient = server.CreateClientWithToken(owner.Token);
+        var watcher = await server.JoinAsync();
+        var notices = 0;
+        var watcherNotices = 0;
+        await using var standHub = Connect(await server.AdminTokenAsync());
+        await using var watcherHub = Connect(watcher.Token);
+        standHub.On("ExchangeChanged", () => Interlocked.Increment(ref notices));
+        watcherHub.On("ExchangeChanged", () => Interlocked.Increment(ref watcherNotices));
+        await standHub.StartAsync();
+        await watcherHub.StartAsync();
+
+        // Created, then given up by the participant.
+        var first = (await ReadAsync<ExchangeResponse>(await CreateAsync(ownerClient, offer.Id, 1))).Pending!;
+        await ToldAsync(1);
+        (await CancelAsync(ownerClient, first.Id)).EnsureSuccessStatusCode();
+        await ToldAsync(2);
+
+        // Created, then handed over at the stand.
+        var second = (await ReadAsync<ExchangeResponse>(await CreateAsync(ownerClient, offer.Id, 1))).Pending!;
+        await ToldAsync(3);
+        (await ConfirmAsync(admin, second.Id)).EnsureSuccessStatusCode();
+        await ToldAsync(4);
+
+        // Created, then refused at the stand.
+        var third = (await ReadAsync<ExchangeResponse>(await CreateAsync(ownerClient, offer.Id, 1))).Pending!;
+        await ToldAsync(5);
+        (await RejectAsync(admin, third.Id)).EnsureSuccessStatusCode();
+        await ToldAsync(6);
+
+        // A second try decides nothing, so it announces nothing.
+        Assert.Equal(HttpStatusCode.Conflict, (await ConfirmAsync(admin, third.Id)).StatusCode);
+        await Task.Delay(400);
+        Assert.Equal(6, Volatile.Read(ref notices));
+        Assert.Equal(0, Volatile.Read(ref watcherNotices));
+
+        async Task ToldAsync(int expected)
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (Volatile.Read(ref notices) < expected && DateTime.UtcNow < until)
+            {
+                await Task.Delay(25);
+            }
+
+            Assert.Equal(expected, Volatile.Read(ref notices));
+        }
+
+        HubConnection Connect(string token) => new HubConnectionBuilder()
+            .WithUrl(new Uri(server.Server.BaseAddress, "/hubs/game"), options =>
+            {
+                options.HttpMessageHandlerFactory = _ => server.Server.CreateHandler();
+                options.Transports = HttpTransportType.LongPolling;
+                options.AccessTokenProvider = () => Task.FromResult<string?>(token);
+            })
+            .Build();
+    }
 }
