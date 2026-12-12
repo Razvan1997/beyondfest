@@ -203,6 +203,25 @@ export default function WorldEditor() {
     onError: fail,
   })
 
+  // A resource held on the map and dragged: the server checks the new place like a new placement.
+  const move = useMutation({
+    mutationFn: (input: { spawnId: string; position: LatLng }) =>
+      withSession('admin', (token) => apiPost('/api/admin/spawns/move', input, token)),
+    onSuccess: (spawn) => {
+      queryClient.setQueryData<AdminWorld>(WORLD_KEY, (old) =>
+        old ? { ...old, spawns: old.spawns.map((each) => (each.id === spawn.id ? spawn : each)) } : old,
+      )
+      setNotice({
+        tone: 'ok',
+        text:
+          spawn.status === 'Published'
+            ? `${spawn.name}: mutat în ${zoneNameNow(spawn.zoneId)}. Participanții îl văd acolo acum.`
+            : `${spawn.name}: mutat în ${zoneNameNow(spawn.zoneId)}. E încă ciornă: apasă „Publică”.`,
+      })
+    },
+    onError: fail,
+  })
+
   const remove = useMutation({
     mutationFn: (spawnId: string) => withSession('admin', (token) => apiPost('/api/admin/spawns/remove', { spawnId }, token)),
     onSuccess: (next) => {
@@ -521,6 +540,9 @@ export default function WorldEditor() {
     selectedId,
     placing: placing ? { kind: placing.kind, radiusMeters: placing.defaultRadiusMeters } : null,
     onSelect: select,
+    // Hold a resource and drag it; not while a place is being picked, a zone drawn or an announcement written.
+    onSpawnMove:
+      placing || announcing || zoning ? undefined : (spawnId: string, to: LatLng) => move.mutateAsync({ spawnId, position: to }),
     onMapClick: (position: LatLng) => {
       if (zoning) {
         // A zone is made by drawing, not by a tap.

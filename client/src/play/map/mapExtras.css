@@ -390,3 +390,23 @@
         transition: none;
     }
 }
+
+/* Organizer: a resource a held finger can lift and drag. No text selection or phone menu under the
+   finger; the map itself still pans from a pin, through its own touch handling. */
+.bf-movable {
+  display: inline-block;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  transition: transform 0.15s ease-out, opacity 0.2s;
+}
+/* Lifted: a little up and larger, with a deeper shadow, so it reads as held. */
+.bf-moving {
+  transform: translateY(-10px) scale(1.12);
+  filter: drop-shadow(0 14px 10px rgb(0 0 0 / 0.55));
+  cursor: grabbing;
+}
+/* Let go, while the server answers. */
+.bf-move-wait {
+  opacity: 0.7;
+}

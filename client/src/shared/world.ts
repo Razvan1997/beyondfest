@@ -94,6 +94,13 @@ export type WorldMapProps = {
   /** Organizer: a zone's name was tapped on the map. */
   onZone?: (zoneId: string) => void
   /**
+   * Organizer: when given, a resource held under the finger (or the mouse) for a moment can be dragged
+   * to another place; this is called once, where it was let go. The parent asks the server, which decides;
+   * the resource waits where it was let go until the returned promise settles. Only the festival's own
+   * map can do this, not the simple one.
+   */
+  onSpawnMove?: (spawnId: string, to: LatLng) => Promise<unknown> | void
+  /**
    * Room kept free around the festival when it is framed, in pixels, for whatever the screen lays
    * over the map. The default suits the participant's screen (a top bar and a bottom sheet).
    */

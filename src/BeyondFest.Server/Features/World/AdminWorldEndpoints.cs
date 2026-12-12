@@ -95,6 +95,9 @@ public sealed record PlaceSpawnRequest(string ResourceKey, LatLng Position, Spaw
 
 public sealed record RemoveSpawnRequest(Guid SpawnId);
 
+/// <summary>Where the organizer dragged a resource on the map. The server checks the new place like a new placement.</summary>
+public sealed record MoveSpawnRequest(Guid SpawnId, LatLng Position);
+
 public static class AdminWorldEndpoints
 {
     public static void MapAdminWorld(this IEndpointRouteBuilder app)
@@ -104,6 +107,7 @@ public static class AdminWorldEndpoints
         admin.MapGet("/world", GetWorld).WithName("GetAdminWorld");
         admin.MapPost("/spawns", PlaceSpawn).WithName("PlaceSpawn");
         admin.MapPost("/spawns/remove", RemoveSpawn).WithName("RemoveSpawn");
+        admin.MapPost("/spawns/move", MoveSpawn).WithName("MoveSpawn");
         admin.MapPost("/world/publish", Publish).WithName("PublishWorld");
     }
 
@@ -220,6 +224,67 @@ public static class AdminWorldEndpoints
         await transaction.CommitAsync(cancellation);
 
         return TypedResults.Ok(ToView(spawn, resource, claimCount: 0));
+    }
+
+    /// <summary>
+    /// Moves a resource to another place, checked like a new placement. A published resource moves for
+    /// the participants at once: they are told after the change is saved. What was already taken from
+    /// it stays taken. An object a quest placed moves only inside its own zone, so the quest's words stay true.
+    /// </summary>
+    private static async Task<Results<Ok<SpawnView>, NotFound<ApiError>, UnprocessableEntity<ApiError>, UnauthorizedHttpResult>> MoveSpawn(
+        MoveSpawnRequest request, ClaimsPrincipal user, AppDbContext db, WorldNotifier notifier, CancellationToken cancellation)
+    {
+        // One transaction from reading the zones to saving, as for a placement.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+        var festival = await WorldEndpoints.LoadFestivalAsync(user, db, cancellation);
+        if (festival is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var spawn = await db.Spawns.SingleOrDefaultAsync(
+            s => s.Id == request.SpawnId && s.FestivalId == festival.Id, cancellation);
+        var resource = spawn is null ? null : Catalog.FindResource(spawn.ResourceKey);
+        if (spawn is null || resource is null || spawn.Status == SpawnStatus.Disabled)
+        {
+            return TypedResults.NotFound(ApiError.Of(ApiErrorCode.SpawnNotFound, "Resursa nu mai e pe hartă."));
+        }
+
+        var placement = PlacementRules.Evaluate(request.Position, festival.Zones);
+        if (placement.Verdict == PlacementVerdict.Forbidden)
+        {
+            return TypedResults.UnprocessableEntity(ApiError.Of(
+                ApiErrorCode.PlacementForbidden, $"Nu se poate muta în {placement.Zone!.Name}."));
+        }
+
+        if (placement.Verdict == PlacementVerdict.OutsideZones)
+        {
+            return TypedResults.UnprocessableEntity(ApiError.Of(
+                ApiErrorCode.PlacementOutsideZones, "Aici nu e nicio zonă autorizată. Poți muta doar în zonele festivalului."));
+        }
+
+        if (spawn.QuestId is not null && placement.Zone!.Id != spawn.ZoneId)
+        {
+            var own = festival.Zones.FirstOrDefault(zone => zone.Id == spawn.ZoneId);
+            return TypedResults.UnprocessableEntity(ApiError.Of(
+                ApiErrorCode.PlacementForbidden,
+                $"Obiectul a fost pus de o misiune: se mută doar în zona misiunii{(own is null ? "" : $" ({own.Name})")}."));
+        }
+
+        spawn.Lat = request.Position.Lat;
+        spawn.Lng = request.Position.Lng;
+        spawn.ZoneId = placement.Zone!.Id;
+        await db.SaveChangesAsync(cancellation);
+        await transaction.CommitAsync(cancellation);
+
+        // The notice goes out only after the change is saved; a draft is not on the participants' map yet.
+        if (spawn.Status == SpawnStatus.Published)
+        {
+            await notifier.WorldChangedAsync(festival.Id);
+        }
+
+        var claimCount = await db.Claims.CountAsync(claim => claim.SpawnId == spawn.Id, cancellation);
+        return TypedResults.Ok(ToView(spawn, resource, claimCount));
     }
 
     /// <summary>

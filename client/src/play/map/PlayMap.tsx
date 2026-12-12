@@ -145,6 +145,7 @@ export default function PlayMap({
   onDrawn,
   onOutlineChange,
   onZone,
+  onSpawnMove,
   onUnavailable,
   variant = 'full',
 }: WorldMapProps) {
@@ -692,15 +693,19 @@ export default function PlayMap({
               </span>
             </MapMarker>
           )}
-          {spawns.map((spawn) => (
-            <MapMarker anchor="bottom" key={spawn.id} layer={spawn.id === selectedId ? 4 : 3} map={map} position={spawn.position}>
-              {mini ? (
-                <MiniPin spawn={spawn} />
-              ) : (
-                <SpawnPin onSelect={onSelect} selected={spawn.id === selectedId} spawn={spawn} />
-              )}
-            </MapMarker>
-          ))}
+          {spawns.map((spawn) =>
+            !mini && onSpawnMove ? (
+              <MovableSpawn key={spawn.id} map={map} onMove={onSpawnMove} onSelect={onSelect} selected={spawn.id === selectedId} spawn={spawn} />
+            ) : (
+              <MapMarker anchor="bottom" key={spawn.id} layer={spawn.id === selectedId ? 4 : 3} map={map} position={spawn.position}>
+                {mini ? (
+                  <MiniPin spawn={spawn} />
+                ) : (
+                  <SpawnPin onSelect={onSelect} selected={spawn.id === selectedId} spawn={spawn} />
+                )}
+              </MapMarker>
+            ),
+          )}
         </>
       )}
     </div>
@@ -899,6 +904,165 @@ function CornerHandle({
   }, [lat, lng])
 
   return null
+}
+
+/** How long a finger rests on a resource before it lifts off to be moved, and how far it may slip meanwhile. */
+const HOLD_MS = 450
+const HOLD_SLIP_PX = 10
+
+type MovableSpawnProps = {
+  map: MapLibreMap
+  spawn: MapSpawn
+  selected: boolean
+  onSelect?: (spawnId: string) => void
+  onMove: (spawnId: string, to: LatLng) => Promise<unknown> | void
+}
+
+/**
+ * Organizer: a resource that a held finger (or mouse) lifts off the map and drags to another place.
+ * A short tap still selects it, and a finger that slides at once still moves the map. While it is
+ * dragged the map stays still. Where it is let go goes to the parent, and the resource waits there
+ * until the server has answered: moved for good, or back where it was.
+ */
+function MovableSpawn({ map, spawn, selected, onSelect, onMove }: MovableSpawnProps) {
+  const [dragAt, setDragAt] = useState<LatLng | null>(null)
+  const [droppedAt, setDroppedAt] = useState<LatLng | null>(null)
+  const hold = useRef<HTMLSpanElement>(null)
+  // A lifted resource must not also count as a tap on it when the finger comes up.
+  const swallowClick = useRef(false)
+  const latest = useRef({ spawn, onMove })
+  useEffect(() => {
+    latest.current = { spawn, onMove }
+  })
+
+  useEffect(() => {
+    const element = hold.current
+    if (!element) return
+    const container = map.getCanvasContainer()
+    let timer: number | undefined
+    let start: { x: number; y: number; id: number } | null = null
+    let offset = { x: 0, y: 0 }
+    let lifted = false
+    let frozen: { move: { enable: () => void }; wasOn: boolean }[] = []
+
+    const freeze = () => {
+      const moves = [map.dragPan, map.dragRotate, map.touchPitch, map.touchZoomRotate, map.doubleClickZoom, map.boxZoom]
+      frozen = moves.map((move) => ({ move, wasOn: move.isEnabled() }))
+      moves.forEach((move) => move.disable())
+    }
+    const thaw = () => {
+      frozen.forEach(({ move, wasOn }) => wasOn && move.enable())
+      frozen = []
+    }
+    // The finger keeps the grip it took: the resource's foot follows it at the same distance.
+    const toMap = (event: PointerEvent): LatLng => {
+      const box = container.getBoundingClientRect()
+      const at = map.unproject([event.clientX - box.left - offset.x, event.clientY - box.top - offset.y])
+      return { lat: at.lat, lng: at.lng }
+    }
+    const reset = () => {
+      window.clearTimeout(timer)
+      timer = undefined
+      start = null
+    }
+    const onDown = (event: PointerEvent) => {
+      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return
+      // A lift that ended without a click leaves nothing to swallow for this new press.
+      swallowClick.current = false
+      start = { x: event.clientX, y: event.clientY, id: event.pointerId }
+      timer = window.setTimeout(() => {
+        if (!start) return
+        lifted = true
+        swallowClick.current = true
+        freeze()
+        const box = container.getBoundingClientRect()
+        const foot = map.project(toLngLat(latest.current.spawn.position))
+        offset = { x: start.x - box.left - foot.x, y: start.y - box.top - foot.y }
+        try {
+          element.setPointerCapture(start.id)
+        } catch {
+          // The finger already left: the up event ends it.
+        }
+        navigator.vibrate?.(25)
+        setDragAt(latest.current.spawn.position)
+      }, HOLD_MS)
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (lifted) {
+        event.preventDefault()
+        event.stopPropagation()
+        setDragAt(toMap(event))
+      } else if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > HOLD_SLIP_PX) {
+        reset()
+      }
+    }
+    const onUp = (event: PointerEvent) => {
+      if (lifted) {
+        event.preventDefault()
+        event.stopPropagation()
+        lifted = false
+        const travelled = start ? Math.hypot(event.clientX - start.x, event.clientY - start.y) : 0
+        const at = toMap(event)
+        try {
+          element.releasePointerCapture(event.pointerId)
+        } catch {
+          // Not captured any more: nothing to release.
+        }
+        thaw()
+        setDragAt(null)
+        // Held and let go on the spot: nothing to ask the server.
+        if (travelled > HOLD_SLIP_PX) {
+          setDroppedAt(at)
+          Promise.resolve(latest.current.onMove(latest.current.spawn.id, at))
+            .catch(() => undefined)
+            .finally(() => setDroppedAt(null))
+        }
+      }
+      reset()
+    }
+    const onCancel = () => {
+      if (lifted) {
+        lifted = false
+        thaw()
+        setDragAt(null)
+      }
+      reset()
+    }
+    const noMenu = (event: Event) => event.preventDefault()
+    element.addEventListener('pointerdown', onDown)
+    element.addEventListener('pointermove', onPointerMove)
+    element.addEventListener('pointerup', onUp)
+    element.addEventListener('pointercancel', onCancel)
+    element.addEventListener('contextmenu', noMenu)
+    return () => {
+      element.removeEventListener('pointerdown', onDown)
+      element.removeEventListener('pointermove', onPointerMove)
+      element.removeEventListener('pointerup', onUp)
+      element.removeEventListener('pointercancel', onCancel)
+      element.removeEventListener('contextmenu', noMenu)
+      window.clearTimeout(timer)
+      if (lifted) thaw()
+    }
+  }, [map])
+
+  const lifted = dragAt !== null
+  return (
+    <MapMarker anchor="bottom" layer={lifted || droppedAt ? 6 : selected ? 4 : 3} map={map} position={dragAt ?? droppedAt ?? spawn.position}>
+      <span
+        className={cn('bf-movable', lifted && 'bf-moving', droppedAt && 'bf-move-wait')}
+        onClickCapture={(event) => {
+          if (swallowClick.current) {
+            swallowClick.current = false
+            event.stopPropagation()
+            event.preventDefault()
+          }
+        }}
+        ref={hold}
+      >
+        <SpawnPin onSelect={onSelect} selected={selected} spawn={spawn} />
+      </span>
+    </MapMarker>
+  )
 }
 
 type SpawnPinProps = {
