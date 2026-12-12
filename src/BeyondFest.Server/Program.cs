@@ -90,6 +90,7 @@ app.MapIdentity();
 app.MapWorld();
 app.MapAdminWorld();
 app.MapAdminFestival();
+app.MapAdminZones();
 app.MapAnnouncements();
 app.MapClaims();
 app.MapInventory();
