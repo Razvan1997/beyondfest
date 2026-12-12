@@ -142,7 +142,7 @@ export type WorldMapProps = {
 export const resourceKindLabel: Record<ResourceKind, string> = {
   Chest: 'Cufăr',
   Collectible: 'Colecționabil',
-  Npc: 'NPC',
+  Npc: 'Personaj',
 }
 
 export const spawnStatusLabel: Record<SpawnStatus, string> = {
