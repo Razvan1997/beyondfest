@@ -85,6 +85,7 @@ export default function MissionForm({ world, rules, offered, onCreated }: Missio
         durationMinutes: duration,
         rewardTokens: tokens,
         rewardPrizeKey: prizeKey || null,
+        maxWinners: 10,
       },
       { onSuccess: (draft) => onCreated(draft.id) },
     )

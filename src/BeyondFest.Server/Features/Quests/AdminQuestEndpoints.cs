@@ -13,7 +13,15 @@ namespace BeyondFest.Server.Features.Quests;
 /// by the organizer may be.
 /// </summary>
 public sealed record QuestRules(
-    int MinRewardTokens, int MaxRewardTokens, int MaxTargets, int MaxWindowHours, int MaxTitleLength, int MaxDialogueLength);
+    int MinRewardTokens,
+    int MaxRewardTokens,
+    int MaxTargets,
+    int MaxWindowHours,
+    int MaxTitleLength,
+    int MaxDialogueLength,
+    int MaxDwellMinutes,
+    int MaxWinners,
+    int MaxQuestCost);
 
 /// <summary>
 /// A quest proposal as the organizer sees it: the content, the names behind its keys and the
@@ -53,7 +61,9 @@ public sealed record AdminQuestView(
     DateTime PublishedUtc,
     int Accepted,
     int Completed,
-    DraftSource Source);
+    DraftSource Source,
+    ObjectiveKind ObjectiveKind,
+    int MaxWinners);
 
 /// <summary>
 /// Everything the Game Master panel shows. <c>Mode</c> says how drafts are produced
@@ -174,6 +184,9 @@ public static class AdminQuestEndpoints
 
         // The write lock is taken first, so two approvals of the same draft go through one by one.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+
+        // The zones are read again under the lock: one switched off a moment ago must not get a quest.
+        festival = await db.Festivals.AsNoTracking().Include(f => f.Zones).SingleAsync(f => f.Id == festival.Id, cancellation);
         var draft = await db.QuestDrafts.SingleOrDefaultAsync(d => d.Id == request.DraftId && d.FestivalId == festival.Id, cancellation);
         if (draft is null)
         {
@@ -202,7 +215,9 @@ public static class AdminQuestEndpoints
                 .OrderBy(s => s.PublishedUtc).ThenBy(s => s.CreatedUtc)
                 .FirstAsync(cancellation);
             var zone = festival.Zones.Single(z => z.Key == content.Objective.ZoneKey);
-            var resource = Catalog.FindResource(content.Objective.ResourceKey)!;
+
+            // A presence quest has no collectible and places nothing.
+            var resource = content.Objective.Kind == ObjectiveKind.Collect ? Catalog.FindResource(content.Objective.ResourceKey)! : null;
 
             // An NPC offers one quest at a time: its earlier one closes and what it placed leaves the map.
             var earlier = await db.Quests
@@ -232,13 +247,18 @@ public static class AdminQuestEndpoints
                 NpcDialogue = content.NpcDialogue,
                 Reasoning = content.Reasoning,
                 ObjectiveKind = content.Objective.Kind,
-                ResourceKey = resource.Key,
+                ResourceKey = resource?.Key ?? string.Empty,
                 TargetCount = content.Objective.Count,
                 ZoneId = zone.Id,
                 StartsUtc = content.Window.StartsUtc,
                 EndsUtc = content.Window.EndsUtc,
                 RewardTokens = content.Reward.Tokens,
                 RewardPrizeKey = content.Reward.PrizeKey,
+                MaxWinners = content.Reward.MaxWinners,
+                DifferentOpponents = content.Objective.DifferentOpponents,
+                OnlyAgainstJson = content.Objective.OnlyAgainst is { Count: > 0 } only
+                    ? System.Text.Json.JsonSerializer.Serialize(only.Distinct())
+                    : null,
                 Status = QuestStatus.Published,
                 PublishedUtc = now,
             };
@@ -247,6 +267,11 @@ public static class AdminQuestEndpoints
             // The quest's objects go on the map already published, tied to it; they hold what the catalog says.
             foreach (var position in content.Objective.Positions)
             {
+                if (resource is null)
+                {
+                    break;
+                }
+
                 db.Spawns.Add(new Spawn
                 {
                     Id = Guid.NewGuid(),
@@ -388,14 +413,19 @@ public static class AdminQuestEndpoints
                 quest.PublishedUtc,
                 accepted.GetValueOrDefault(quest.Id),
                 completed.GetValueOrDefault(quest.Id),
-                OrganizerDrafts.SourceOf(quest.ScenarioId))).ToList(),
+                OrganizerDrafts.SourceOf(quest.ScenarioId),
+                quest.ObjectiveKind,
+                quest.MaxWinners)).ToList(),
             new QuestRules(
                 QuestDraftValidator.MinRewardTokens,
                 QuestDraftValidator.MaxRewardTokens,
                 QuestDraftValidator.MaxTargets,
                 (int)QuestDraftValidator.MaxWindow.TotalHours,
                 OrganizerDrafts.MaxTitleLength,
-                OrganizerDrafts.MaxDialogueLength),
+                OrganizerDrafts.MaxDialogueLength,
+                QuestDraftValidator.MaxDwellMinutes,
+                QuestDraftValidator.MaxWinners,
+                QuestDraftValidator.MaxQuestCost),
             now);
     }
 

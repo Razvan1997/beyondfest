@@ -8,25 +8,60 @@ public enum GeneratorMode
     Demo,
 }
 
-/// <summary>What a quest asks the participant to do. Only <c>Collect</c> can be played today.</summary>
+/// <summary>What a quest asks the participant to do.</summary>
 public enum ObjectiveKind
 {
     /// <summary>Take a number of collectibles the quest places in a zone.</summary>
     Collect,
 
-    /// <summary>Stay in a zone for a while. Known to the draft format, not supported by the game yet.</summary>
+    /// <summary>
+    /// Be in a zone, inside the quest's window, for <c>Count</c> minutes in a row. The server decides
+    /// from the positions the phone reports; it places nothing and keeps no position.
+    /// </summary>
     Attend,
+
+    /// <summary>
+    /// Walk about <c>Count</c> steps in the festival inside the quest's window. The server estimates
+    /// them from the distance between the positions the phone reports; it keeps only the last point
+    /// in memory and only the count in the database.
+    /// </summary>
+    Steps,
+
+    /// <summary>
+    /// Win <c>Count</c> duels in a row inside the quest's window, counted from the moment the quest
+    /// was accepted. A loss or a draw starts the series again; a duel that was never played changes
+    /// nothing.
+    /// </summary>
+    DuelStreak,
 }
 
-/// <summary>The task of a draft: which collectible, how many, in which zone and exactly where.</summary>
+/// <summary>
+/// The task of a draft. <c>Collect</c>: which collectible, how many, in which zone and exactly where.
+/// <c>Attend</c>: <c>Count</c> is the minutes to stay in the zone; no collectible, no positions.
+/// <c>Steps</c>: <c>Count</c> is the steps to walk. <c>DuelStreak</c>: <c>Count</c> is the wins in a
+/// row; <c>DifferentOpponents</c> asks for a new opponent for every win, and <c>OnlyAgainst</c>, when
+/// it is not empty, names the only participants whose duels count.
+/// </summary>
 public sealed record DraftObjective(
-    ObjectiveKind Kind, string ResourceKey, int Count, string ZoneKey, IReadOnlyList<LatLng> Positions);
+    ObjectiveKind Kind,
+    string ResourceKey,
+    int Count,
+    string ZoneKey,
+    IReadOnlyList<LatLng> Positions,
+    bool DifferentOpponents = true,
+    IReadOnlyList<Guid>? OnlyAgainst = null);
 
 /// <summary>When the quest can be played.</summary>
 public sealed record DraftWindow(DateTime StartsUtc, DateTime EndsUtc);
 
-/// <summary>What finishing the quest gives: tokens and, optionally, one prize of the catalog.</summary>
-public sealed record DraftReward(int Tokens, string? PrizeKey = null);
+/// <summary>
+/// What finishing the quest gives: tokens and, optionally, one prize of the catalog, to the first
+/// <c>MaxWinners</c> participants only. A draft that does not say gets the default cap.
+/// </summary>
+public sealed record DraftReward(int Tokens, string? PrizeKey = null, int MaxWinners = DraftReward.DefaultWinners)
+{
+    public const int DefaultWinners = 10;
+}
 
 /// <summary>
 /// A quest as a generator proposes it. It is only a proposal: every field is checked by

@@ -354,7 +354,7 @@ export function ZoneDetails({
 
       {zone.prepared ? (
         <p className="mt-auto rounded-xl bg-background p-3 text-[13px] leading-snug text-muted-foreground">
-          Zonă a festivalului pregătit: scenariile demo o folosesc, deci nu se poate șterge. O poți redenumi, redesena sau opri.
+          Zonă a festivalului pregătit, deci nu se poate șterge. O poți redenumi sau redesena; ce ar strica scenariile demo S1–S3 refuză serverul.
         </p>
       ) : confirming ? (
         <div className="mt-auto flex flex-col gap-2 rounded-xl border border-destructive/50 p-3">

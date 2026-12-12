@@ -25,7 +25,9 @@ public sealed record QuestPrizeView(string Key, string Name, string Sponsor, boo
 
 /// <summary>
 /// A quest as one participant sees it. <c>Collected</c> is counted by the server from what the
-/// participant really collected; <c>RewardPrizeGranted</c> tells whether the prize was still in stock.
+/// participant really collected (for a presence quest: the minutes of the stay under way);
+/// <c>RewardPrizeGranted</c> tells whether the prize was still in stock when the quest was finished.
+/// <c>PlacesLeft</c>: how many of the <c>MaxWinners</c> rewards are still to be won.
 /// <c>TargetSpawnIds</c>: the quest's objects on the map, listed only once the participant has
 /// accepted it (before that they are not there for them).
 /// </summary>
@@ -48,7 +50,9 @@ public sealed record QuestView(
     bool RewardPrizeGranted,
     QuestPlayerState State,
     DateTime? CompletedUtc,
-    IReadOnlyList<Guid> TargetSpawnIds);
+    IReadOnlyList<Guid> TargetSpawnIds,
+    int MaxWinners,
+    int PlacesLeft);
 
 /// <summary>Whether a participant may collect a placed resource, as far as quests are concerned.</summary>
 public enum QuestGate
@@ -120,14 +124,34 @@ public static class QuestProgress
             claim => claim.PlayerId == playerId && db.Spawns.Any(spawn => spawn.Id == claim.SpawnId && spawn.QuestId == quest.Id),
             cancellation);
 
-        // Checked here, not left to the UNIQUE index: the claim around us must not fail because of it.
-        if (collected < quest.TargetCount
-            || await db.QuestCompletions.AnyAsync(c => c.QuestId == quest.Id && c.PlayerId == playerId, cancellation))
+        if (collected >= quest.TargetCount)
         {
-            return;
+            await GrantOnceAsync(db, quest, playerId, now, cancellation);
+        }
+    }
+
+    /// <summary>
+    /// Records the quest as finished by this participant and gives its reward, unless that was done
+    /// before. Returns whether it was granted now. Must run inside the caller's transaction, which
+    /// holds the write lock: the completion row, the tokens and the prize are saved together.
+    /// </summary>
+    public static async Task<bool> GrantOnceAsync(
+        AppDbContext db, Quest quest, Guid playerId, DateTime now, CancellationToken cancellation)
+    {
+        // Checked here, not left to the UNIQUE index: the request around us must not fail because of it.
+        if (await db.QuestCompletions.AnyAsync(c => c.QuestId == quest.Id && c.PlayerId == playerId, cancellation))
+        {
+            return false;
         }
 
-        db.QuestCompletions.Add(new QuestCompletion
+        // The organizer's cap, counted while nothing else can write: of the participants who finish at
+        // the same moment, only as many as there are places left are rewarded.
+        if (await db.QuestCompletions.CountAsync(c => c.QuestId == quest.Id, cancellation) >= quest.MaxWinners)
+        {
+            return false;
+        }
+
+        var completion = new QuestCompletion
         {
             Id = Guid.NewGuid(),
             FestivalId = quest.FestivalId,
@@ -135,34 +159,44 @@ public static class QuestProgress
             PlayerId = playerId,
             RewardTokens = quest.RewardTokens,
             CompletedUtc = now,
-        });
+        };
+        db.QuestCompletions.Add(completion);
         Rewards.AddTokens(db, quest.FestivalId, playerId, quest.RewardTokens, claimId: null, now, questId: quest.Id);
         await db.SaveChangesAsync(cancellation);
 
         // When the stock is used up, the quest gives only its tokens.
-        if (Catalog.FindPrize(quest.RewardPrizeKey) is { } prize)
+        if (Catalog.FindPrize(quest.RewardPrizeKey) is { } prize
+            && await Rewards.TryGrantPrizeAsync(db, quest.FestivalId, playerId, prize, claimId: null, now, cancellation, questId: quest.Id))
         {
-            await Rewards.TryGrantPrizeAsync(db, quest.FestivalId, playerId, prize, claimId: null, now, cancellation, questId: quest.Id);
+            completion.PrizeKey = prize.Key;
+            await db.SaveChangesAsync(cancellation);
         }
+
+        return true;
     }
 
     public static async Task<QuestView?> ViewAsync(
-        AppDbContext db, Guid festivalId, Guid playerId, Guid questId, DateTime now, CancellationToken cancellation) =>
-        (await ViewsAsync(db, festivalId, playerId, now, cancellation, questId)).SingleOrDefault(view => view.Id == questId);
+        AppDbContext db, Guid festivalId, Guid playerId, Guid questId, DateTime now, CancellationToken cancellation,
+        PresenceTracker? presence = null) =>
+        (await ViewsAsync(db, festivalId, playerId, now, cancellation, questId, presence)).SingleOrDefault(view => view.Id == questId);
 
     /// <summary>
     /// The quests a participant can see: the ones open now and the ones they finished. With
-    /// <paramref name="alsoQuestId"/>, that quest is included whatever its state.
+    /// <paramref name="alsoQuestId"/>, that quest is included whatever its state. For a presence quest
+    /// <c>Collected</c> is the whole minutes of the current stay, read from <paramref name="presence"/>.
     /// </summary>
     public static async Task<List<QuestView>> ViewsAsync(
-        AppDbContext db, Guid festivalId, Guid playerId, DateTime now, CancellationToken cancellation, Guid? alsoQuestId = null)
+        AppDbContext db, Guid festivalId, Guid playerId, DateTime now, CancellationToken cancellation, Guid? alsoQuestId = null,
+        PresenceTracker? presence = null)
     {
         var accepted = (await db.QuestAcceptances.AsNoTracking()
             .Where(a => a.PlayerId == playerId).Select(a => a.QuestId).ToListAsync(cancellation)).ToHashSet();
-        var completed = await db.QuestCompletions.AsNoTracking()
-            .Where(c => c.PlayerId == playerId).ToDictionaryAsync(c => c.QuestId, c => c.CompletedUtc, cancellation);
-        var prizeFrom = (await db.PrizeGrants.AsNoTracking()
-            .Where(g => g.PlayerId == playerId && g.QuestId != null).Select(g => g.QuestId).ToListAsync(cancellation)).ToHashSet();
+        var completions = await db.QuestCompletions.AsNoTracking()
+            .Where(c => c.PlayerId == playerId).ToListAsync(cancellation);
+        var completed = completions.ToDictionary(c => c.QuestId, c => c.CompletedUtc);
+
+        // What the quest gave, as written when it was finished: a prize lost later in a duel was still received.
+        var prizeFrom = completions.Where(c => c.PrizeKey != null).Select(c => c.QuestId).ToHashSet();
 
         var quests = (await db.Quests.AsNoTracking().Where(q => q.FestivalId == festivalId).ToListAsync(cancellation))
             .Where(q => q.IsOpenAt(now) || completed.ContainsKey(q.Id) || q.Id == alsoQuestId)
@@ -185,6 +219,15 @@ public static class QuestProgress
             .Where(s => npcIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.ResourceKey, cancellation);
         var zoneNames = await db.Zones.AsNoTracking()
             .Where(z => z.FestivalId == festivalId).ToDictionaryAsync(z => z.Id, z => z.Name, cancellation);
+        var questIds = quests.Select(q => q.Id).ToList();
+        var walked = await db.QuestStepCounts.AsNoTracking()
+            .Where(c => c.PlayerId == playerId && questIds.Contains(c.QuestId))
+            .ToDictionaryAsync(c => c.QuestId, c => c.Meters, cancellation);
+        var winners = await db.QuestCompletions.AsNoTracking()
+            .Where(c => questIds.Contains(c.QuestId))
+            .GroupBy(c => c.QuestId)
+            .Select(group => new { QuestId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.QuestId, row => row.Count, cancellation);
         var mine = quests.Where(q => accepted.Contains(q.Id)).Select(q => (Guid?)q.Id).ToList();
         var targets = (await db.Spawns.AsNoTracking()
             .Where(s => mine.Contains(s.QuestId) && s.Status == SpawnStatus.Published)
@@ -199,9 +242,14 @@ public static class QuestProgress
             Catalog.FindResource(npcKeys.GetValueOrDefault(quest.NpcSpawnId) ?? string.Empty)?.Name ?? "Personaj",
             quest.NpcDialogue,
             quest.ObjectiveKind,
-            Catalog.FindResource(quest.ResourceKey)?.Name ?? quest.ResourceKey,
+            Catalog.FindResource(quest.ResourceKey)?.Name ?? string.Empty,
             quest.TargetCount,
-            Math.Min(collected.GetValueOrDefault(quest.Id), quest.TargetCount),
+            completed.ContainsKey(quest.Id) ? quest.TargetCount : Math.Min(quest.ObjectiveKind switch
+            {
+                ObjectiveKind.Attend => (int)(presence?.Stay(quest.Id, playerId, now).TotalMinutes ?? 0),
+                ObjectiveKind.Steps => StepTracker.StepsFor(walked.GetValueOrDefault(quest.Id)),
+                _ => collected.GetValueOrDefault(quest.Id),
+            }, quest.TargetCount),
             quest.ZoneId,
             zoneNames.GetValueOrDefault(quest.ZoneId) ?? string.Empty,
             quest.StartsUtc,
@@ -213,7 +261,9 @@ public static class QuestProgress
                 : accepted.Contains(quest.Id) ? QuestPlayerState.Accepted
                 : QuestPlayerState.Offered,
             completed.TryGetValue(quest.Id, out var completedUtc) ? completedUtc : null,
-            targets[quest.Id].ToList())).ToList();
+            targets[quest.Id].ToList(),
+            quest.MaxWinners,
+            Math.Max(0, quest.MaxWinners - winners.GetValueOrDefault(quest.Id)))).ToList();
     }
 
     public static QuestPrizeView? ToPrizeView(string? prizeKey) =>

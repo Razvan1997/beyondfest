@@ -90,6 +90,15 @@ public sealed class Quest
 
     public string? RewardPrizeKey { get; set; }
 
+    /// <summary>Only the first this many participants who finish it are rewarded.</summary>
+    public int MaxWinners { get; set; }
+
+    /// <summary>A duel streak asks for a different opponent for every win.</summary>
+    public bool DifferentOpponents { get; set; }
+
+    /// <summary>A duel streak counts only duels against these participants (JSON list of ids); null for anybody.</summary>
+    public string? OnlyAgainstJson { get; set; }
+
     public QuestStatus Status { get; set; }
 
     public DateTime PublishedUtc { get; set; }
@@ -110,6 +119,76 @@ public sealed class QuestAcceptance
 }
 
 /// <summary>
+/// How far a participant has walked for a steps quest, as a running total of the counted segments.
+/// One row per quest and player (UNIQUE). Only the total: no point, no route.
+/// </summary>
+public sealed class QuestStepCount
+{
+    public Guid Id { get; set; }
+
+    public Guid QuestId { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    public double Meters { get; set; }
+
+    public DateTime UpdatedUtc { get; set; }
+}
+
+/// <summary>Why a participant's duel streak last went back to zero, or did not move.</summary>
+public enum StreakBreak
+{
+    None,
+    Lost,
+    Draw,
+
+    /// <summary>A win against somebody already beaten in this series: it does not count again.</summary>
+    SameOpponent,
+}
+
+/// <summary>
+/// Where a participant's duel streak stands for a quest. One row per quest and player (UNIQUE).
+/// </summary>
+public sealed class QuestStreak
+{
+    public Guid Id { get; set; }
+
+    public Guid QuestId { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    /// <summary>Wins in a row in the current series.</summary>
+    public int Wins { get; set; }
+
+    /// <summary>The opponents beaten in the current series (JSON list of ids).</summary>
+    public required string BeatenJson { get; set; }
+
+    public StreakBreak LastBreak { get; set; }
+
+    /// <summary>The opponent of the duel that last broke or held the series, for the participant's note.</summary>
+    public Guid? LastOpponentId { get; set; }
+
+    public DateTime UpdatedUtc { get; set; }
+}
+
+/// <summary>
+/// A finished duel already counted for a participant's streak. UNIQUE (quest, player, duel): the
+/// same duel is never counted twice, however often the streak is brought up to date.
+/// </summary>
+public sealed class QuestStreakDuel
+{
+    public Guid Id { get; set; }
+
+    public Guid QuestId { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    public Guid DuelId { get; set; }
+
+    public DateTime CountedUtc { get; set; }
+}
+
+/// <summary>
 /// The quest was finished and its reward granted. One row per quest and player (UNIQUE), written in
 /// the same transaction as the reward: this row is what makes the reward a one-time thing.
 /// </summary>
@@ -125,6 +204,12 @@ public sealed class QuestCompletion
 
     /// <summary>The tokens granted, as they were when it happened.</summary>
     public int RewardTokens { get; set; }
+
+    /// <summary>
+    /// The prize granted with it, or null when the stock was used up. Written once: the prize may
+    /// later change owner in a duel, and the quest was still rewarded with it.
+    /// </summary>
+    public string? PrizeKey { get; set; }
 
     public DateTime CompletedUtc { get; set; }
 }

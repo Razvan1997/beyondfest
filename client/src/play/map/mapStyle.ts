@@ -37,6 +37,10 @@ export const playMapPalette = {
   forbiddenInk: '#c92a2a',
   reach: '#9bd10c',
   me: '#cdf551',
+  route: '#cdf551',
+  routeCasing: '#14150f',
+  routeLabel: '#14150f',
+  routeLabelHalo: '#ffffff',
 } as const
 
 /** Names of the sources this style declares for the festival; the map component feeds them. */
@@ -47,6 +51,7 @@ export const overlaySources = {
   reach: 'bf-reach',
   me: 'bf-me',
   outline: 'bf-outline',
+  route: 'bf-route',
 } as const
 
 /** The image the forbidden zones are hatched with; the map component draws it on demand. */
@@ -127,6 +132,36 @@ export function reachData(selected: { position: LatLng; radiusMeters: number } |
 export function accuracyData(me: PlayerPosition | null | undefined): Collection {
   return collection(me && me.accuracyMeters > 0 ? [groundCircle(me, me.accuracyMeters, {})] : [])
 }
+
+/**
+ * The way from the participant to the target they are guided to: a straight line, because the
+ * festival has no path network (the map says so on the line itself). Empty when nobody is guided.
+ */
+export function routeData(route: { from: LatLng; to: LatLng } | null | undefined): Collection {
+  return collection(
+    route
+      ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [toLngLat(route.from), toLngLat(route.to)] } }]
+      : [],
+  )
+}
+
+/** The steps the route's dashes go through, so the line seems to flow towards the target. */
+export const ROUTE_DASH_STEPS: number[][] = [
+  [0, 4, 3],
+  [0.5, 4, 2.5],
+  [1, 4, 2],
+  [1.5, 4, 1.5],
+  [2, 4, 1],
+  [2.5, 4, 0.5],
+  [3, 4, 0],
+  [0, 0.5, 3, 3.5],
+  [0, 1, 3, 3],
+  [0, 1.5, 3, 2.5],
+  [0, 2, 3, 2],
+  [0, 2.5, 3, 1.5],
+  [0, 3, 3, 1],
+  [0, 3.5, 3, 0.5],
+]
 
 export type OverlayData = Record<keyof typeof overlaySources, Collection>
 
@@ -375,6 +410,41 @@ function layers(): unknown[] {
       layout: { 'line-join': 'round' },
       paint: { 'line-color': '#cdf551', 'line-width': 4.5 },
     },
+
+    // The way to the target, over the raised buildings so none of it hides behind them.
+    {
+      id: 'route-casing',
+      type: 'line',
+      source: overlaySources.route,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': p.routeCasing, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 6, 19, 13], 'line-opacity': 0.8 },
+    },
+    {
+      id: 'route-line',
+      type: 'line',
+      source: overlaySources.route,
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': p.route,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 19, 8],
+        'line-dasharray': ROUTE_DASH_STEPS[0],
+      },
+    },
+    {
+      id: 'route-label',
+      type: 'symbol',
+      source: overlaySources.route,
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 220,
+        'text-field': 'în linie dreaptă',
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 11,
+        'text-offset': [0, -1.1],
+        'text-keep-upright': true,
+      },
+      paint: { 'text-color': p.routeLabel, 'text-halo-color': p.routeLabelHalo, 'text-halo-width': 1.8 },
+    },
     {
       id: 'road-name',
       type: 'symbol',
@@ -436,7 +506,7 @@ function layers(): unknown[] {
 }
 
 /** What the small corner map leaves out: everything written, and everything that only matters up close. */
-const fullOnly = new Set(['building-3d', 'road-name', 'place-name', 'zone-name', 'path', 'rail', 'reach-fill', 'reach-edge'])
+const fullOnly = new Set(['building-3d', 'road-name', 'place-name', 'zone-name', 'path', 'rail', 'reach-fill', 'reach-edge', 'route-label'])
 
 /**
  * The whole style, with the festival already in it so it is there from the first frame.

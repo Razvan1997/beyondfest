@@ -23,7 +23,7 @@ public static class QuestEndpoints
     }
 
     private static async Task<Results<Ok<QuestsResponse>, UnauthorizedHttpResult>> GetQuests(
-        ClaimsPrincipal user, AppDbContext db, TimeProvider time, CancellationToken cancellation)
+        ClaimsPrincipal user, AppDbContext db, TimeProvider time, PresenceTracker presence, CancellationToken cancellation)
     {
         if (user.PlayerId() is not { } playerId || user.FestivalId() is not { } festivalId)
         {
@@ -32,7 +32,7 @@ public static class QuestEndpoints
 
         var now = time.GetUtcNow().UtcDateTime;
         return TypedResults.Ok(new QuestsResponse(
-            await QuestProgress.ViewsAsync(db, festivalId, playerId, now, cancellation), now));
+            await QuestProgress.ViewsAsync(db, festivalId, playerId, now, cancellation, presence: presence), now));
     }
 
     /// <summary>
@@ -68,6 +68,11 @@ public static class QuestEndpoints
             if (!quest.IsOpenAt(now) || npc is null || npc.Status != SpawnStatus.Published)
             {
                 return TypedResults.Conflict(ApiError.Of(ApiErrorCode.QuestClosed, "Misiunea s-a încheiat."));
+            }
+
+            if (await db.QuestCompletions.CountAsync(c => c.QuestId == quest.Id, cancellation) >= quest.MaxWinners)
+            {
+                return TypedResults.Conflict(ApiError.Of(ApiErrorCode.QuestClosed, "S-au dus toate locurile: misiunea și-a găsit câștigătorii."));
             }
 
             var festival = await db.Festivals.AsNoTracking().SingleAsync(f => f.Id == festivalId, cancellation);

@@ -1,7 +1,10 @@
-import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
+import '@/play/map/navigation.css'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAppearances } from '@/play/map/appearances'
 import { useCompass } from '@/play/explore/useCompass'
-import { NowOnMap, SelectedSpawnCard } from '@/play/map/MapSheet'
+import { guide } from '@/play/map/guidance'
+import { GuidanceBanner, GuidingNote } from '@/play/map/GuidanceBanner'
+import { NowOnMap, SelectedSpawnCard, SpawnGuide } from '@/play/map/MapSheet'
 import { toMapSpawns, zoneNameOf } from '@/play/map/spawns'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
 import { toMapAnnouncements, type LatLng, type MapSpawn, type PlayerPosition, type WorldMapProps } from '@/shared/world'
@@ -22,8 +25,13 @@ type MapScreenProps = {
   onSelect: (spawnId: string | null) => void
   /** The map itself was tapped (not a resource). The selection is dropped before this is called. */
   onMapClick?: (position: LatLng) => void
-  /** Shown inside the selected resource's card. The map only shows: nothing is opened or taken from it. */
+  /**
+   * Shown inside the selected resource's card. The map only shows: nothing is opened or taken from
+   * it. Left out, the card offers "Du-mă acolo", which guides on the map (needs `onOpenCamera`).
+   */
   actions?: ReactNode
+  /** Switches to the camera, which guides to the same resource: where it is opened, from close up. */
+  onOpenCamera?: () => void
   /** When given, the screen shows a "back to the camera" button that calls it. */
   onClose?: () => void
   /** Shown at the top, above the map (who is playing, the live state…). */
@@ -38,9 +46,20 @@ type MapScreenProps = {
  * chests, tokens and characters are opened, taken and talked to only in the camera. It owns no data: the
  * world, the position and the selection come from whoever shows it.
  */
-export default function MapScreen({ world, me, meLook, selectedId, onSelect, onMapClick, actions, onClose, top, floating }: MapScreenProps) {
+export default function MapScreen({ world, me, meLook, selectedId, onSelect, onMapClick, actions, onOpenCamera, onClose, top, floating }: MapScreenProps) {
   const [listOpen, setListOpen] = useState(false)
-  const [recenterKey, setRecenterKey] = useState(0)
+  // Like a navigation app: the camera follows the participant, or frames the whole festival, or
+  // stays where the finger left it. Opened with a position, it follows.
+  const [camera, setCamera] = useState<{ mode: 'follow' | 'overview' | 'free'; key: number }>(() => ({
+    mode: me ? 'follow' : 'overview',
+    key: 0,
+  }))
+  const moveCamera = useCallback((mode: 'follow' | 'overview' | 'free') => setCamera((current) => ({ mode, key: current.key + 1 })), [])
+  const freeCamera = useCallback(() => setCamera((current) => (current.mode === 'free' ? current : { ...current, mode: 'free' })), [])
+  // Guided on the map to the selected resource. Opened with a target already chosen (in the camera), it guides at once.
+  const canGuide = Boolean(onOpenCamera) && !actions
+  const [guiding, setGuiding] = useState(() => canGuide && selectedId !== null)
+  const arrivedRef = useRef(false)
   // Set when the main map cannot be shown on this phone: the simple one takes over for good.
   const [simpleMap, setSimpleMap] = useState(false)
   const useSimpleMap = useCallback(() => setSimpleMap(true), [])
@@ -58,17 +77,41 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
   const select = useCallback(
     (spawnId: string) => {
       setListOpen(false)
+      setGuiding(false)
+      // The camera goes to look at what was picked.
+      freeCamera()
       onSelect(spawnId)
     },
-    [onSelect],
+    [onSelect, freeCamera],
   )
   const tapMap = useCallback(
     (position: LatLng) => {
+      setGuiding(false)
       onSelect(null)
       onMapClick?.(position)
     },
     [onSelect, onMapClick],
   )
+  const startGuide = useCallback(() => {
+    setGuiding(true)
+    moveCamera('follow')
+  }, [moveCamera])
+  const stopGuide = useCallback(() => {
+    setGuiding(false)
+    onSelect(null)
+  }, [onSelect])
+
+  // The way to the target: a straight line, its distance, time on foot and, once there, "Ai ajuns".
+  const guidance =
+    guiding && selected && me && !selected.claimed && !selected.closed
+      ? guide(me, selected.position, selected.radiusMeters, facing, arrivedRef.current)
+      : null
+  const arrivedNow = guidance?.arrived ?? false
+  // Remembered for the next position: once arrived, a few metres of GPS jitter do not undo it.
+  useEffect(() => {
+    arrivedRef.current = arrivedNow
+  }, [arrivedNow])
+  const route = guidance && me && selected && !guidance.arrived ? { from: me, to: selected.position } : null
 
   const mapProps = world && {
     festival: world.festival,
@@ -80,6 +123,7 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
     meLook,
     onSelect: select,
     onMapClick: tapMap,
+    route,
   }
 
   return (
@@ -91,7 +135,7 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
           ) : (
             <MapBoundary onError={useSimpleMap}>
               <Suspense fallback={<MapNote>Se încarcă harta…</MapNote>}>
-                <PlayMap {...mapProps} onUnavailable={useSimpleMap} recenterKey={recenterKey} />
+                <PlayMap {...mapProps} camera={camera} onCameraFree={freeCamera} onUnavailable={useSimpleMap} />
               </Suspense>
             </MapBoundary>
           ))}
@@ -120,6 +164,17 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
               </div>
             )}
           </div>
+        )}
+
+        {guidance && selected && onOpenCamera && (
+          <GuidanceBanner
+            compass={facing !== null}
+            demo={Boolean(me?.isDemo)}
+            guidance={guidance}
+            onOpenCamera={onOpenCamera}
+            onStop={stopGuide}
+            spawn={selected}
+          />
         )}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -153,24 +208,56 @@ export default function MapScreen({ world, me, meLook, selectedId, onSelect, onM
               </button>
             )}
             {!simpleMap && (
-              <button
-                aria-label={me ? 'Arată unde sunt' : 'Arată tot festivalul'}
-                className="flex size-12 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-lg"
-                onClick={() => setRecenterKey((key) => key + 1)}
-                type="button"
-              >
-                <svg aria-hidden fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeWidth="2.2" viewBox="0 0 24 24" width="20">
-                  <circle cx="12" cy="12" r="6" />
-                  <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-                </svg>
-              </button>
+              <div className="bf-nav-modes">
+                <button
+                  aria-label="Tot festivalul"
+                  aria-pressed={camera.mode === 'overview'}
+                  className="bf-nav-mode"
+                  onClick={() => moveCamera('overview')}
+                  type="button"
+                >
+                  <svg aria-hidden fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="20">
+                    <path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4Z" />
+                    <path d="M9 4v14M15 6v14" />
+                  </svg>
+                  <span>Festival</span>
+                </button>
+                {me && (
+                  <button
+                    aria-label="Urmărește-mă"
+                    aria-pressed={camera.mode === 'follow'}
+                    className="bf-nav-mode"
+                    onClick={() => moveCamera('follow')}
+                    type="button"
+                  >
+                    <svg aria-hidden fill="currentColor" height="20" viewBox="0 0 24 24" width="20">
+                      <path d="M12 2.5 19.5 21 12 16.8 4.5 21 12 2.5Z" />
+                    </svg>
+                    <span>{camera.mode === 'follow' ? 'Urmărire' : 'La mine'}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
 
         <section className="pointer-events-auto rounded-t-3xl border border-b-0 border-border bg-background/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
           {selected ? (
-            <SelectedSpawnCard actions={actions} onClose={() => onSelect(null)} spawn={selected} zoneName={zoneNameOf(world, selected.id)} />
+            <SelectedSpawnCard
+              actions={
+                actions ??
+                (canGuide && onOpenCamera ? (
+                  guiding && !selected.claimed ? (
+                    <GuidingNote arrived={arrivedNow} onOpenCamera={onOpenCamera} />
+                  ) : (
+                    <SpawnGuide distance={me ? guide(me, selected.position, 0, null, false).distance : null} onGuide={startGuide} spawn={selected} />
+                  )
+                ) : null)
+              }
+              onClose={stopGuide}
+              spawn={selected}
+              zoneName={zoneNameOf(world, selected.id)}
+            />
           ) : (
             <NowOnMap
               onSelect={select}
