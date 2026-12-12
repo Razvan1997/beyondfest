@@ -47,7 +47,7 @@ export function isInside(point: LatLng, polygon: LatLng[]): boolean {
 }
 
 /** A point a few metres south of a resource: where "go there" puts the demo position. */
-export function nextTo(target: LatLng, metres = 6): LatLng {
+export function nextTo(target: LatLng, metres = 4): LatLng {
   return { lat: target.lat - metres / METERS_PER_DEGREE_LAT, lng: target.lng }
 }
 

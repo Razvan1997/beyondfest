@@ -317,6 +317,12 @@ export default function ExploreScreen({
   const allowed = gateAllows(gate)
   const target = spawn?.kind === 'Npc' ? 'character' : 'object'
 
+  // A buzz when the object appears on the camera (5 m), so the participant looks up from the arrows.
+  const shownNow = revealNow && !floorActive && !opening
+  useEffect(() => {
+    if (shownNow) navigator.vibrate?.([40, 60, 40])
+  }, [shownNow])
+
   // A short buzz when the phone gets close enough, where the phone can do it.
   const nearNow = floorActive && (reach?.near ?? false)
   useEffect(() => {
