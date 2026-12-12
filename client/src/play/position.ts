@@ -51,17 +51,41 @@ export function nextTo(target: LatLng, metres = 4): LatLng {
   return { lat: target.lat - metres / METERS_PER_DEGREE_LAT, lng: target.lng }
 }
 
-function readDemo(): LatLng | null {
+/** A demo position and the festival centre it was chosen against (null when saved by an older version). */
+type DemoPoint = { point: LatLng; center: LatLng | null }
+
+function readDemo(): DemoPoint | null {
   try {
     const saved: unknown = JSON.parse(window.sessionStorage.getItem(DEMO_KEY) ?? 'null')
     if (typeof saved === 'object' && saved !== null && 'lat' in saved && 'lng' in saved) {
-      const { lat, lng } = saved as { lat: unknown; lng: unknown }
-      if (typeof lat === 'number' && typeof lng === 'number') return { lat, lng }
+      const { lat, lng, centerLat, centerLng } = saved as { lat: unknown; lng: unknown; centerLat?: unknown; centerLng?: unknown }
+      if (typeof lat === 'number' && typeof lng === 'number') {
+        const center = typeof centerLat === 'number' && typeof centerLng === 'number' ? { lat: centerLat, lng: centerLng } : null
+        return { point: { lat, lng }, center }
+      }
     }
   } catch {
     // Nothing usable saved.
   }
   return null
+}
+
+/**
+ * The same place seen from the festival's new centre: when the organizer brings the festival
+ * somewhere else, a demo position moves with it, as the server moves everything placed (same
+ * metres east and north of the centre). Without this the participant would be left behind,
+ * hundreds of kilometres away from every chest.
+ */
+export function carriedAlong(point: LatLng, from: LatLng, to: LatLng): LatLng {
+  if (Math.abs(from.lat - to.lat) < 1e-9 && Math.abs(from.lng - to.lng) < 1e-9) return point
+  const radians = (degrees: number) => (degrees * Math.PI) / 180
+  const degrees = (value: number) => (value * 180) / Math.PI
+  const east = radians(point.lng - from.lng) * EARTH_RADIUS_METERS * Math.cos(radians(from.lat))
+  const north = radians(point.lat - from.lat) * EARTH_RADIUS_METERS
+  return {
+    lat: to.lat + degrees(north / EARTH_RADIUS_METERS),
+    lng: to.lng + degrees(east / (EARTH_RADIUS_METERS * Math.cos(radians(to.lat)))),
+  }
 }
 
 /**
@@ -79,7 +103,15 @@ export function usePlayerLocation(festival: Festival | undefined): PlayerLocatio
   const [gps, setGps] = useState<GpsState>(supported ? 'off' : 'unsupported')
   const [watching, setWatching] = useState(false)
   const [reading, setReading] = useState<PlayerPosition | null>(null)
-  const [demo, setDemoPoint] = useState<LatLng | null>(readDemo)
+  const [demoSaved, setDemoPoint] = useState<DemoPoint | null>(readDemo)
+  const center = festival?.center
+  // The centre a new demo position is saved against, read at the moment it is chosen.
+  const centerNow = useRef(center)
+  centerNow.current = center
+  const demo = useMemo(
+    () => (demoSaved && demoSaved.center && center ? carriedAlong(demoSaved.point, demoSaved.center, center) : (demoSaved?.point ?? null)),
+    [demoSaved, center],
+  )
 
   // Starts by itself only where the browser was already allowed: no prompt without a tap.
   useEffect(() => {
@@ -139,14 +171,23 @@ export function usePlayerLocation(festival: Festival | undefined): PlayerLocatio
   }, [supported])
 
   const setDemo = useCallback((point: LatLng | null) => {
-    setDemoPoint(point)
+    const against = centerNow.current ?? null
+    setDemoPoint(point ? { point, center: against } : null)
     try {
-      if (point) window.sessionStorage.setItem(DEMO_KEY, JSON.stringify(point))
-      else window.sessionStorage.removeItem(DEMO_KEY)
+      if (point) {
+        const saved = against ? { ...point, centerLat: against.lat, centerLng: against.lng } : point
+        window.sessionStorage.setItem(DEMO_KEY, JSON.stringify(saved))
+      } else window.sessionStorage.removeItem(DEMO_KEY)
     } catch {
       // Private mode: the demo position simply does not survive a reload.
     }
   }, [])
+
+  // A demo position saved before positions remembered their centre: it is taken as chosen against
+  // the festival as it is now, so a later move carries it along.
+  useEffect(() => {
+    if (demoSaved && !demoSaved.center && center) setDemo(demoSaved.point)
+  }, [demoSaved, center, setDemo])
 
   return useMemo(() => {
     const position: PlayerPosition | null = demo
