@@ -36,7 +36,7 @@
 | D6 | Realtime | SignalR din prima, polling doar ca rezervă | Propus | — |
 | D7 | Admin UI | React + Tailwind + shadcn, temă cu token-urile RGScreens | Propus | — |
 | D8 | Hartă | React Leaflet + OSM cu coordonatele reale ale sălii | Propus | Fără internet → imagine statică georeferențiată |
-| D9 | Avatar | SVG 2D pe straturi, 4–5 categorii | Propus | — |
+| D9 | Avatar | **3D procedural modular**: bust low-poly în R3F (piele, păr, ținută, accesoriu), editat pe categorii; în HUD, în clasament și pe hartă apare ca imagine randată din același model. Înlocuiește SVG-ul 2D pe straturi; resursele 2D rămân doar pictograme | **Decis de owner, 12 dec** | — |
 | D10 | Claim | O dată per jucător (nu „primul câștigă”) | Propus | — |
 | D11 | Avere | Doar inventar (fără portofel separat); XP separat sau deloc | Propus | — |
 | D12 | Quest în demo | **S1 e quest de colectare** (2 teancuri de monede la Discovery Stage), ca M3 să se închidă cu ce e în P0. Prezența e scenariul S1b, P1, în mod demo etichetat. Doc 06 | **Decis (owner, 9 dec)** | — |

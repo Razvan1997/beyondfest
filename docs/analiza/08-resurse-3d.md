@@ -21,7 +21,7 @@ Catalogul din `docs/planning/docs/03-admin-and-world.md` cere 3–5 colecționab
 | — | Confetti la deschiderea cufărului | particule | în cod | P1 |
 | `fallback` | Obiectul pentru o cheie necunoscută | — | cubul de la M0, cu bordura lime | **P0** |
 
-Avatarul jucătorului rămâne **2D SVG pe straturi** (D9), deci nu are nevoie de 3D.
+Avatarul jucătorului e **3D procedural modular** (D9, schimbat de owner pe 12 dec): un bust low-poly în `client/src/play/models/avatar/`, cu piele, păr, ținută și accesoriu, pe chei fixate de server. Unde nu poate sta un canvas (HUD, clasament, hartă), apare ca imagine randată din același model. Resursele 2D rămân doar pictograme.
 
 Iconițele din inventar (2D) se obțin **din aceleași modele**: același randor de previzualizare scoate câte un PNG pe fundal transparent pentru fiecare cheie. Astfel inventarul și AR-ul arată identic.
 
