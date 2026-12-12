@@ -86,6 +86,11 @@ export type WorldMapProps = {
   onDrawn?: (stroke: LatLng[]) => void
   /** Organizer: an outline shown over the zones with a thick lime edge: a zone not saved yet, or the one being looked at. */
   outline?: { polygon: LatLng[]; forbidden?: boolean } | null
+  /**
+   * Organizer: when given, every corner of `outline` is a handle a finger can take and move, and
+   * this is called with the outline as it is while a corner moves.
+   */
+  onOutlineChange?: (polygon: LatLng[]) => void
   /** Organizer: a zone's name was tapped on the map. */
   onZone?: (zoneId: string) => void
   /**

@@ -157,14 +157,35 @@ function pullInside(point: Point, edge: Point[]): Point {
   return { x: nearest.x + (middle.x - nearest.x) * step, y: nearest.y + (middle.y - nearest.y) * step }
 }
 
+/** A corner moved by hand, held back just inside the festival's edge when it is taken past it. */
+export function keepInside(point: LatLng, perimeter: LatLng[]): LatLng {
+  const origin = perimeter[0]
+  const edge = perimeter.map((corner) => toLocal(origin, corner))
+  const local = toLocal(origin, point)
+  return inside(local, edge) ? point : toLatLng(origin, pullInside(local, edge))
+}
+
+/** True when the position lies inside the outline. */
+export function outlineHolds(polygon: LatLng[], point: LatLng): boolean {
+  return polygon.length >= 3 && inside(toLocal(polygon[0], point), polygon.map((corner) => toLocal(polygon[0], corner)))
+}
+
+/** How much ground an outline covers, in square metres. */
+export function outlineArea(polygon: LatLng[]): number {
+  return polygon.length < 3 ? 0 : area(polygon.map((point) => toLocal(polygon[0], point)))
+}
+
 export type DrawnShape = { ok: true; polygon: LatLng[]; areaSquareMeters: number } | { ok: false; problem: string }
 
-/** The most corners a hand-drawn zone is tidied to; the server allows more. */
-const TARGET_CORNERS = 20
+/**
+ * The most corners a hand-drawn zone is tidied to. The server allows more; with fewer, each corner's
+ * handle has room for a finger.
+ */
+const TARGET_CORNERS = 12
 
 /**
  * A finger's stroke turned into the zone it will be: the loop closed where the line meets
- * itself, the wobble removed (at most about twenty corners), corners past the festival's edge
+ * itself, the wobble removed (at most a dozen corners), corners past the festival's edge
  * brought back inside, and never an outline that crosses itself. The server checks all of it
  * again; this only makes a drawing it will accept.
  */
@@ -179,7 +200,7 @@ export function shapeFromStroke(
   const loop = closeLoop(stroke.map((point) => toLocal(origin, point)))
 
   const target = Math.min(TARGET_CORNERS, rules.maxPoints)
-  let tolerance = 0.8
+  let tolerance = 1.5
   let ring = simplify(loop, tolerance)
   while (ring.length > target && tolerance < 60) {
     tolerance *= 1.35
@@ -188,8 +209,9 @@ export function shapeFromStroke(
 
   const edge = perimeter.map((point) => toLocal(origin, point))
   ring = ring.map((point) => (inside(point, edge) ? point : pullInside(point, edge)))
-  // Corners that ended up on top of each other count once (the first and the last close the loop).
-  ring = ring.filter((point, index) => distance(point, ring[(index + ring.length - 1) % ring.length]) > 0.4 || ring.length <= 3)
+  // Corners that ended up on top of each other count once; so do the two ends of the stroke, where the loop closes.
+  ring = ring.filter((point, index) => index === 0 || distance(point, ring[index - 1]) > 1)
+  if (ring.length > 3 && distance(ring[0], ring[ring.length - 1]) < 3) ring.pop()
   if (ring.length >= 4 && crossesItself(ring)) ring = hull(ring)
   if (ring.length < 3) return tooShort
 

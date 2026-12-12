@@ -1,4 +1,4 @@
-import { Hand, PenLine, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Hand, Move, PenLine, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import type { components } from '@/api/schema'
 import type { Zone } from '@/shared/zones'
@@ -75,7 +75,10 @@ export function DrawBar({ zoneName, drawn, moving, busy, onToggleMove, onDetails
         <PenLine aria-hidden className="mt-0.5 size-4 shrink-0 text-primary lg:mt-0" />
         <span>
           {drawn ? (
-            <>{zoneName ? `Contur nou pentru ${zoneName}` : 'Zonă nouă'}: așa va arăta.</>
+            <>
+              {zoneName ? `Contur nou pentru ${zoneName}` : 'Zonă nouă'}: așa va arăta.
+              <span className="font-normal text-muted-foreground"> Trage de colțuri ca s-o potrivești.</span>
+            </>
           ) : moving ? (
             <>Muți harta. Apasă „Desenează” când ai ajuns unde vrei zona.</>
           ) : (
@@ -234,11 +237,26 @@ type ZoneDetailsProps = {
   onKind: (kind: ZoneKind) => void
   onActive: (isActive: boolean) => void
   onRedraw: () => void
+  /** Opens the zone's outline with its corners as handles. */
+  onAdjust: () => void
   onRemove: () => void
 }
 
 /** A zone of the festival: its name, what it is for, whether it is on, and the ways to redraw or remove it. */
-export function ZoneDetails({ zone, resources, maxNameLength, canDraw, busy, error, onRename, onKind, onActive, onRedraw, onRemove }: ZoneDetailsProps) {
+export function ZoneDetails({
+  zone,
+  resources,
+  maxNameLength,
+  canDraw,
+  busy,
+  error,
+  onRename,
+  onKind,
+  onActive,
+  onRedraw,
+  onAdjust,
+  onRemove,
+}: ZoneDetailsProps) {
   const [name, setName] = useState(zone.name)
   const [confirming, setConfirming] = useState(false)
   const renamed = name.trim() !== zone.name && name.trim().length > 0
@@ -311,15 +329,26 @@ export function ZoneDetails({ zone, resources, maxNameLength, canDraw, busy, err
         </p>
       )}
 
-      <button
-        className="flex h-11 items-center justify-center gap-2 rounded-xl border border-input text-sm font-bold hover:bg-secondary disabled:opacity-50"
-        disabled={busy || !canDraw}
-        onClick={onRedraw}
-        type="button"
-      >
-        <PenLine aria-hidden className="size-4" />
-        Redesenează conturul
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-input text-sm font-bold hover:bg-secondary disabled:opacity-50"
+          disabled={busy || !canDraw}
+          onClick={onAdjust}
+          type="button"
+        >
+          <Move aria-hidden className="size-4" />
+          Mută colțurile
+        </button>
+        <button
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-input text-sm font-bold hover:bg-secondary disabled:opacity-50"
+          disabled={busy || !canDraw}
+          onClick={onRedraw}
+          type="button"
+        >
+          <PenLine aria-hidden className="size-4" />
+          Redesenează
+        </button>
+      </div>
       {!canDraw && <p className="text-[13px] text-muted-foreground">Conturul se desenează doar pe harta înclinată, care nu a putut porni pe acest dispozitiv.</p>}
 
       {zone.prepared ? (

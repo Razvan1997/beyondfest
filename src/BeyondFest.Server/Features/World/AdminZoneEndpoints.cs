@@ -89,7 +89,7 @@ public static class AdminZoneEndpoints
             {
                 return InUse(
                     $"În conturul desenat {Describe(covered, "se află", "se află")}. " +
-                    "O zonă interzisă nu poate acoperi ce e pe hartă: scoate-le întâi sau desenează altfel.");
+                    "O zonă interzisă nu poate acoperi ce e pe hartă: scoate întâi ce e acolo sau desenează altfel.");
             }
         }
 
@@ -158,7 +158,7 @@ public static class AdminZoneEndpoints
             {
                 return InUse(
                     $"Noul contur lasă pe dinafară {Describe(left, "rămâne", "rămân", subject: false)} din {zone.Name}. " +
-                    "Scoate-le întâi de pe hartă sau desenează conturul în jurul lor.");
+                    "Scoate întâi de pe hartă ce rămâne pe dinafară sau desenează conturul în jurul a tot ce e în zonă.");
             }
         }
 
@@ -172,7 +172,7 @@ public static class AdminZoneEndpoints
             {
                 return InUse(
                     $"{zone.Name} nu poate fi zonă interzisă cât timp în ea {Describe(covered, "se află", "se află")}. " +
-                    "Scoate-le întâi de pe hartă.");
+                    "Scoate întâi de pe hartă ce e în ea.");
             }
 
             var now = time.GetUtcNow().UtcDateTime;
@@ -225,7 +225,7 @@ public static class AdminZoneEndpoints
         var active = spawns.Where(spawn => spawn.Status != SpawnStatus.Disabled).ToList();
         if (active.Count > 0)
         {
-            return InUse($"În {zone.Name} {Describe(active, "se află", "se află")}. Scoate-le întâi de pe hartă.");
+            return InUse($"În {zone.Name} {Describe(active, "se află", "se află")}. Scoate întâi de pe hartă ce e în ea.");
         }
 
         var now = time.GetUtcNow().UtcDateTime;

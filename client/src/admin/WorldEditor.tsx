@@ -15,7 +15,7 @@ import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
 import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
 import '@/admin/worldEditor.css'
-import { shapeFromStroke } from '@/admin/zoneShape'
+import { keepInside, outlineArea, outlineHolds, shapeFromStroke } from '@/admin/zoneShape'
 import { DrawBar, ZoneDetails, ZoneForm, ZoneList, ZoneSwatch, type ZoneKind } from '@/admin/ZoneTool'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
@@ -444,6 +444,13 @@ export default function WorldEditor() {
     setZoneError(null)
     zoneSave.mutate({ zoneId: zoning.zoneId, name: zoning.name.trim(), kind: zoning.kind, polygon: zoning.polygon })
   }
+  /** "Mută colțurile": the zone's own outline, with its corners as handles. */
+  const adjustZone = (zoneId: string) => {
+    const zone = zones.find((candidate) => candidate.id === zoneId)
+    if (!zone) return
+    startZone(zoneId)
+    setZoning({ zoneId, polygon: zone.polygon, areaSquareMeters: outlineArea(zone.polygon), name: '', kind: zone.kind })
+  }
   const drawAgain = () => {
     if (!zoning) return
     setZoning({ ...zoning, polygon: null, areaSquareMeters: 0 })
@@ -543,6 +550,13 @@ export default function WorldEditor() {
       : (zoningZone ?? selectedZone)
         ? { polygon: (zoningZone ?? selectedZone)!.polygon, forbidden: (zoningZone ?? selectedZone)!.kind === 'Forbidden' }
         : null,
+    // Once drawn, each corner is a handle. A corner taken past the festival's edge is held just inside it.
+    onOutlineChange: zoning?.polygon
+      ? (polygon: LatLng[]) => {
+          const kept = polygon.map((corner) => keepInside(corner, festival.perimeter))
+          setZoning((current) => (current?.polygon ? { ...current, polygon: kept, areaSquareMeters: outlineArea(kept) } : current))
+        }
+      : undefined,
     onZone: zoning || placing || announcing ? undefined : selectZone,
   }
 
@@ -1059,10 +1073,16 @@ export default function WorldEditor() {
               maxNameLength={zoneRules.maxNameLength}
               onActive={(isActive) => zoneChange.mutate({ zoneId: selectedZone.id, isActive })}
               onKind={(kind) => zoneChange.mutate({ zoneId: selectedZone.id, kind })}
+              onAdjust={() => adjustZone(selectedZone.id)}
               onRedraw={() => startZone(selectedZone.id)}
               onRemove={() => zoneRemove.mutate(selectedZone.id)}
               onRename={(name) => zoneChange.mutate({ zoneId: selectedZone.id, name })}
-              resources={spawns.filter((spawn) => spawn.zoneId === selectedZone.id && spawn.status !== 'Disabled').length}
+              // What stands on its ground, also where another zone of the festival lies over it.
+              resources={
+                spawns.filter(
+                  (spawn) => spawn.status !== 'Disabled' && (spawn.zoneId === selectedZone.id || outlineHolds(selectedZone.polygon, spawn.position)),
+                ).length
+              }
               zone={selectedZone}
             />
           )}

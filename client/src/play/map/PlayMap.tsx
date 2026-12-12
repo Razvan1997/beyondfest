@@ -97,8 +97,9 @@ function framingBearing(frame: LngLatBounds, screen: HTMLElement): number {
  * The organizer's extras are all optional and change nothing when left out: drafts and switched-off
  * resources look their state (`status`), a place being picked changes the cursor (`placing`,
  * `pointing`), an announcement tells the parent it was tapped (`onAnnouncement`) instead of
- * opening on the map, a zone's name can be tapped (`onZone`), and while `drawing` one finger
- * draws an outline on the map (`onDrawn`) instead of moving it.
+ * opening on the map, a zone's name can be tapped (`onZone`), while `drawing` one finger
+ * draws an outline on the map (`onDrawn`) instead of moving it, and the corners of `outline` can
+ * be moved by their handles (`onOutlineChange`).
  */
 export default function PlayMap({
   festival,
@@ -119,6 +120,7 @@ export default function PlayMap({
   onSelect,
   onAnnouncement,
   onDrawn,
+  onOutlineChange,
   onZone,
   onUnavailable,
   variant = 'full',
@@ -465,6 +467,20 @@ export default function PlayMap({
                 />
               </MapMarker>
             ))}
+          {/* Organizer: the corners of the outline being decided, each a handle wide enough for a finger. */}
+          {!mini &&
+            !drawing &&
+            outline &&
+            onOutlineChange &&
+            outline.polygon.map((corner, index) => (
+              <CornerHandle
+                index={index}
+                key={index}
+                map={map}
+                onMove={(moved, to) => onOutlineChange(outline.polygon.map((point, at) => (at === moved ? to : point)))}
+                position={corner}
+              />
+            ))}
           {spawns.map((spawn) => (
             <MapMarker anchor="bottom" key={spawn.id} layer={spawn.id === selectedId ? 4 : 3} map={map} position={spawn.position}>
               {mini ? (
@@ -533,6 +549,56 @@ function MapMarker({ map, position, anchor, layer, flat = false, rotation = 0, c
   }, [layer])
 
   return createPortal(children, element)
+}
+
+/**
+ * Organizer: one corner of the outline that is being decided. The dot is small; what a finger
+ * takes hold of is 44 px wide. While it is dragged the map stays still.
+ */
+function CornerHandle({
+  map,
+  position,
+  index,
+  onMove,
+}: {
+  map: MapLibreMap
+  position: LatLng
+  index: number
+  onMove: (index: number, to: LatLng) => void
+}) {
+  const latest = useRef({ index, onMove })
+  useEffect(() => {
+    latest.current = { index, onMove }
+  })
+  const marker = useRef<Marker | null>(null)
+  const first = useRef(position)
+
+  useEffect(() => {
+    const element = document.createElement('div')
+    element.setAttribute(MARKER_ATTRIBUTE, '')
+    element.className = 'bf-corner'
+    element.appendChild(document.createElement('span'))
+    const created = new Marker({ element, anchor: 'center', draggable: true }).setLngLat(toLngLat(first.current)).addTo(map)
+    created.getElement().style.zIndex = '8'
+    created.on('drag', () => {
+      const at = created.getLngLat()
+      latest.current.onMove(latest.current.index, { lat: at.lat, lng: at.lng })
+    })
+    marker.current = created
+    return () => {
+      marker.current = null
+      created.remove()
+    }
+  }, [map])
+
+  // Also while it is dragged: the parent may hold a corner back (at the festival's edge), and the handle follows the corner.
+  const { lat, lng } = position
+  useEffect(() => {
+    first.current = { lat, lng }
+    marker.current?.setLngLat(toLngLat({ lat, lng }))
+  }, [lat, lng])
+
+  return null
 }
 
 type SpawnPinProps = {

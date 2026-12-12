@@ -265,6 +265,35 @@
     stroke-width: 6;
 }
 
+/* A corner of the outline being decided: a small dot in a 44 px square that a finger can take hold of. */
+.bf-corner {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    touch-action: none;
+}
+
+.bf-corner span {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #14150f;
+    border-radius: 50%;
+    background: #cdf551;
+    box-shadow: 0 2px 6px rgb(20 21 15 / 40%);
+    transition: transform 120ms ease;
+}
+
+.bf-corner:active {
+    cursor: grabbing;
+}
+
+.bf-corner:active span {
+    transform: scale(1.3);
+}
+
 /* A draft: on the map for the organizer only, until "Publică". */
 .bf-org-draft .bf-pin-plate {
     border-style: dashed;
