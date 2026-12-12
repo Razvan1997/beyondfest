@@ -3,6 +3,10 @@ Faza: BUILD
 Start construcție: 12 dec 2026, 10:10, autorizat de owner (a confirmat că organizatorul a dat startul oficial).
 Răspunsurile owner-ului la `/start`: lucrăm **pe PC, remote** (în STARE.md nu era notată o confirmare a organizatorului pentru lucrul remote; alegerea e a owner-ului); telefonul S24 e pregătit complet (USB la laptop, `adb devices`, Play Services for AR, „Hit Test”); organizatorul a spus **da** la întrebarea 9 (motorul RGScreens ca unealtă externă → **drumul A** pentru filme) și la întrebarea 10 (**NPC din bibliotecă CC0**).
 
+URL public: https://3913-2a02-2f08-6615-5200-b829-3cf3-1c54-cd8e.ngrok-free.app (mod `dev`, tunel ngrok spre Vite 5173, pornit 10:23; planul gratuit arată o pagină de avertizare la prima deschidere în browser). Se schimbă la fiecare repornire a tunelului.
+Rulează în fundal pe PC: `dotnet watch` (5080), `npm run dev` (5173), `ngrok http 127.0.0.1:5173`.
+Repo: https://github.com/Razvan1997/beyondfest (privat). **M0 neconfirmat**: pagina `/play/ar-test` e servită public, dar nu a fost încă rulată pe S24.
+
 # STAREA PROIECTULUI — fotografia curentă
 *(9 dec 2026, dimineața. Se rescrie la fiecare /save-memory)*
 

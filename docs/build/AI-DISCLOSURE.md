@@ -1,0 +1,21 @@
+# AI disclosure (HACKSTAGE 2026, Art. 5.2 / 9)
+
+## Development tools
+
+| Tool | Account | Used for |
+|---|---|---|
+| Claude Code (Anthropic) | team's own subscription | code generation and review, scaffolding, tests, documentation; the code of the pitch's motion design films (`pitch/`: the films and, if written during the event, the small frame-by-frame render engine), built from real captures; the procedural 3D models of the AR objects (`client/src/play/models/`) and their tooling (`tools/models/`) |
+
+Prepared **before** the event (planning, not product code): `docs/planning/`, `docs/analiza/`, `CLAUDE.md`, `.claude/` (Claude Code agents, commands, notes). No application source code existed before the build window.
+
+## Runtime AI (inside the product)
+
+**None.** The AI Game Master runs in **scripted demo mode**: the organizer picks one of the prepared scenarios (S1–S4) and the server returns that scenario's pre-written quest draft (`ScriptedQuestGenerator`). The draft then goes through the real server-side validator, admin approval and publishing. The UI labels this as "Demo mode — prepared scenarios". NPC dialogue and duel trivia are fixed, team-reviewed text. A language model could later be plugged in behind `IQuestGenerator`; this was not done during the event.
+
+## Generated or assisted parts
+
+| Area | Generated / assisted | Human review |
+|---|---|---|
+| Project scaffold (12 Dec, 10:10–10:25): server `Program.cs`, health endpoint, empty SignalR hub, `AppDbContext`, development-only client log endpoint, first tests; client routing, theme tokens, home pages | Generated with Claude Code on top of the standard `dotnet new`, `create-vite` and `shadcn init` templates | Build and tests run by Claude Code; owner review pending |
+| M0 AR test page (`client/src/play/ArTestPage.tsx`) | Generated with Claude Code (API checked against the installed `@react-three/xr` 6.6 type definitions) | Device test on the demo phone by the owner: pending |
+| _(fill in per slice)_ | | |

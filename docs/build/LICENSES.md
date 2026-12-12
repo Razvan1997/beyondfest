@@ -1,0 +1,46 @@
+# Third-party components and assets
+
+## Packages
+
+| Package | Version | License | Where |
+|---|---|---|---|
+| `Microsoft.AspNetCore.OpenApi` | 10.0.13 | MIT | server |
+| `Microsoft.AspNetCore.Authentication.JwtBearer` | 10.0.16 | MIT | server |
+| `Microsoft.EntityFrameworkCore.Sqlite`, `Microsoft.EntityFrameworkCore.Design` | 10.0.16 | MIT | server |
+| `Microsoft.AspNetCore.Mvc.Testing` | 10.0.16 | MIT | tests |
+| `xunit`, `xunit.runner.visualstudio` | 2.9.3 / 3.1.4 | Apache-2.0 | tests |
+| `Microsoft.NET.Test.Sdk`, `coverlet.collector` | 17.14.1 / 6.0.4 | MIT | tests |
+| `react`, `react-dom` | 19.3.1 | MIT | client |
+| `react-router-dom` | 7.18.7 | MIT | client |
+| `@tanstack/react-query` | 5.108.7 | MIT | client |
+| `@microsoft/signalr` | 11.0.0 | MIT | client |
+| `three` | 0.187.0 | MIT | client (AR) |
+| `@react-three/fiber`, `@react-three/drei` | 9.8.2 / 10.7.9 | MIT | client (AR) |
+| `@react-three/xr` | 6.6.32 | MIT (package `LICENSE` file) | client (AR) |
+| `leaflet` | 1.9.4 | BSD-2-Clause | client (admin map) |
+| `react-leaflet` | 5.0.0 | Hippocratic-2.1 | client (admin map) |
+| `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | MIT | client (styling) |
+| `shadcn` (generated UI components), `radix-ui`, `cn`, `tw-animate-css` | 4.24.1 / 1.8.4 / 0.5.2 / 1.4.0 | MIT | client (UI) |
+| `class-variance-authority` | 0.7.1 | Apache-2.0 | client (UI) |
+| `lucide-react` | 1.91.0 | ISC | client (icons) |
+| `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` | 5.3.1 | OFL-1.1 | client (fonts, self-hosted) |
+| `vite`, `@vitejs/plugin-react`, `oxlint` | 8.4.2 / 6.3.1 / 1.97.0 | MIT | client build tooling, not shipped |
+| `typescript` | 7.0.2 | Apache-2.0 | client build tooling, not shipped |
+| `openapi-typescript` (run through `npx`) | 7.13.0 | MIT | generates `client/src/api/schema.d.ts`; not shipped |
+| `@types/*` (node, react, react-dom, three, leaflet) | see `client/package.json` | MIT | type definitions, not shipped |
+| `puppeteer-core`, `esbuild` (pitch/) | _(exact version)_ | Apache-2.0 / MIT | pitch video rendering only, not shipped in the product |
+| `@gltf-transform/cli` (tool) | _(exact version)_ | MIT | compressing the `.glb` models; not shipped |
+| ffmpeg (tool) | _(version)_ | LGPL/GPL (build dependent) | encoding the pitch videos; not distributed |
+| Music and sound effects of the pitch films | _(source URL or "composed in code")_ | _(e.g. Pixabay Content License)_ | pitch videos only |
+
+## 3D models, icons, sounds, fonts
+
+| Asset | Author / source (URL) | License | Attribution required | Used as |
+|---|---|---|---|---|
+| Procedural models (chest, coins, gems, markers) | written by the team with Claude Code during the event (`client/src/play/models/`) | project license | no | AR objects |
+| _(only if the organizer approved question 10)_ NPC character | _(e.g. Quaternius, exact model URL)_ | CC0 1.0 | no | NPC `npc_dj`, recolored and compressed |
+| | | | | |
+
+## Data
+
+All festival data (artists, stages, schedule, players) is fictional test data created during the event.

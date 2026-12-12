@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BeyondFest.Server/BeyondFest.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BeyondFest.Tests/BeyondFest.Tests.csproj" />
+  </Folder>
+</Solution>

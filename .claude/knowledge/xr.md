@@ -5,3 +5,11 @@
 - [pre-event 7 dec] Telefonul de demo propus: Samsung Galaxy S24 (al colegului). De confirmat: Play Services for AR instalat + „Hit Test” cu obiecte care rămân pe podea când te miști.
 - [pre-event] Sesiunea `immersive-ar` pornește doar dintr-un gest al utilizatorului și doar pe HTTPS (sau localhost). Prin tunelul public condiția e îndeplinită automat.
 - [pre-event] Detectarea podelei eșuează pe suprafețe lucioase sau uniforme și la lumină slabă. Covorașul sau posterul cu model pe podea e rezerva din sală.
+- [build 12 dec] `@react-three/xr` 6.6: `createXRStore({ emulate: false })` pe paginile care detectează suportul real; emulatorul se injectează singur pe `localhost` și raportează `immersive-ar` ca suportat.
+- [build 12 dec] Feature-uri în store: `true` = opțional, `'required'` = obligatoriu, `false` = necerut; `local-floor` e mereu obligatoriu. Pe telefon oprește explicit `handTracking`, `layers`, `meshDetection`, `planeDetection`.
+- [build 12 dec] Reticul: `useXRHitTest(fn, 'viewer', 'plane')`; dă mereu explicit tipul, fiindcă implicitul include și `'mesh'`.
+- [build 12 dec] Tap în AR pe telefon: `useXRInputSourceEvent('all', 'select', fn, [])`. HUD-ul anulează `beforexrselect` cu listener nativ prin callback ref; React nu are prop pentru el.
+- [build 12 dec] `<XRDomOverlay>` randează într-un root React separat pe `document.body`: unul singur montat, fără contexte (router, provideri) sau hook-uri R3F în interior; portalurile shadcn (dialog, toast) nu se văd în AR.
+- [build 12 dec] Fără fundal pe scenă în AR: three curăță transparent doar când `scene.background` e null, altfel acoperă camera.
+- [build 12 dec] Vite 8 prin tunel: `server.allowedHosts` cu domeniul tunelului și `server.host: '127.0.0.1'`, altfel cererea e blocată sau agentul ngrok nu găsește serverul.
+- [build 12 dec] Test de control când AR-ul nostru nu pornește: exemplul `webxr_ar_hittest` de pe threejs.org, pe același telefon (aceeași versiune de three, fără codul nostru).
