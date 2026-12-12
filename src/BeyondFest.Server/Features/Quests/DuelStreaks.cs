@@ -109,7 +109,7 @@ public sealed class DuelStreaks(IServiceScopeFactory scopes, TimeProvider time, 
             {
                 done.Add(key);
                 await db.SaveChangesAsync(cancellation);
-                finished |= await QuestProgress.GrantOnceAsync(db, run.Quest, run.PlayerId, now, cancellation);
+                finished |= await QuestProgress.GrantOnceAsync(db, run.Quest, run.PlayerId, now, cancellation, doneAtUtc: duel.FinishedUtc);
             }
         }
 

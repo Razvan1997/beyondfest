@@ -21,6 +21,7 @@ export function QuestKindNote({ quest, demoLocation = false }: { quest: Quest; d
           Serverul numără minutele din pozițiile trimise de telefon, cât ai jocul deschis. Dacă ieși din zonă, numărătoarea o ia de la capăt.
         </p>
       )}
+      {open && running && quest.objectiveKind === 'Attend' && <p className="text-muted-foreground">Ține ecranul pornit cât stai aici.</p>}
       {open && quest.objectiveKind === 'Steps' && (
         <p className="text-muted-foreground">Pași estimați din distanța parcursă cât ai jocul deschis, nu de un pedometru.</p>
       )}

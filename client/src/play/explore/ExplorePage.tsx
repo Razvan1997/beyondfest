@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { apiGet, describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
 import JoinPage from '@/play/JoinPage'
-import { questsKey, worldKey } from '@/play/game'
+import { inventoryKey, leaderboardKey, questsKey, worldKey } from '@/play/game'
 import MiniMap from '@/play/map/MiniMap'
 import { toMapSpawns } from '@/play/map/spawns'
 import { PocketSheet, type PocketTab } from '@/play/Pockets'
@@ -35,7 +35,13 @@ function Explore() {
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: worldKey }), [queryClient])
   // Quests too: "the places are gone" must show live in the character's panel.
   const refreshQuests = useCallback(() => void queryClient.invalidateQueries({ queryKey: questsKey }), [queryClient])
-  const live = useGameHub('player', { worldChanged: refresh, questsChanged: refreshQuests })
+  const refreshPlayers = useCallback(() => {
+    // Tokens can also arrive without a request of the participant's own (a quest, a duel).
+    void queryClient.invalidateQueries({ queryKey: inventoryKey })
+    void queryClient.invalidateQueries({ queryKey: leaderboardKey })
+    void queryClient.invalidateQueries({ queryKey: ['player-inventory'] })
+  }, [queryClient])
+  const live = useGameHub('player', { worldChanged: refresh, questsChanged: refreshQuests, leaderboardChanged: refreshPlayers })
   const location = usePlayerLocation(world.data?.festival)
   // Presence and steps quests move only with the positions the server receives while this screen is open.
   useQuestPositionReporter(location)
