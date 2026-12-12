@@ -23,9 +23,30 @@ import '@/play/exchange/exchange.css'
 
 /**
  * The exchange whose end the participant has not seen yet. It outlives the screen, so the
- * "Ridicat!" moment still shows when the stand confirms while the screen was closed.
+ * "Ridicat!" moment still shows when the stand confirms while the screen was closed. It is also
+ * kept for the browser tab, because a phone reloads a page it had put to sleep in the queue.
  */
-let watchedExchangeId: string | null = null
+const WATCHED_KEY = 'bf.exchange.watched'
+
+function readWatched(): string | null {
+  try {
+    return sessionStorage.getItem(WATCHED_KEY)
+  } catch {
+    return null
+  }
+}
+
+let watchedExchangeId: string | null = readWatched()
+
+function watch(exchangeId: string | null) {
+  watchedExchangeId = exchangeId
+  try {
+    if (exchangeId) sessionStorage.setItem(WATCHED_KEY, exchangeId)
+    else sessionStorage.removeItem(WATCHED_KEY)
+  } catch {
+    // No storage (private mode): the moment is simply not kept across a reload.
+  }
+}
 
 const place = (index: number) => ({ '--i': index }) as CSSProperties
 
@@ -42,7 +63,7 @@ export default function ExchangeScreen({ onClose }: { onClose: () => void }) {
 
   const pending = state?.pending ?? null
   useEffect(() => {
-    if (pending) watchedExchangeId = pending.id
+    if (pending) watch(pending.id)
   }, [pending])
 
   // The stand decided: the exchange left "waiting" and is in the history as handed over or refused.
@@ -59,7 +80,7 @@ export default function ExchangeScreen({ onClose }: { onClose: () => void }) {
   }, [outcomeId, queryClient])
 
   const forget = () => {
-    watchedExchangeId = null
+    watch(null)
     setSeen((count) => count + 1)
   }
 
@@ -480,9 +501,9 @@ function Lines({ exchange, note }: { exchange: Exchange; note?: string }) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 flex items-baseline justify-between border-t border-border pt-2.5">
-        <span className="text-[13px] text-muted-foreground">{note ?? 'Total'}</span>
-        <span className="font-mono text-xl font-bold text-wealth tabular-nums">{formatTokens(exchange.totalTokens)}</span>
+      <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-2.5">
+        <span className="min-w-0 text-[13px] leading-snug text-muted-foreground">{note ?? 'Total'}</span>
+        <span className="shrink-0 font-mono text-xl font-bold whitespace-nowrap text-wealth tabular-nums">{formatTokens(exchange.totalTokens)}</span>
       </p>
     </div>
   )
