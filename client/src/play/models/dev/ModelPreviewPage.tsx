@@ -1,20 +1,12 @@
 import { advance, Canvas, useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import {
-  Box3,
-  type BufferGeometry,
-  type Group,
-  type Mesh,
-  type Object3D,
-  PerspectiveCamera,
-  type SkinnedMesh,
-  Vector3,
-} from 'three'
+import { Box3, type BufferGeometry, type Group, type Mesh, PerspectiveCamera, Vector3 } from 'three'
 import { box, countTriangles, mergeParts } from '../geometry'
 import { ModelLights } from '../ModelLights'
 import { AssetModel } from '../AssetModel'
 import { ASSET_KEYS, type AssetModelProps, getAssetInfo } from '../registry'
 import type { AssetSize } from '../sizes'
+import { measure } from './measure'
 
 /**
  * Development only: the contact sheet of one model, `/play/dev/models?key=<asset key>[&page=2]`.
@@ -202,35 +194,6 @@ function Rulers({ size }: { size: AssetSize }) {
       {rod('y', [-x, 0.5, -z], [0, 0, Math.PI / 2])}
     </group>
   )
-}
-
-const scratchBox = new Box3()
-
-/** Bounding box of the visible meshes under `root`, without the contact shadow. */
-function measure(root: Object3D, target: Box3): Box3 {
-  target.makeEmpty()
-  // updateMatrixWorld (not updateWorldMatrix): only it refreshes the bind matrices of skinned meshes,
-  // and without them the box of a skinned mesh is nonsense before the first render.
-  root.updateWorldMatrix(true, false)
-  root.updateMatrixWorld(true)
-  const visit = (object: Object3D): void => {
-    if (!object.visible && object !== root) return
-    const mesh = object as Mesh
-    if (mesh.isMesh && !mesh.userData.shadow) {
-      const skinned = object as SkinnedMesh
-      if (skinned.isSkinnedMesh) {
-        // The box of a skinned mesh follows its bones, not its rest geometry.
-        skinned.computeBoundingBox()
-        if (skinned.boundingBox) target.union(scratchBox.copy(skinned.boundingBox).applyMatrix4(mesh.matrixWorld))
-      } else {
-        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
-        target.union(scratchBox.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld))
-      }
-    }
-    object.children.forEach(visit)
-  }
-  visit(root)
-  return target
 }
 
 interface LiveCell {

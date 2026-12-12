@@ -43,6 +43,14 @@ function accent(color: string, lit: number, glow: number): MeshStandardMaterial 
 }
 
 /**
+ * The glowing inside of an open chest, in any colour: almost all of it is the material's own light.
+ * Create it once per colour and share it, like the materials below.
+ */
+export function glowMaterial(color: string): MeshStandardMaterial {
+  return accent(color, 0.1, 1)
+}
+
+/**
  * Shared materials, created once. Models that use them set `dispose={null}` on their root group,
  * so unmounting one model never disposes a material another model still uses.
  *
@@ -56,7 +64,7 @@ export const MATERIALS = {
   gold: accent(COLORS.gold, 0.45, 0.6),
   goldDeep: accent(COLORS.goldDeep, 0.45, 0.6),
   /** The glowing inside of an open chest. */
-  goldGlow: accent(COLORS.gold, 0.1, 1),
+  goldGlow: glowMaterial(COLORS.gold),
   /** The single lime detail of an object: it reads in the dark. */
   lime: accent(COLORS.lime, 0.3, 0.8),
   violet: accent(COLORS.violet, 0.45, 0.55),

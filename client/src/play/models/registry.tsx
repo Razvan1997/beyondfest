@@ -37,7 +37,8 @@
  *
  *      fallback        0.25 x 0.40 x 0.25   cube of 0.25 floating 0.15 above the floor
  *      chest_starter   0.50 x 0.38 x 0.34   closed; about 0.57 high with the lid open
- *      chest_rare      same as chest_starter (P1 recolour; it renders the starter look until then)
+ *      chest_rare      same box, pivot and opening as chest_starter. Its own look, one tier up: dark body in
+ *                      a light frame, gold arches, corner blocks and feet, a lime stone on the lock, more light
  *      coin_bundle     0.21 x 0.29 x 0.15   floating 0.12 above the floor, bobbing by 0.03
  *      npc_dj          0.95 x 1.36 x 0.80   idle, headphones included; loads /models/npc_dj.glb (183 KB),
  *                                           call preloadNpc() early to avoid the wait

@@ -40,8 +40,8 @@
 
 | Asset | Author / source (URL) | License | Attribution required | Used as |
 |---|---|---|---|---|
-| Procedural models (chest, coin bundle, fallback object, the NPC's headphones) | written by the team with Claude Code during the event (`client/src/play/models/`) | project license | no | AR objects |
-| NPC character "RobotExpressive" (organizer approved question 10 on 12 Dec) | Tomás Laulhé (Quaternius), modifications by Don McCurdy — https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/RobotExpressive (license read in that folder's README on 12 Dec) | CC0 1.0 | no | NPC `npc_dj`: `client/public/models/npc_dj.glb`, compressed with meshopt, recolored at load time, headphones added in code |
+| Procedural models (chest, coin bundle, fallback object, the NPC's headphones) | written by the team with Claude Code during the event (`client/src/play/models/`) | project license | no | AR objects; the map marker images in `client/public/models/markers/` are renders of these models |
+| NPC character "RobotExpressive" (organizer approved question 10 on 12 Dec) | Tomás Laulhé (Quaternius), modifications by Don McCurdy — https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/RobotExpressive (license read in that folder's README on 12 Dec) | CC0 1.0 | no | NPC `npc_dj`: `client/public/models/npc_dj.glb`, compressed with meshopt, recolored at load time, headphones added in code; its map marker `client/public/models/markers/npc_dj.png` is a render of the recolored model |
 | | | | | |
 
 ## Map services

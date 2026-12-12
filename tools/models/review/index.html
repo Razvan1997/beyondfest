@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review resurse 3D</title>
+<meta name="claude:search" content="Pagină de review pentru modelele 3D ale unui joc AR: cufăr, teanc de monede, personaj robot cu căști și obiectul de rezervă. Fiecare resursă are starea ei și foi de contact cu patru unghiuri, rigle de un metru și momente din animație. Comentezi direct pe imagini. Fundal grafit cu accent lime; contact sheet, model review, galerie de asset-uri.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one column of wide cards, one per asset key; a status rail on top; every contact sheet at full width, zoomable in place. */
+  --bg: #0e0f13;
+  --surface: #15171d;
+  --surface-2: #1e2026;
+  --line: #2f323b;
+  --text: #edeff3;
+  --text-2: rgba(237, 239, 243, 0.62);
+  --text-3: rgba(237, 239, 243, 0.4);
+  --accent: #cdf551;
+  --accent-ink: #14150f;
+  --gold: #ffd43b;
+  --todo: #e0a800;
+  --work: #b197fc;
+  --ok: #4ade80;
+  --bad: #f87171;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --radius: 12px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.55 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1180px; margin: 0 auto; padding: 32px 20px 72px; display: flex; flex-direction: column; gap: 28px; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code, .key { font-family: var(--mono); font-size: 0.92em; }
+
+/* Top */
+.top { display: flex; flex-direction: column; gap: 14px; }
+.stamp { color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.lead { margin: 0; max-width: 65ch; color: var(--text-2); }
+.lead strong { color: var(--text); font-weight: 600; }
+
+.howto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.howto li { counter-increment: step; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; }
+.howto li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+.howto b { font-weight: 600; }
+.howto span { color: var(--text-2); }
+
+/* Status rail */
+.rail { display: flex; flex-wrap: wrap; gap: 8px; }
+.rail a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; font-size: 13px; }
+.rail a:hover { border-color: var(--text-3); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--state); flex: none; }
+.rail small { color: var(--text-3); font-size: 12px; }
+[data-state="todo"] { --state: var(--todo); }
+[data-state="work"] { --state: var(--work); }
+[data-state="ok"] { --state: var(--ok); }
+[data-state="change"] { --state: var(--bad); }
+
+/* Legend */
+.legend { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.legend h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.legend dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: baseline; }
+.legend dt { color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.legend dd { margin: 0; color: var(--text-2); font-size: 14px; }
+
+/* Cards */
+.cards { display: flex; flex-direction: column; gap: 24px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--state); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.card-head h2 { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.2; }
+.key { color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+.pill { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--state); color: var(--state); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+.facts div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.facts dt { color: var(--text-3); font-size: 12px; }
+.facts dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.gold { color: var(--gold); }
+.check { margin: 0; max-width: 78ch; color: var(--text-2); }
+.check b { color: var(--text); font-weight: 600; }
+
+figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fig-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+figcaption { color: var(--text-2); font-size: 13px; }
+figcaption b { color: var(--text); font-weight: 600; }
+.zoom { font: 600 13px/1 var(--font); color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.zoom:hover { border-color: var(--accent); }
+.zoom[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.sheet { overflow-x: auto; border-radius: 8px; border: 1px solid var(--line); background: #0b0c0f; }
+.sheet img { display: block; width: 100%; max-width: 100%; height: auto; }
+.sheet img.natural { width: auto; margin: 0 auto; }
+figure.zoomed .sheet img { max-width: none; }
+
+.ask { background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 14px 16px; max-width: 78ch; }
+.ask b { font-weight: 600; }
+.ask ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
+
+.pending { border: 1px dashed var(--line); border-radius: 8px; padding: 28px 20px; color: var(--text-2); background: var(--surface-2); }
+.pending ul { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.live { margin: 0; color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
+.live code { color: var(--text-2); }
+
+.foot { color: var(--text-3); font-size: 13px; max-width: 78ch; margin: 0; }
+
+@media (max-width: 760px) {
+  .page { padding: 22px 16px 56px; gap: 22px; }
+  h1 { font-size: 25px; }
+  .howto { grid-template-columns: 1fr; }
+  .card { padding: 16px; }
+  .pill { margin-left: 0; }
+  .legend dl { grid-template-columns: 1fr; gap: 2px; }
+  .legend dd { margin-bottom: 8px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="top">
+    <div class="stamp">12 decembrie · actualizat la 12:03</div>
+    <h1>Resurse 3D pentru AR</h1>
+    <p class="lead">Modelele care apar în camera telefonului, fiecare cu foile ei de contact. <strong>Sunt verificate doar pe aceste imagini; pe telefon, în AR, nu le-a văzut încă nimeni.</strong></p>
+  </header>
+
+  <ol class="howto" aria-label="Cum lași review">
+    <li><div><b>Apasă Comment</b><br><span>în bara de sus a paginii.</span></div></li>
+    <li><div><b>Click pe imaginea vizată</b><br><span>și scrie ce ai schimba, sau „ok” dacă e bună.</span></div></li>
+    <li><div><b>Spune-i lui Claude „am lăsat review”</b><br><span>în chat; citește comentariile și reface ce ai cerut.</span></div></li>
+  </ol>
+
+  <nav class="rail" aria-label="Resurse și starea lor">
+    <a href="#chest-starter" data-state="todo"><span class="dot"></span><span class="key-name">chest_starter</span><small>de văzut</small></a>
+    <a href="#chest-rare" data-state="ok"><span class="dot"></span><span class="key-name">chest_rare</span><small>aprobat pe imagini</small></a>
+    <a href="#coin-bundle" data-state="todo"><span class="dot"></span><span class="key-name">coin_bundle</span><small>de văzut</small></a>
+    <a href="#npc-dj" data-state="todo"><span class="dot"></span><span class="key-name">npc_dj</span><small>de văzut</small></a>
+    <a href="#fallback" data-state="todo"><span class="dot"></span><span class="key-name">fallback</span><small>de văzut</small></a>
+    <a href="#markers" data-state="ok"><span class="dot"></span><span class="key-name">marcaje de hartă</span><small>aprobat pe imagini</small></a>
+  </nav>
+
+  <section class="legend" aria-labelledby="legend-title">
+    <h2 id="legend-title">Cum citești o foaie</h2>
+    <dl>
+      <dt>Rândul 1</dt><dd>Patru unghiuri pe gri, cu rigle de 1 m marcate din 10 în 10 cm. Aici se vede mărimea reală și dacă stă pe podea.</dd>
+      <dt>Rândul 2</dt><dd>Aceleași patru unghiuri de aproape, pe fundal închis. Aici se văd forma și culorile.</dd>
+      <dt>Rândul 3</dt><dd>Animația, oprită la momente fixe. Eticheta fiecărei celule spune secunda și numărul de triunghiuri.</dd>
+    </dl>
+  </section>
+
+  <main class="cards">
+
+    <article class="card" id="chest-starter" data-state="todo">
+      <div class="card-head">
+        <h2>Cufărul de start</h2>
+        <span class="key">chest_starter</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Triunghiuri, cu umbra</dt><dd>824</dd></div>
+        <div><dt>Mărime închis</dt><dd>≈ 0,50 × 0,38 × 0,34 m</dd></div>
+        <div><dt>Culori</dt><dd>grafit, <span class="gold">auriu</span> la colțare și încuietoare, balama lime</dd></div>
+        <div><dt>Folosit la</dt><dd>cufărul colectat o singură dată (M2)</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> se citește ca un cufăr de la 2–3 m? Capacul se deschide pe balama în 0,6 s, apoi iese lumina aurie și urcă recompensa. Deschiderea pornește doar când serverul confirmă.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 1</b> · unghiuri, apoi deschiderea capacului</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/chest_starter-1.png" width="1600" height="1244" alt="Cufărul de start din față, trei sferturi, lateral și de sus, cu rigle de un metru; aceleași unghiuri pe fundal închis; patru momente ale deschiderii capacului"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 2</b> · deschis, cu recompensa, din spate și tresărirea de așteptare</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/chest_starter-2.png" width="1600" height="844" alt="Cufărul de start deschis de sus, din lateral și din față, cu teancul de monede urcând din el, plus cufărul închis văzut din spate"></div>
+      </figure>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=chest_starter</code></p>
+    </article>
+
+    <article class="card" id="chest-rare" data-state="ok">
+      <div class="card-head">
+        <h2>Cufărul rar</h2>
+        <span class="key">chest_rare</span>
+        <span class="pill"><span class="dot"></span>Aprobat pe imagini</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Triunghiuri, cu umbra</dt><dd>1.244</dd></div>
+        <div><dt>Mărime și animație</dt><dd>aceleași ca la cufărul de start, cu lumină mai puternică</dd></div>
+        <div><dt>Culori</dt><dd>grafit închis, <span class="gold">auriu</span> la arcade, picioare și scut, o nestemată lime</dd></div>
+        <div><dt>Referințe</dt><dd>două imagini de concept, reinterpretate din forme simple</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> se deosebește de cufărul de start dintr-o privire, închis și deschis? Balamaua e acum grafit, iar singurul lime e nestemata de pe scut.</p>
+      <div class="ask">
+        <b>Decis la 12:00</b>
+        <ol>
+          <li>Lumina din interior rămâne aurie. Comparația cu violetul e a doua imagine de mai jos.</li>
+          <li>Cadrul corpului și benzile cu nituri de pe capac rămân gri-deschis, ca oțelul din referință.</li>
+        </ol>
+      </div>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Start și rar, alăturate</b> · la mărimea unei miniaturi (120 px) și la 360 px</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/chest_rare-vs-starter.png" width="1040" height="1270" alt="Cufărul de start și cufărul rar alăturate, închise și deschise, la 120 și la 360 de pixeli: cel rar are arcade și picioare aurii și un scut cu nestemată lime"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Lumina din interior</b> · aurie în stânga, violet în dreapta; sus la vârf, jos așezată</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/chest_rare-light.png" width="1200" height="1245" alt="Cufărul rar deschis, din același unghi, cu fascicul auriu în stânga și violet în dreapta, la vârful luminii și după ce se așază"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 1</b> · unghiuri, apoi deschiderea capacului</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/chest_rare-1.png" width="1600" height="1244" alt="Cufărul rar din față, trei sferturi, lateral și de sus, cu rigle de un metru; aceleași unghiuri pe fundal închis; patru momente ale deschiderii capacului"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 2</b> · deschis, cu recompensa, din spate și tresărirea de așteptare</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/chest_rare-2.png" width="1600" height="844" alt="Cufărul rar deschis de sus, din lateral și din față, cu teancul de monede urcând din el, plus cufărul închis văzut din spate"></div>
+      </figure>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=chest_rare</code></p>
+    </article>
+
+    <article class="card" id="coin-bundle" data-state="todo">
+      <div class="card-head">
+        <h2>Teancul de monede</h2>
+        <span class="key">coin_bundle</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Triunghiuri, cu umbra</dt><dd>572</dd></div>
+        <div><dt>Mărime</dt><dd>≈ 0,21 m lat, plutește la 0,12 m</dd></div>
+        <div><dt>Culori</dt><dd><span class="gold">auriu</span>, două nuanțe</dd></div>
+        <div><dt>Folosit la</dt><dd>colecționabilul de bază și recompensa din cufăr</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> șase monede în teanc plus una sprijinită. Urcă și coboară cu 3 cm și se rotește lent. E destul de mare ca să fie văzut de la distanță?</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 1</b> · unghiuri, apoi plutirea la 0,5 s, 1 s și 1,5 s</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/coin_bundle-1.png" width="1600" height="1244" alt="Teancul de monede aurii din patru unghiuri, cu rigle de un metru, de aproape pe fundal închis și în trei momente ale plutirii"></div>
+      </figure>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=coin_bundle</code></p>
+    </article>
+
+    <article class="card" id="npc-dj" data-state="todo">
+      <div class="card-head">
+        <h2>NPC-ul Game Master, „The DJ”</h2>
+        <span class="key">npc_dj</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Triunghiuri, cu umbra</dt><dd>3.421</dd></div>
+        <div><dt>Mărime</dt><dd>≈ 1,36 m înalt, 0,95 m lat</dd></div>
+        <div><dt>Culori</dt><dd>grafit, ochi lime, căști violet</dd></div>
+        <div><dt>Sursă</dt><dd>model CC0 „RobotExpressive”, recolorat; căștile sunt făcute în cod</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> cele patru stări (stă, vorbește, salută, se bucură) și întoarcerea capului spre jucător. Pare din aceeași lume cu cufărul?</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 1</b> · unghiuri, apoi idle, talk, wave și cheer la 1,2 s</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/npc_dj-1.png" width="1600" height="1244" alt="Robotul cu căști violet și ochi lime din patru unghiuri, cu rigle de un metru, de aproape pe fundal închis și în stările idle, talk, wave și cheer"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 2</b> · stările la 1,7 s, trecerea între stări, privirea spre jucător, spatele</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/npc_dj-2.png" width="1600" height="844" alt="Robotul în cele patru stări la 1,7 secunde, în trecerea de la idle la wave, cu capul întors spre un punct, văzut din spate și fără umbră"></div>
+      </figure>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=npc_dj</code></p>
+    </article>
+
+    <article class="card" id="fallback" data-state="todo">
+      <div class="card-head">
+        <h2>Obiectul de rezervă</h2>
+        <span class="key">fallback</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Triunghiuri, cu umbra</dt><dd>208</dd></div>
+        <div><dt>Mărime</dt><dd>cub de 0,25 m, plutește la 0,15 m</dd></div>
+        <div><dt>Culori</dt><dd>grafit cu muchii lime</dd></div>
+        <div><dt>Folosit la</dt><dd>orice cheie de asset pe care telefonul nu o cunoaște</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> e cubul de la primul test AR. Trebuie doar să fie vizibil și să nu pară o eroare.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia 1</b> · unghiuri, apoi plutirea</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/fallback-1.png" width="1600" height="1244" alt="Cubul grafit cu muchii lime din patru unghiuri, cu rigle de un metru, de aproape pe fundal închis și în trei momente ale plutirii"></div>
+      </figure>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=fallback</code></p>
+    </article>
+
+    <article class="card" id="markers" data-state="ok">
+      <div class="card-head">
+        <h2>Marcajele de pe harta participantului</h2>
+        <span class="key">models/markers/*.png</span>
+        <span class="pill"><span class="dot"></span>Aprobat pe imagini</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Fișiere</dt><dd>5, câte unul pe cheie de asset</dd></div>
+        <div><dt>Format</dt><dd>PNG 256 × 256 px, fundal transparent, 13–22 kB</dd></div>
+        <div><dt>Afișate la</dt><dd>44–64 px pe hartă</dd></div>
+        <div><dt>Fără marcaj</dt><dd>emerald, npc_explorer, npc_barista: nu au model, rămân pe pictogramă</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> recunoști fiecare obiect la 48 px, pe fundal deschis de hartă? Sunt randate din aceleași modele ca în AR, deci se schimbă odată cu ele. NPC-ul e cel mai îngust și iese cel mai mic. Pe harta reală nu le-a văzut încă nimeni.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Foaia de control</b> · fiecare marcaj la 48, 64 și 128 px, pe teren, parc, drum, apă și pe fundal închis</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/markers-check.png" width="2400" height="804" alt="Cele cinci marcaje (cufărul de start, teancul de monede, robotul, cufărul rar, cufărul de start deschis) la trei mărimi, pe patru fundaluri deschise de hartă și pe unul închis"></div>
+      </figure>
+    </article>
+
+  </main>
+
+  <p class="foot">Urmează, în ordinea din plan: marcajul de zonă, nestemata, coroana și confetti. Fiecare apare aici când are foaia de contact.</p>
+
+</div>
+<script>
+// "Mărește" shows a sheet at its real pixel width inside its own scroller; the page itself never scrolls sideways.
+document.querySelectorAll('.zoom').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var figure = button.closest('figure');
+    var image = figure.querySelector('img');
+    var zoomed = figure.classList.toggle('zoomed');
+    image.style.width = zoomed ? (image.naturalWidth || image.width) + 'px' : '';
+    button.setAttribute('aria-pressed', String(zoomed));
+    button.textContent = zoomed ? 'Potrivește pe ecran' : 'Mărește';
+  });
+});
+</script>
+</body>
+</html>

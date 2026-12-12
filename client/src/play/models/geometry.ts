@@ -69,6 +69,39 @@ export function prismHull(
   return new ConvexGeometry(points)
 }
 
+/** The convex hull of a few [x, y, z] points: a faceted block of any shape. */
+export function hull(points: readonly (readonly [number, number, number])[]): BufferGeometry {
+  return new ConvexGeometry(points.map(([x, y, z]) => new Vector3(x, y, z)))
+}
+
+/**
+ * A convex outline in the XY plane, given as [x, y] points, extruded along Z from `zBack` to `zFront`.
+ * With a bevel, the front face is slightly smaller than the outline.
+ */
+export function plateHull(
+  outline: readonly (readonly [number, number])[],
+  zBack: number,
+  zFront: number,
+  bevel = 0,
+): BufferGeometry {
+  let centreX = 0
+  let centreY = 0
+  for (const [x, y] of outline) {
+    centreX += x / outline.length
+    centreY += y / outline.length
+  }
+  const points: Vector3[] = []
+  for (const [x, y] of outline) {
+    const distance = Math.hypot(x - centreX, y - centreY)
+    const keep = bevel > 0 && distance > bevel ? 1 - bevel / distance : bevel > 0 ? 0 : 1
+    points.push(
+      new Vector3(x, y, zBack),
+      new Vector3(centreX + (x - centreX) * keep, centreY + (y - centreY) * keep, zFront),
+    )
+  }
+  return new ConvexGeometry(points)
+}
+
 /** Merges parts into one geometry, so one material means one draw call. */
 export function mergeParts(parts: BufferGeometry[]): BufferGeometry {
   const merged = mergeGeometries(parts.map(plain), false)
