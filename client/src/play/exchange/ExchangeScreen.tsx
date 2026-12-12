@@ -66,7 +66,7 @@ export default function ExchangeScreen({ onClose }: { onClose: () => void }) {
   return (
     <div aria-label="Premii" aria-modal className="fixed inset-0 z-[1900] flex items-end justify-center bg-black/60" role="dialog">
       <button aria-label="Închide" className="absolute inset-0 cursor-default" onClick={onClose} type="button" />
-      <div className="bf-rise relative flex max-h-[94dvh] min-h-[62dvh] w-full max-w-md flex-col rounded-t-3xl border border-b-0 border-border bg-card">
+      <div className="bf-rise bf-exchange-sheet relative flex w-full max-w-md flex-col rounded-t-3xl border border-b-0 border-border bg-card">
         <header className="flex items-center gap-3 px-4 pt-4 pb-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-xl leading-tight font-extrabold">Premii</h2>
@@ -488,17 +488,50 @@ function Lines({ exchange, note }: { exchange: Exchange; note?: string }) {
   )
 }
 
+/**
+ * Keeps the screen from dimming while the code is shown, in browsers that have a screen wake lock.
+ * Where they do not, nothing happens: the hint under the code asks the participant to do it.
+ */
+function useScreenAwake() {
+  useEffect(() => {
+    if (!('wakeLock' in navigator)) return
+    let stopped = false
+    let lock: WakeLockSentinel | null = null
+    const hold = () => {
+      if (stopped || document.visibilityState !== 'visible') return
+      navigator.wakeLock
+        .request('screen')
+        .then((next) => {
+          if (stopped) void next.release().catch(() => undefined)
+          else lock = next
+        })
+        .catch(() => undefined)
+    }
+
+    hold()
+    // The browser drops the lock when the page is hidden; it is asked for again on the way back.
+    document.addEventListener('visibilitychange', hold)
+    return () => {
+      stopped = true
+      document.removeEventListener('visibilitychange', hold)
+      void lock?.release().catch(() => undefined)
+    }
+  }, [])
+}
+
 function WaitingView({ exchange, onGivenUp }: { exchange: Exchange; onGivenUp: () => void }) {
   const cancel = useCancelExchange()
   const [asking, setAsking] = useState(false)
   const letters = formatCode(exchange.code).split('')
+  useScreenAwake()
 
   return (
     <div className="bf-exchange-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col items-center gap-4 pt-1">
         <p className="text-center text-lg leading-tight font-extrabold">Arată-l la standul de premii</p>
-        <div className="bf-exchange-code p-3">
-          <QrCode size={224} value={exchange.code} />
+        {/* As wide as the phone allows: the stand reads it from arm's length. The white card continues the code's margin. */}
+        <div className="bf-exchange-code w-[min(100%,20rem)] p-4">
+          <QrCode className="block h-auto w-full" quiet={2} value={exchange.code} />
         </div>
         <p aria-label={`Codul tău: ${exchange.code.split('').join(' ')}`} className="font-mono text-[40px] leading-none font-bold tracking-[0.12em]">
           {letters.map((letter, index) => (
@@ -514,6 +547,9 @@ function WaitingView({ exchange, onGivenUp }: { exchange: Exchange; onGivenUp: (
             <span />
           </span>
           Așteaptă standul. Ecranul se schimbă singur când primești premiile.
+        </p>
+        <p className="-mt-2 text-center text-[13px] leading-snug font-semibold text-foreground/80">
+          Ține ecranul aprins și luminozitatea sus până te scanează standul.
         </p>
       </div>
 
