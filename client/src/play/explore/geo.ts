@@ -78,8 +78,9 @@ export type Ranged = { spawn: MapSpawn; distance: number | null }
 
 /**
  * What the participant can still go for, nearest first: chests and tokens not taken yet and the
- * characters, what is already in reach before the rest. Without a position the order is the one
- * the server gave.
+ * characters, what is already in reach before the rest. A chest that cannot be opened now (its hour
+ * has not come, its openings are used up) comes after everything else: it can be picked on purpose,
+ * never be the default. Without a position the order is the one the server gave.
  */
 export function candidates(spawns: MapSpawn[], position: PlayerPosition | null): Ranged[] {
   const ranged = spawns
@@ -88,7 +89,24 @@ export function candidates(spawns: MapSpawn[], position: PlayerPosition | null):
   // The nearest thing comes first, a character as much as a chest: one the organizer has just put
   // next to the participant must be what the camera shows. Whatever is already in reach goes first.
   const inReach = (entry: Ranged) => (entry.distance !== null && entry.distance <= entry.spawn.radiusMeters ? 0 : 1)
-  return ranged.sort((a, b) => inReach(a) - inReach(b) || (a.distance ?? 0) - (b.distance ?? 0))
+  const closed = (entry: Ranged) => (entry.spawn.closed ? 1 : 0)
+  return ranged.sort((a, b) => closed(a) - closed(b) || inReach(a) - inReach(b) || (a.distance ?? 0) - (b.distance ?? 0))
+}
+
+/** The first thing the participant can actually do something with: never a closed chest. */
+export function defaultTarget(list: Ranged[]): Ranged | null {
+  return list.find((entry) => !entry.spawn.closed) ?? null
+}
+
+/** Why a chest cannot be opened now, in a few words ("Se deschide la 21:00", "S-a epuizat"), or null. */
+export function closedLine(spawn: MapSpawn): string | null {
+  if (spawn.closed === 'exhausted') return 'S-a epuizat'
+  if (spawn.closed === 'notYet') {
+    // The map's line is "apare la 21:00"; the camera says what happens then.
+    const when = spawn.note?.replace(/^apare\s+/, '')
+    return when ? `Se deschide ${when}` : 'Se deschide mai târziu'
+  }
+  return null
 }
 
 /** "~40 m", "~1,2 km": a rounded distance, never an exact one (the position is not exact either). */

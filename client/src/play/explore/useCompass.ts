@@ -28,7 +28,7 @@ function shortest(delta: number): number {
  * ground, so it holds while the phone is held up like a camera. When the phone lies almost
  * flat that vector points at the floor, and the direction of the phone's top edge is used.
  */
-function cameraHeading(alpha: number, beta: number | null, gamma: number | null): number {
+export function cameraHeading(alpha: number, beta: number | null, gamma: number | null): number {
   const x = toRadians(beta ?? 0)
   const y = toRadians(gamma ?? 0)
   const z = toRadians(alpha)
