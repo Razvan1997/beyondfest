@@ -315,7 +315,8 @@ export default function ExploreScreen({
       ? { kind: 'start-ar' }
       : { kind: 'gps', why: !arSupported ? 'no-ar' : floorMode ? 'ar-failed' : 'ar-off' }
   const allowed = gateAllows(gate)
-  const target = spawn?.kind === 'Npc' ? 'character' : 'object'
+  // The words of the reach note: talk to a character, pick up tokens, open anything else.
+  const target = spawn?.kind === 'Npc' ? 'character' : spawn?.kind === 'Collectible' ? 'pickup' : 'object'
 
   // A buzz when the object appears on the camera (5 m), so the participant looks up from the arrows.
   const shownNow = revealNow && !floorActive && !opening
@@ -738,7 +739,7 @@ function ClosedNote({ line }: { line: string }) {
  * The rule that decides, in one line: measured in AR ("Apropie-te: ~3,4 m"), waiting for AR, or the
  * GPS radius alone on a phone without AR. Lime when the participant may act.
  */
-function ReachNote({ gate, target, allowed }: { gate: CloseGate; target: 'object' | 'character'; allowed: boolean }) {
+function ReachNote({ gate, target, allowed }: { gate: CloseGate; target: 'object' | 'character' | 'pickup'; allowed: boolean }) {
   return (
     <p aria-live="polite" className="flex items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-semibold">
       <span

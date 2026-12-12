@@ -85,16 +85,16 @@ export function gateAllows(gate: CloseGate): boolean {
 }
 
 /** The one line that tells the participant which rule decides and where they stand with it. */
-export function gateLine(gate: CloseGate, target: 'object' | 'character'): string {
+export function gateLine(gate: CloseGate, target: 'object' | 'character' | 'pickup'): string {
   const thing = target === 'character' ? 'personajul' : 'obiectul'
-  const act = target === 'character' ? 'vorbești' : 'deschizi'
+  const act = target === 'character' ? 'vorbești' : target === 'pickup' ? 'le iei' : 'deschizi'
   switch (gate.kind) {
     case 'measured':
       if (gate.distance === null) return `Așază ${thing} pe podea, apoi apropie-te la 2 m.`
       if (gate.near) return target === 'character' ? 'Ești aproape. Vorbește cu personajul.' : 'Ești aproape. Atinge obiectul.'
       return `Apropie-te: ${formatNear(gate.distance, 'up')} (de la 2 m ${act}).`
     case 'start-ar':
-      return target === 'character' ? 'Vorbești cu personajul în AR, de la 1–2 m.' : 'Se deschide în AR, de la 1–2 m.'
+      return target === 'character' ? 'Vorbești cu personajul în AR, de la 1–2 m.' : target === 'pickup' ? 'Le iei în AR, de la 1–2 m.' : 'Se deschide în AR, de la 1–2 m.'
     case 'gps':
       if (gate.why === 'no-ar') return `Fără AR pe acest telefon: ${act} când GPS-ul te arată aproape.`
       if (gate.why === 'ar-failed') return `AR n-a mers aici: ${act} când GPS-ul te arată aproape.`
