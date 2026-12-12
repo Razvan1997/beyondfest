@@ -17,5 +17,5 @@ Prepared **before** the event (planning, not product code): `docs/planning/`, `d
 | Area | Generated / assisted | Human review |
 |---|---|---|
 | Project scaffold (12 Dec, 10:10–10:25): server `Program.cs`, health endpoint, empty SignalR hub, `AppDbContext`, development-only client log endpoint, first tests; client routing, theme tokens, home pages | Generated with Claude Code on top of the standard `dotnet new`, `create-vite` and `shadcn init` templates | Build and tests run by Claude Code; owner review pending |
-| M0 AR test page (`client/src/play/ArTestPage.tsx`) | Generated with Claude Code (API checked against the installed `@react-three/xr` 6.6 type definitions) | Device test on the demo phone by the owner: pending |
+| M0 AR test page (`client/src/play/ArTestPage.tsx`) | Generated with Claude Code (API checked against the installed `@react-three/xr` 6.6 type definitions) | Tested by the owner on the Android demo phone through the public URL (12 Dec, 10:34): AR session started, cube placed and visible |
 | _(fill in per slice)_ | | |

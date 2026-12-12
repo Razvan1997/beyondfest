@@ -5,7 +5,7 @@ Legenda: `[ ]` de făcut · `[~]` în lucru · `[x]` gata și verificat pe telef
 
 ## Milestone-uri
 
-- [ ] **M0** (10:45): telefonul vede un cub AR pe podea prin URL-ul public
+- [x] **M0** (10:45): telefonul vede un cub AR pe podea prin URL-ul public — atins la 10:34, confirmat de owner pe telefonul Android de demo
 - [ ] **M1** (12:30): admin plasează un marker → telefonul îl vede live
 - [ ] **M2** (14:30): cufăr colectat o singură dată, inventar + avere actualizate, test de concurență verde
 - [ ] **M3** (17:00): scenariul S1 (colectare, mod demo) → draft validat → aprobare → NPC oferă quest → finalizat → recompensă → metrici reale
@@ -41,6 +41,7 @@ Nu se taie: cufărul independent, NPC + quest din scenariul Game Master (mod dem
 
 ## Jurnal (cel mai nou sus)
 
+- 10:34 — **M0 atins.** Pe telefonul Android de demo (Chrome 158), prin URL-ul public, sesiunea AR a pornit și două cuburi au fost plasate; owner-ul a confirmat că vede cubul. De confirmat: că rămâne pe loc când te plimbi în jurul lui. Pe iPhone pagina arată corect mesajul „nesuportat”.
 - 10:23 — Schelet gata: server .NET 10 (`/health`, hub gol `/hubs/game`, SQLite, 3 teste verzi), client React + Vite + Tailwind + shadcn cu tema BeyondFest, rutele `/admin`, `/play`, `/play/ar-test`, tipuri TS generate din OpenAPI. Tunel ngrok pornit spre Vite. Pagina de test AR e scrisă și servită public; **M0 așteaptă confirmarea owner-ului pe S24** (nimic din ea nu a rulat încă pe telefon).
 - 10:16 — Primul commit (doar planificare + configurarea Claude Code) și repo-ul privat `beyondfest`. Fișierele din 9 dec care nu sunt documente (`docs/3d models/`, arhiva de design) au rămas în afara git-ului, până decide owner-ul.
 - 10:10 — Start construcție, autorizat de owner. Lucrăm pe PC, remote.
