@@ -575,7 +575,7 @@ export default function WorldEditor() {
             note={stats.demoLocationClaims > 0 ? `${stats.demoLocationClaims} cu locație demo` : undefined}
             value={stats.claims}
           />
-          <Stat label="Premii acordate" note={stats.prizesGranted > 0 ? 'premii demo' : undefined} value={stats.prizesGranted} />
+          <Stat label="Premii acordate" value={stats.prizesGranted} />
         </dl>
 
         <div className="ml-auto flex items-center gap-3">
@@ -845,7 +845,6 @@ export default function WorldEditor() {
             </Chip>
             <Chip>
               Premii acordate <Count value={stats.prizesGranted} />
-              {stats.prizesGranted > 0 && <span className="text-muted-foreground">(premii demo)</span>}
             </Chip>
             {simpleMap && <Chip>Hartă simplă</Chip>}
           </div>
@@ -1344,7 +1343,7 @@ function SelectedSpawn({
               {prize && (
                 <span className="block">
                   + {prize.name}
-                  {prize.isDemo && <span className="block text-[12px] font-semibold text-warn">premiu demo</span>}
+                  <span className="block text-[12px] font-semibold text-warn">premiu</span>
                 </span>
               )}
             </dd>
@@ -1427,7 +1426,7 @@ function PrizeLine({ prize }: { prize: Prize | null }) {
     <span className="mt-1 block text-[12px] leading-snug text-muted-foreground">
       <span className="font-semibold text-foreground">+ {prize.name}</span> · {prize.sponsor}
       <span className="block">
-        {prize.isDemo ? 'Premiu demo, fără valoare reală' : 'Premiu real'} ·{' '}
+        Premiu ·{' '}
         <span className="font-mono tabular-nums">
           {prize.granted}/{prize.stock}
         </span>{' '}
@@ -1513,7 +1512,7 @@ function ChestContentEditor({
       </label>
       {prize && (
         <p className="text-[12px] leading-snug text-muted-foreground">
-          {prize.isDemo && <span className="font-semibold text-warn">Premiu demo, fără valoare reală. </span>}
+          
           Se dă în limita stocului și se ridică de la {prize.pickupZoneName}.
         </p>
       )}

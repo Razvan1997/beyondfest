@@ -145,7 +145,7 @@ function Balance({ free, held }: { free: number; held: number }) {
 function DemoTag({ className }: { className?: string }) {
   return (
     <span className={cn('inline-flex h-[18px] items-center rounded-full border border-warn/60 px-1.5 text-[10px] font-bold tracking-wide text-warn uppercase', className)}>
-      premiu demo
+      premiu
     </span>
   )
 }
@@ -256,7 +256,7 @@ function PickView({ state }: { state: ExchangeState }) {
 
         {!nothingToShow && (
           <p className="mt-5 text-[12px] leading-snug text-muted-foreground">
-            Premiile sunt demo: fictive, fără valoare reală. Jetoanele date pe premii pleacă din averea ta.
+            Jetoanele date pe premii pleacă din averea ta.
           </p>
         )}
       </div>
@@ -577,7 +577,7 @@ function WaitingView({ exchange, onGivenUp }: { exchange: Exchange; onGivenUp: (
       <div className="mt-4 flex flex-col gap-3">
         <Lines exchange={exchange} note="Puse deoparte până la predare" />
         <p className="text-[12px] leading-snug text-muted-foreground">
-          Codul e doar al tău: organizatorul îl scanează sau îl scrie de mână. Premiile sunt demo, fără valoare reală.
+          Codul e doar al tău: organizatorul îl scanează sau îl scrie de mână.
         </p>
 
         {cancel.isError && (

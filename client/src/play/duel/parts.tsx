@@ -84,7 +84,7 @@ export function ObjectRow({ object, className }: { object: DuelStakeObject; clas
       <ObjectPicture assetKey={object.assetKey} size={36} />
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-bold">{object.name}</span>
-        {object.isDemo && <span className="block text-[11px] font-semibold text-warn">Premiu demo · fără valoare reală</span>}
+        {object.isDemo && <span className="block text-[11px] font-semibold text-warn">Premiu</span>}
       </span>
     </li>
   )

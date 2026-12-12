@@ -152,7 +152,7 @@ function PrizeLine({ prize }: { prize: OwnedPrize }) {
         <span className="block truncate text-sm text-muted-foreground">
           {prize.sponsor} · {prize.pickupZoneName}
         </span>
-        {prize.isDemo && <span className="block text-[12px] font-semibold text-warn">Premiu demo · fără valoare reală</span>}
+        {prize.isDemo && <span className="block text-[12px] font-semibold text-warn">Premiu</span>}
       </span>
     </li>
   )

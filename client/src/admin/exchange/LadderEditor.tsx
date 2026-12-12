@@ -42,8 +42,8 @@ export function LadderEditor({ overview }: { overview: AdminExchange }) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
       <p className="text-sm text-muted-foreground">
-        Scrii ce primește un festivalier pentru jetoanele lui: „pentru 10 jetoane o brățară, pentru 20 o băutură”. Premiile din demo sunt fictive și apar
-        peste tot cu eticheta „premiu demo”.
+        Scrii ce primește un festivalier pentru jetoanele lui: „pentru 10 jetoane o brățară, pentru 20 o băutură”. Fiecare apare la festivalieri cu
+        eticheta „premiu”.
       </p>
 
       {editing === 'new' ? (
@@ -97,7 +97,7 @@ export function LadderEditor({ overview }: { overview: AdminExchange }) {
                     </span>
                     {offer.isDemo && (
                       <span className="inline-flex h-[18px] items-center rounded-full border border-warn/60 px-1.5 text-[10px] font-bold tracking-wide text-warn uppercase">
-                        premiu demo
+                        premiu
                       </span>
                     )}
                   </p>

@@ -459,7 +459,7 @@ function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
               <Fact label="Recompensă">
                 <span className="font-mono font-bold text-wealth tabular-nums">{formatTokens(content.reward.tokens)}</span>
                 {content.reward.prizeKey && (
-                  <span className="block text-sm text-muted-foreground">+ {draft.rewardPrizeName ?? content.reward.prizeKey} · premiu demo</span>
+                  <span className="block text-sm text-muted-foreground">+ {draft.rewardPrizeName ?? content.reward.prizeKey} · premiu</span>
                 )}
               </Fact>
             </div>
