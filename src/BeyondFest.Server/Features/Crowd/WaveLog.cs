@@ -45,7 +45,9 @@ public sealed class WaveLog
         {
             if (_starts.TryGetValue(key, out var last))
             {
-                if (now - last < RepeatGap && now >= last) return false;
+                // Both ways: two requests of one double tap read the clock before they get here, and the
+                // one that read it first can arrive second; an earlier time is still the same tap.
+                if ((now - last).Duration() < RepeatGap) return false;
                 if (_starts.TryUpdate(key, now, last)) return true;
             }
             else if (_starts.TryAdd(key, now))
