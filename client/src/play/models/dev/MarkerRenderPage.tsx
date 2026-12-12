@@ -49,6 +49,9 @@ const MARKERS: Record<string, MarkerSpec> = {
   npc_dj: { assetKey: 'npc_dj', age: 0.5, shadowShare: 0.4 },
   // Mounted open: the chest of a player who has already collected it.
   chest_starter_open: { assetKey: 'chest_starter', age: 0.5, props: { open: true } },
+  // Landmarks: in their rest pose. The stage is wide and low, so its shadow is kept under the deck.
+  stage: { assetKey: 'stage', age: 0.5, props: { animate: false }, shadowShare: 0.42 },
+  sponsor_stand: { assetKey: 'sponsor_stand', age: 0.5, props: { animate: false }, shadowShare: 0.5 },
 }
 
 const SIZE = 256

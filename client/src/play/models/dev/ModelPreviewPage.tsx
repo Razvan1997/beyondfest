@@ -119,6 +119,26 @@ function sheetFor(assetKey: string): CellSpec[] {
     ]
   }
 
+  if (kind === 'landmark') {
+    const still = (): ModelProps => ({ animate: false })
+    const moving = (label: string, view: ViewName, background: Background, age: number): CellSpec =>
+      cell(label, view, background, 'tight', age, { props: () => ({ animate: true }) })
+    return [
+      ...angleRows(1, still),
+      moving('animate · 0.7 s', 'quarter', 'gray', 0.7),
+      moving('animate · 1.4 s', 'quarter', 'gray', 1.4),
+      moving('animate · 2.1 s', 'front', 'dark', 2.1),
+      cell('animate=false · 2.1 s (rest pose)', 'front', 'dark', 'tight', 2.1, { props: still }),
+      // Page 2: the other sides and the motion switched off half way.
+      cell('rest · back', 'back', 'gray', 'tight', 1, { props: still }),
+      cell('rest · side', 'side', 'gray', 'tight', 1, { props: still }),
+      cell('animate, then false at 1.4 s · picture at 2.1 s', 'quarter', 'dark', 'tight', 2.1, {
+        props: (age) => ({ animate: age < 1.4 }),
+      }),
+      cell('rest · no shadow', 'quarter', 'dark', 'tight', 1, { props: () => ({ animate: false, shadow: false }) }),
+    ]
+  }
+
   // Floating pieces: collectibles and the fallback object.
   return [
     ...angleRows(0),

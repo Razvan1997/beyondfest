@@ -27,6 +27,9 @@
  *                                        (e.g. <AssetModel assetKey="coin_bundle" shadow={false} />).
  *      state      'idle' | 'talk' | 'wave' | 'cheer'   NPCs. Loops while it stays set; 0.25 s cross-fade.
  *      lookAt     [x, y, z] | 'camera'   NPCs. World position to face, or the player. Turns around Y only.
+ *      animate    boolean (default true) landmarks and floating pieces. The model's own slow motion (stage
+ *                                        lights that pulse, a pennant that sways, a piece that bobs and
+ *                                        turns); false holds the rest pose, with nothing moving.
  *      shadow     boolean (default true) contact shadow disc on the floor.
  *
  *    The models hold no game state and listen to no taps. `open` and `state` must come from the server's
@@ -42,6 +45,8 @@
  *      coin_bundle     0.21 x 0.29 x 0.15   floating 0.12 above the floor, bobbing by 0.03
  *      npc_dj          0.95 x 1.36 x 0.80   idle, headphones included; loads /models/npc_dj.glb (183 KB),
  *                                           call preloadNpc() early to avoid the wait
+ *      stage           1.30 x 0.96 x 0.70   landmark (kind 'landmark'): a model of a festival stage, not at scale
+ *      sponsor_stand   0.90 x 1.15 x 0.78   landmark: a sponsor's tent with a counter and an empty board
  *
  * 4. Keys with no model yet (emerald, diamond, crown, zone_marker, guide_arrow, npc_explorer, npc_barista)
  *    resolve to the fallback object; `getAssetInfo(key).known` is false for them. ASSET_KEYS lists what exists.
@@ -54,10 +59,12 @@ import type { ReactNode } from 'react'
 import { Chest } from './Chest'
 import { Collectible } from './Collectible'
 import { Fallback } from './Fallback'
+import { Landmark } from './Landmark'
+import { LANDMARK_SIZES, type LandmarkKind } from './landmarkKinds'
 import { Npc, type NpcLookAt, type NpcState } from './Npc'
-import { type AssetSize, CHEST_SIZE, COIN_BUNDLE_SIZE, FALLBACK_SIZE, NPC_SIZE } from './sizes'
+import { type AssetSize, CHEST_SIZE, COIN_BUNDLE_SIZE, FALLBACK_SIZE, NPC_SIZE, TOKEN_SIZE } from './sizes'
 
-export type AssetKind = 'fallback' | 'chest' | 'collectible' | 'npc'
+export type AssetKind = 'fallback' | 'chest' | 'collectible' | 'npc' | 'landmark'
 
 export interface AssetModelProps {
   assetKey: string
@@ -65,6 +72,8 @@ export interface AssetModelProps {
   onOpened?: () => void
   state?: NpcState
   lookAt?: NpcLookAt
+  /** Landmarks and floating pieces. The model's own slow motion; default true, false holds the rest pose. */
+  animate?: boolean
   shadow?: boolean
   children?: ReactNode
 }
@@ -99,17 +108,33 @@ const chest = (variant: 'starter' | 'rare'): AssetEntry => ({
   ),
 })
 
+const landmark = (kind: LandmarkKind): AssetEntry => ({
+  kind: 'landmark',
+  size: LANDMARK_SIZES[kind],
+  render: (props) => <Landmark kind={kind} animate={props.animate} shadow={props.shadow} />,
+})
+
 // A Map, not an object: a key such as "constructor" must resolve to the fallback, not to a prototype member.
 const REGISTRY = new Map<string, AssetEntry>([
   [FALLBACK_KEY, { kind: 'fallback', size: FALLBACK_SIZE, render: (props) => <Fallback shadow={props.shadow} /> }],
   ['chest_starter', chest('starter')],
   ['chest_rare', chest('rare')],
+  ['stage', landmark('stage')],
+  ['sponsor_stand', landmark('sponsor_stand')],
   [
     'coin_bundle',
     {
       kind: 'collectible',
       size: COIN_BUNDLE_SIZE,
-      render: (props) => <Collectible kind="coin_bundle" shadow={props.shadow} />,
+      render: (props) => <Collectible kind="coin_bundle" animate={props.animate} shadow={props.shadow} />,
+    },
+  ],
+  [
+    'token',
+    {
+      kind: 'collectible',
+      size: TOKEN_SIZE,
+      render: (props) => <Collectible kind="token" animate={props.animate} shadow={props.shadow} />,
     },
   ],
   [
