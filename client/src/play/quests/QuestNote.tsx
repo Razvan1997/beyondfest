@@ -1,6 +1,7 @@
 import type { ClaimResult } from '@/play/game'
 import './quests.css'
 import { QuestPips, QuestProgress, QuestReward, QuestSeal } from './QuestParts'
+import { placesText } from './questKinds'
 import { completedByClaim } from './quests'
 
 /**
@@ -54,9 +55,15 @@ export function QuestNote({ result }: { result: ClaimResult }) {
         <QuestPips collected={quest.collected} targetCount={quest.targetCount} />
       </div>
       <QuestProgress collected={quest.collected} from={result.alreadyClaimed ? quest.collected : quest.collected - 1} targetCount={quest.targetCount} />
-      <p className="text-sm text-muted-foreground">
-        {left === 1 ? 'Încă unul și misiunea e gata.' : `Mai ai de găsit ${left}.`}
-      </p>
+      {/* Found everything after the last winner: nothing more to find, and no reward to promise. */}
+      {quest.placesLeft <= 0 ? (
+        <p className="text-sm font-semibold text-warn">{placesText(quest)}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {left === 1 ? 'Încă unul și misiunea e gata.' : `Mai ai de găsit ${left}.`}
+          {placesText(quest) ? ` ${placesText(quest)}` : ''}
+        </p>
+      )}
     </section>
   )
 }

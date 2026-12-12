@@ -11,6 +11,7 @@ import { usePlayerLocation } from '@/play/position'
 import { useSession, withSession } from '@/shared/session'
 import { PrimaryButton } from '@/shared/ui'
 import ExploreScreen from './ExploreScreen'
+import { useQuestPositionReporter } from '@/play/quests/questPosition'
 
 const MapScreen = lazy(() => import('@/play/map/MapScreen'))
 
@@ -34,6 +35,8 @@ function Explore() {
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: worldKey }), [queryClient])
   const live = useWorldChanged('player', refresh)
   const location = usePlayerLocation(world.data?.festival)
+  // Presence and steps quests move only with the positions the server receives while this screen is open.
+  useQuestPositionReporter(location)
 
   const [targetId, setTargetId] = useState<string | null>(null)
   const [pocket, setPocket] = useState<PocketTab | null>(null)

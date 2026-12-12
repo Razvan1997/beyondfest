@@ -4,6 +4,8 @@ import type { PlayerLocation } from '@/play/position'
 import { PrimaryButton } from '@/shared/ui'
 import type { MapSpawn } from '@/shared/world'
 import './quests.css'
+import { QuestKindNote } from './QuestKindNote'
+import { placesGone } from './questKinds'
 import { QuestPips, QuestProgress, QuestReward, QuestSeal, TimeLeft } from './QuestParts'
 import { nextTargetId, objectiveText, questOf, timeLeftText, useAcceptQuest, useQuests, useServerNow, type Quest } from './quests'
 
@@ -105,9 +107,10 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
             <div className="min-w-0 flex-1">
               <QuestProgress collected={quest.collected} targetCount={quest.targetCount} />
             </div>
-            <QuestPips collected={quest.collected} targetCount={quest.targetCount} />
+            {quest.objectiveKind === 'Collect' && <QuestPips collected={quest.collected} targetCount={quest.targetCount} />}
           </div>
           <p className="text-sm text-muted-foreground">{objectiveText(quest)}</p>
+          <QuestKindNote demoLocation={location.position?.isDemo} quest={quest} />
         </div>
         {next && (
           <PrimaryButton
@@ -138,11 +141,23 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
   }
 
   const position = location.position
+  // Every winner is already there: the mission is still shown, but it can no longer be taken.
+  if (placesGone(quest)) {
+    return (
+      <div className="bf-quest-card flex flex-col gap-1.5">
+        <MissionHead label="Misiune" now={now} quest={quest} />
+        <p className="text-sm">{objectiveText(quest)}</p>
+        <QuestKindNote quest={quest} />
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-2.5">
       <div className="bf-quest-card flex flex-col gap-1.5">
         <MissionHead label="Misiune" now={now} quest={quest} />
         <p className="text-sm">{objectiveText(quest)}</p>
+        <QuestKindNote quest={quest} />
         <QuestReward mode="promised" quest={quest} />
       </div>
       {accept.isError && (

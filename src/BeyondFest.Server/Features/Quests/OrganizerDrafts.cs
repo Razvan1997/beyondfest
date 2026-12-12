@@ -90,6 +90,12 @@ public static partial class OrganizerDrafts
                 ApiErrorCode.DraftInvalid, "Intervalul are nevoie de ambele capete: începutul și sfârșitul."));
         }
 
+        // A moment without "Z" or an offset would be read in the server's own zone and land hours away.
+        if (request.StartsUtc is { Kind: DateTimeKind.Unspecified } || request.EndsUtc is { Kind: DateTimeKind.Unspecified })
+        {
+            return TypedResults.UnprocessableEntity(ApiError.Of(ApiErrorCode.DraftInvalid, "Ora se trimite în UTC, cu Z."));
+        }
+
         // Relative minutes are counted from the server's clock, whatever the organizer's phone shows.
         // Out-of-range minutes are kept within what a date can hold; the validator judges the result.
         var now = time.GetUtcNow().UtcDateTime;

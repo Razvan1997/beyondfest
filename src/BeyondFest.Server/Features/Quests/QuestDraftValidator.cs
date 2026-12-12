@@ -71,6 +71,11 @@ public static class QuestDraftValidator
 
     public const int MaxSteps = 20000;
 
+    /// <summary>The wins in a row a duel streak can ask for.</summary>
+    public const int MinStreak = 2;
+
+    public const int MaxStreak = 5;
+
     /// <summary>The most participants one quest may reward: a crowd at a concert must not mean a crowd of winners.</summary>
     public const int MaxWinners = 20;
 

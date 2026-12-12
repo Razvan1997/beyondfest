@@ -1616,6 +1616,16 @@ export interface components {
             maxWinners: number;
             /** Format: int32 */
             maxQuestCost: number;
+            /** Format: int32 */
+            minSteps: number;
+            /** Format: int32 */
+            maxSteps: number;
+            /** Format: int32 */
+            minStreak: number;
+            /** Format: int32 */
+            maxStreak: number;
+            /** Format: int32 */
+            defaultWinners: number;
         };
         QuestScenario: {
             id: string;

@@ -4,6 +4,7 @@ import { describeError } from '@/api/client'
 import { useGameHub } from '@/api/hub'
 import { formatTokens, type AdminWorld, type LatLng } from '@/shared/world'
 import MissionForm from './MissionForm'
+import { objectiveSummary } from './missionKinds'
 import {
   gameMasterKey,
   useAdminWorld,
@@ -95,7 +96,7 @@ export default function GameMasterPanel() {
       </p>
 
       <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Composer offered={offered} onCreated={setFreshId} rules={rules} scenarios={scenarios} world={world.data} />
+        <Composer nowUtc={serverUtc} offered={offered} onCreated={setFreshId} rules={rules} scenarios={scenarios} world={world.data} />
 
         <div className="flex min-w-0 flex-col gap-4">
           <h2 className={eyebrow}>Drafturi care așteaptă decizia ta</h2>
@@ -187,6 +188,8 @@ type ComposerProps = {
   world: AdminWorld | undefined
   /** The quests the characters offer right now. */
   offered: PublishedQuest[]
+  /** The server's clock. */
+  nowUtc: string
   onCreated: (draftId: string) => void
 }
 
@@ -195,7 +198,7 @@ type ComposerProps = {
  * Master in demo mode), or a mission the organizer writes by hand. Both end as a draft in front
  * of the same validator.
  */
-function Composer({ scenarios, rules, world, offered, onCreated }: ComposerProps) {
+function Composer({ scenarios, rules, world, offered, nowUtc, onCreated }: ComposerProps) {
   const [way, setWay] = useState<'scenario' | 'write'>('scenario')
   const tab = (active: boolean) =>
     active
@@ -217,7 +220,7 @@ function Composer({ scenarios, rules, world, offered, onCreated }: ComposerProps
         <ScenarioComposer onCreated={onCreated} scenarios={scenarios} />
       </div>
       <div className={way === 'write' ? 'min-w-0' : 'hidden'}>
-        <MissionForm offered={offered} onCreated={onCreated} rules={rules} world={world} />
+        <MissionForm nowUtc={nowUtc} offered={offered} onCreated={onCreated} rules={rules} world={world} />
       </div>
     </div>
   )
@@ -309,8 +312,8 @@ function checksFor(rules: QuestRules): { label: string; codes: DraftProblemCode[
     { label: 'Titlul și replica personajului sunt completate', codes: ['TextMissing'] },
     { label: 'Personajul există și e publicat pe hartă', codes: ['UnknownNpc', 'NpcNotOnMap'] },
     {
-      label: `Obiectiv suportat, cu cel mult ${rules.maxTargets} obiecte din catalog`,
-      codes: ['ObjectiveNotSupported', 'UnknownResource', 'CountOutOfRange'],
+      label: `Obiectiv suportat, cu numere în limite (cel mult ${rules.maxTargets} obiecte, ${rules.maxDwellMinutes} minute, ${rules.minSteps}–${rules.maxSteps} de pași)`,
+      codes: ['ObjectiveNotSupported', 'UnknownResource', 'CountOutOfRange', 'DwellOutOfRange', 'StepsOutOfRange'],
     },
     { label: 'Zonă autorizată, cu toate obiectele în interiorul ei', codes: ['UnknownZone', 'ZoneNotAuthorized', 'PositionOutsideZone'] },
     { label: `Fereastră de timp validă, de cel mult ${rules.maxWindowHours} ore`, codes: ['WindowInvalid', 'WindowTooLong'] },
@@ -319,6 +322,10 @@ function checksFor(rules: QuestRules): { label: string; codes: DraftProblemCode[
       codes: ['RewardTooSmall', 'RewardOverBudget'],
     },
     { label: 'Premiul există și mai e în stoc', codes: ['UnknownPrize', 'PrizeOutOfStock'] },
+    {
+      label: `Între 1 și ${rules.maxWinners} câștigători, cu un cost maxim de cel mult ${rules.maxQuestCost} de jetoane`,
+      codes: ['WinnersOutOfRange', 'CostOverBudget'],
+    },
   ]
 }
 
@@ -400,17 +407,14 @@ type DraftCardProps = {
 }
 
 /** One draft: what it proposes, why, what the validator says, and the organizer's two buttons. */
-function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
+export function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
   const approve = useDecideDraft('approve')
   const reject = useDecideDraft('reject')
   const { content } = draft
   const valid = draft.problems.length === 0
   const busy = approve.isPending || reject.isPending
   const failure = approve.error ?? reject.error
-  const objective =
-    content.objective.kind === 'Collect'
-      ? `Adună ${content.objective.count} × ${draft.resourceName ?? content.objective.resourceKey}`
-      : `Fii prezent în zonă (${content.objective.kind})`
+  const objective = objectiveSummary(content.objective.kind, content.objective.count, draft.resourceName ?? content.objective.resourceKey)
 
   // On a phone a new draft lands below the fold: bring it under the header. The frame around the
   // card is what scrolls into view: the card itself is still rising, so its own place is not final.
@@ -435,7 +439,9 @@ function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
               Draft din scenariul {draft.scenarioId}, pregătit de echipă, nu generat de AI.
             </p>
           ) : (
-            <p className="text-[13px] font-semibold text-primary">Scrisă de organizator în formular. Locul obiectelor l-a ales serverul.</p>
+            <p className="text-[13px] font-semibold text-primary">
+              Scrisă de organizator în formular.{content.objective.kind === 'Collect' ? ' Locul obiectelor l-a ales serverul.' : ''}
+            </p>
           )}
         </header>
 
@@ -463,6 +469,12 @@ function DraftCard({ draft, rules, world, fresh, replaces }: DraftCardProps) {
                 )}
               </Fact>
             </div>
+            <Fact label="Câștigători">
+              primii {content.reward.maxWinners}{' '}
+              <span className="text-muted-foreground">
+                · cost maxim {content.reward.maxWinners} × {content.reward.tokens} = {formatTokens(content.reward.maxWinners * content.reward.tokens)}
+              </span>
+            </Fact>
           </dl>
         </div>
 
@@ -578,9 +590,11 @@ function DraftSketch({ draft, world }: { draft: QuestDraft; world: AdminWorld })
         {npc && <circle cx={project(npc.position)[0]} cy={project(npc.position)[1]} fill="#b197fc" r="5" stroke="#0c0d11" strokeWidth="1.4" />}
       </svg>
       <figcaption className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1">
-          <span aria-hidden className="size-2 rounded-full bg-wealth" /> obiecte
-        </span>
+        {draft.content.objective.positions.length > 0 && (
+          <span className="flex items-center gap-1">
+            <span aria-hidden className="size-2 rounded-full bg-wealth" /> obiecte
+          </span>
+        )}
         <span className="flex items-center gap-1">
           <span aria-hidden className="size-2 rounded-full bg-type-npc" /> personaj
         </span>
@@ -608,9 +622,9 @@ function QuestCard({ quest }: { quest: PublishedQuest }) {
         </span>
       </div>
       <p className="text-sm text-muted-foreground">
-        {quest.npcName} · {quest.zoneName} · {quest.targetCount} × {quest.resourceName} ·{' '}
+        {quest.npcName} · {quest.zoneName} · {objectiveSummary(quest.objectiveKind, quest.targetCount, quest.resourceName)} ·{' '}
         <span className="font-semibold text-wealth">{formatTokens(quest.rewardTokens)}</span>
-        {quest.rewardPrizeName ? ` + ${quest.rewardPrizeName}` : ''}
+        {quest.rewardPrizeName ? ` + ${quest.rewardPrizeName}` : ''} · primii {quest.maxWinners}
       </p>
       <dl className="grid grid-cols-2 gap-2">
         <div className="rounded-xl bg-surface-2 px-3 py-2">
@@ -619,7 +633,10 @@ function QuestCard({ quest }: { quest: PublishedQuest }) {
         </div>
         <div className="rounded-xl bg-surface-2 px-3 py-2">
           <dt className={eyebrow}>Au terminat</dt>
-          <dd className="font-mono text-2xl font-bold text-ok tabular-nums">{quest.completed}</dd>
+          <dd className="font-mono text-2xl font-bold text-ok tabular-nums">
+            {quest.completed}
+            <span className="text-base text-muted-foreground"> / {quest.maxWinners}</span>
+          </dd>
         </div>
       </dl>
     </li>

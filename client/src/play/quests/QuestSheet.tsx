@@ -3,6 +3,7 @@ import { glass, QuestIcon } from '@/play/explore/Hud'
 import { PrimaryButton } from '@/shared/ui'
 import type { MapSpawn, PlayerPosition } from '@/shared/world'
 import './quests.css'
+import { QuestKindNote } from './QuestKindNote'
 import { QuestPips, QuestProgress, QuestReward, QuestSeal, TimeLeft } from './QuestParts'
 import { nextTargetId, objectiveText, questBadge, timeLeftText, useQuests, useServerNow, type Quest } from './quests'
 
@@ -132,12 +133,13 @@ function QuestRow({ quest, next, now, onGo }: { quest: Quest; next: string | nul
         <TimeLeft text={timeLeftText(quest.endsUtc, now)} />
       </div>
       <p className="text-sm">{objectiveText(quest)}</p>
+      <QuestKindNote quest={quest} />
       {running ? (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <QuestProgress collected={quest.collected} targetCount={quest.targetCount} />
           </div>
-          <QuestPips collected={quest.collected} targetCount={quest.targetCount} />
+          {quest.objectiveKind === 'Collect' && <QuestPips collected={quest.collected} targetCount={quest.targetCount} />}
         </div>
       ) : (
         <QuestReward mode="promised" quest={quest} />
