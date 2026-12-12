@@ -6,7 +6,7 @@ Legenda: `[ ]` de făcut · `[~]` în lucru · `[x]` gata și verificat pe telef
 ## Milestone-uri
 
 - [x] **M0** (10:45): telefonul vede un cub AR pe podea prin URL-ul public — atins la 10:34, confirmat de owner pe telefonul Android de demo
-- [ ] **M1** (12:30): admin plasează un marker → telefonul îl vede live
+- [x] **M1** (12:30): admin plasează un marker → telefonul îl vede live — atins la 11:35, confirmat de owner („merge pe telefon, apare live”)
 - [ ] **M2** (14:30): cufăr colectat o singură dată, inventar + avere actualizate, test de concurență verde
 - [ ] **M3** (17:00): scenariul S1 (colectare, mod demo) → draft validat → aprobare → NPC oferă quest → finalizat → recompensă → metrici reale
 - [ ] **Freeze** (20:00): release, backup DB, fallback pe laptop, 3 rulări end-to-end cronometrate
@@ -16,8 +16,8 @@ Legenda: `[ ]` de făcut · `[~]` în lucru · `[x]` gata și verificat pe telef
 
 | # | Felie | Rol | Depinde de | Status | Notă |
 |---|---|---|---|---|---|
-| 1 | `identity-world`: join cu cod + nickname → JWT; festival seed, cu zonele ca poligoane (listă de puncte `lat`/`lng`, JSON); GET lume publicată | A | — | [~] | doc 09, D19 · început 10:40 · cod și teste gata la 11:00 · **așteaptă confirmarea owner-ului pe telefon** |
-| 2 | `admin-map`: hartă Leaflet cu zonele desenate din seed, plasare cufăr/NPC, publicare, SignalR „world changed”; serverul respinge plasarea în afara zonelor autorizate sau într-o zonă interzisă (test) | A | 1 | [~] | doc 09, D19 · început 11:07 · cod și teste gata la 11:23 · harta organizatorului e **Google Maps (satelit)**, cerută de owner la 10:50 (el a legat facturarea și a acceptat termenii); Leaflet + OSM rămâne harta participantului și rezerva organizatorului · **așteaptă confirmarea owner-ului: telefonul vede live ce publică laptopul** |
+| 1 | `identity-world`: join cu cod + nickname → JWT; festival seed, cu zonele ca poligoane (listă de puncte `lat`/`lng`, JSON); GET lume publicată | A | — | [x] | doc 09, D19 · început 10:40 · cod și teste gata la 11:00 · confirmat de owner pe telefon la 11:35 |
+| 2 | `admin-map`: hartă Leaflet cu zonele desenate din seed, plasare cufăr/NPC, publicare, SignalR „world changed”; serverul respinge plasarea în afara zonelor autorizate sau într-o zonă interzisă (test) | A | 1 | [~] | doc 09, D19 · început 11:07 · cod și teste gata la 11:23 · harta organizatorului e **Google Maps (satelit)**, cerută de owner la 10:50 (el a legat facturarea și a acceptat termenii); Leaflet + OSM rămâne harta participantului și rezerva organizatorului · confirmat de owner la 11:35: telefonul vede live ce se publică |
 | 3 | `avatar-hud`: onboarding, avatar SVG (4–5 categorii), ecran AR cu HUD | B | 1 | [ ] | |
 | 4 | `play-world`: markerii publicați în AR, deblocare GPS (poziția trimisă la ~3 s sau 5 m, doar cu ecranul de joc deschis), mod de locație demo etichetat, pe aceeași conductă | B | 2, 3 | [ ] | → M1 · doc 09, D20 |
 | 5 | `chest-claim`: claim atomic + inventar + avere (valori întregi) + leaderboard + test de concurență; mostrele cu precizie slabă nu deblochează; tipul „premiu” în catalog (fără G, cu loc de ridicare) și voucherul demo în cufărul din Sponsor Corner | A | 2 | [ ] | doc 09, D20 · doc 10, D21 |
@@ -40,6 +40,8 @@ La resursele 3D: `guide_arrow` → `chest_rare` → animațiile NPC în afară d
 Nu se taie: cufărul independent, NPC + quest din scenariul Game Master (mod demo), metricile reale.
 
 ## Jurnal (cel mai nou sus)
+
+- 11:35 — **M1 atins**, cu 55 de minute înainte de termen. Owner-ul a confirmat pe telefon, prin URL-ul public: ce publică organizatorul apare live la participant. Feliile 1 și 2 sunt bifate. Cheia Google Maps e restricționată pe adresele noastre din 11:29.
 
 - 11:23 — Felia 2 `admin-map`, cod și teste gata. Server: catalogul fix (2 cufere, 2 colecționabile, 3 NPC), `POST /api/admin/spawns` (ciornă; serverul decide zona, raza și starea și refuză poziția dintr-o zonă neautorizată sau din afara zonelor), `POST /api/admin/world/publish`, `POST /api/admin/spawns/remove`, mesajul SignalR „WorldChanged” către grupul festivalului. 62 de teste verzi (inclusiv: un participant conectat la hub primește anunțul la publicare și nimic la o ciornă). Client: consola organizatorului cu catalog, hartă, proprietăți și „Publică”; pagina participantului cu harta și lista „Pe hartă acum”, actualizate live. Verificat în Chrome pe PC: plasare din interfață, refuzul din Backstage, publicare, apariția la participant fără reîncărcare. **Nevăzut încă pe telefon.**
 - 11:13 — Decizie owner: harta organizatorului pe Google Maps (imagini din satelit), ca să vadă mai ușor unde plasează. Owner-ul a legat un cont de facturare la proiectul lui Google Cloud, a acceptat termenii și a activat Maps JavaScript API; cheia stă doar în `client/.env.local` (în afara git-ului). Fără cheie sau dacă Google nu se încarcă, consola trece singură pe Leaflet + OpenStreetMap. Harta participantului rămâne Leaflet + OSM. Locul festivalului e în continuare un punct de test din București, etichetat „Locație demo” pe ambele hărți.
