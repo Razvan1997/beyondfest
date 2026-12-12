@@ -12,7 +12,7 @@ import {
   type PositionAnchor,
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import {
@@ -908,7 +908,9 @@ type SpawnPinProps = {
 }
 
 /** A resource standing on the map: the object itself on a small plate, with its name when it matters. */
-function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
+// Kept as it is while only the participant's heading changes: the map screen re-renders with the
+// compass up to ten times a second, and the pictures need not.
+const SpawnPin = memo(function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
   // Characters are tall and narrow: drawn a little larger, they weigh the same as a chest.
   const size = (spawn.kind === 'Npc' ? 68 : 60) + (selected ? 16 : 0)
   const greyed = spawn.claimed && !hasTakenArt(spawn.assetKey)
@@ -957,7 +959,7 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
       {(spawn.kind === 'Npc' || selected) && <span className="bf-pin-name">{spawn.name}</span>}
     </button>
   )
-}
+})
 
 /**
  * One of the organizer's announcements: a speech bubble standing at its point. Folded, it is one

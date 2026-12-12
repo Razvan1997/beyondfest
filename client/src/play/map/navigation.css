@@ -1,3 +1,11 @@
+/* No double-tap zoom on the screen's own buttons (iPhone Safari). */
+.bf-nav-mode,
+.bf-nav-stop,
+.bf-nav-open {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
 /* The participant's map as a navigation screen: the guidance banner, the camera buttons and the
    ring lying under the target. Our own drawings and colours (theme lime and violet). */
 
