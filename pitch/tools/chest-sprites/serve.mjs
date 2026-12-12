@@ -9,7 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const clientDir = path.resolve(here, '../../../client')
 const port = Number(process.env.CHEST_PORT ?? 5197)
 const vite = await import(pathToFileURL(path.join(clientDir, 'node_modules/vite/dist/node/index.js')).href)
-const entry = '/@fs/' + path.join(here, 'entry.tsx').split(path.sep).join('/')
+const entry = '/@fs/' + path.join(here, process.env.CHEST_ENTRY ?? 'entry.tsx').split(path.sep).join('/')
 const page = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:transparent"><div id="root"></div><script type="module" src="${entry}"></script></body></html>`
 
 const server = await vite.createServer({
