@@ -77,15 +77,18 @@ export function tooCloseToPoint(distance: number, accuracyMeters: number): boole
 export type Ranged = { spawn: MapSpawn; distance: number | null }
 
 /**
- * What the participant can still go for, nearest first: chests and tokens not taken yet, then the
- * characters. Without a position the order is the one the server gave.
+ * What the participant can still go for, nearest first: chests and tokens not taken yet and the
+ * characters, what is already in reach before the rest. Without a position the order is the one
+ * the server gave.
  */
 export function candidates(spawns: MapSpawn[], position: PlayerPosition | null): Ranged[] {
   const ranged = spawns
     .filter((spawn) => spawn.kind === 'Npc' || !spawn.claimed)
     .map((spawn) => ({ spawn, distance: position ? distanceMeters(position, spawn.position) : null }))
-  const group = (entry: Ranged) => (entry.spawn.kind === 'Npc' ? 1 : 0)
-  return ranged.sort((a, b) => group(a) - group(b) || (a.distance ?? 0) - (b.distance ?? 0))
+  // The nearest thing comes first, a character as much as a chest: one the organizer has just put
+  // next to the participant must be what the camera shows. Whatever is already in reach goes first.
+  const inReach = (entry: Ranged) => (entry.distance !== null && entry.distance <= entry.spawn.radiusMeters ? 0 : 1)
+  return ranged.sort((a, b) => inReach(a) - inReach(b) || (a.distance ?? 0) - (b.distance ?? 0))
 }
 
 /** "~40 m", "~1,2 km": a rounded distance, never an exact one (the position is not exact either). */

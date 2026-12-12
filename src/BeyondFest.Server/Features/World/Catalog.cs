@@ -71,10 +71,10 @@ public static class Catalog
     public static readonly IReadOnlyList<PrizeDefinition> Prizes =
     [
         new("coffee_voucher", "Voucher de cafea", "Boabe & Bas", "prize-point", IsDemo: true, Stock: 20, AssetKey: "voucher"),
-        new("festival_tshirt", "Tricou de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 10, AssetKey: "tshirt"),
+        new("festival_tshirt", "Tricou de festival", "BeyondFest", "prize-point", IsDemo: true, Stock: 10, AssetKey: "tshirt"),
         new("soft_drink", "Băutură răcoritoare", "Fresh Corner", "prize-point", IsDemo: true, Stock: 30, AssetKey: "drink"),
-        new("festival_cap", "Șapcă de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 15, AssetKey: "cap"),
-        new("festival_wristband", "Brățară de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 40, AssetKey: "wristband"),
+        new("festival_cap", "Șapcă de festival", "BeyondFest", "prize-point", IsDemo: true, Stock: 15, AssetKey: "cap"),
+        new("festival_wristband", "Brățară de festival", "BeyondFest", "prize-point", IsDemo: true, Stock: 40, AssetKey: "wristband"),
     ];
 
     public static PrizeDefinition? FindPrize(string? key) =>

@@ -130,7 +130,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
     return (
       <div className="flex flex-col gap-2.5">
         <p className="bf-quest-bubble">{quest.npcDialogue}</p>
-        <PrimaryButton className="h-[52px]!" onClick={() => setOpened(quest.id)} type="button">
+        <PrimaryButton className="h-[52px]!" data-object-action onClick={() => setOpened(quest.id)} type="button">
           Vezi misiunea
         </PrimaryButton>
       </div>

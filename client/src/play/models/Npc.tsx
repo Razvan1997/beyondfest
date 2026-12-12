@@ -4,6 +4,7 @@ import {
   type AnimationAction,
   type AnimationClip,
   AnimationMixer,
+  type Bone,
   Box3,
   type BufferGeometry,
   CylinderGeometry,
@@ -19,11 +20,24 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BlobShadow } from './BlobShadow'
 import { MAX_FRAME_SECONDS, mergeParts } from './geometry'
+import {
+  baristaApron,
+  baristaCap,
+  explorerBackpack,
+  explorerHat,
+  type FittedPart,
+  trianglesOf,
+} from './npcAccessories'
 import { configureNpcLoader, NPC_MODEL_URL } from './npcModel'
 import { MATERIALS } from './palette'
 
 export type NpcState = 'idle' | 'talk' | 'wave' | 'cheer'
-export type NpcAccessory = 'headphones' | 'none'
+/**
+ * What the NPC wears, in violet, built in code on the model of the file:
+ * `headphones` the DJ · `backpack` the explorer (a brimmed hat, a backpack with a bedroll and shoulder straps)
+ * · `apron` the barista (a folded cap and an apron with a pocket).
+ */
+export type NpcAccessory = 'headphones' | 'backpack' | 'apron' | 'none'
 /** A world position, or 'camera' to keep facing the player without any React update per frame. */
 export type NpcLookAt = readonly [number, number, number] | 'camera'
 
@@ -77,6 +91,56 @@ function getHeadphones(): { band: BufferGeometry; cups: BufferGeometry } {
   return headphoneParts
 }
 
+/** The furthest the eyes are ever opened (cheer, or the peak of the talking pulse): the eyebrows are then highest. */
+const EYES_MAX = Math.max(...Object.values(EYES), EYES.talk + TALK_PULSE.amount)
+
+interface FittedParts {
+  head: FittedPart
+  torso?: FittedPart
+}
+
+/** Fitted to the surfaces of the file once per loaded file and accessory; every NPC shares the geometry. */
+const fittedCache = new WeakMap<Object3D, Map<NpcAccessory, FittedParts>>()
+
+function getFittedParts(
+  scene: Object3D,
+  accessory: 'backpack' | 'apron',
+  head: Object3D,
+  face: Mesh,
+  torso: Object3D | undefined,
+): FittedParts {
+  let byAccessory = fittedCache.get(scene)
+  if (!byAccessory) {
+    byAccessory = new Map()
+    fittedCache.set(scene, byAccessory)
+  }
+  let parts = byAccessory.get(accessory)
+  if (!parts) {
+    const meshes = (group: Object3D, keep: (mesh: Mesh) => boolean = () => true): Mesh[] =>
+      group.children.filter((child): child is Mesh => child instanceof Mesh && keep(child))
+    const shell = trianglesOf(meshes(head, (mesh) => mesh !== face))
+    const torsoShell = torso ? trianglesOf(meshes(torso)) : undefined
+    if (accessory === 'backpack') {
+      const faceAtRest = trianglesOf([face])
+      const faceRaised = trianglesOf([face], { name: EYES_MORPH, amount: EYES_MAX })
+      parts = {
+        head: explorerHat(shell, [...faceAtRest, ...faceRaised]),
+        torso: torsoShell && explorerBackpack(torsoShell),
+      }
+    } else {
+      parts = { head: baristaCap(shell), torso: torsoShell && baristaApron(torsoShell) }
+    }
+    byAccessory.set(accessory, parts)
+  }
+  return parts
+}
+
+/** Puts a fitted accessory on a part of the model: the violet pieces and the dark details. */
+function wear(part: Object3D, fitted: FittedPart): void {
+  part.add(new Mesh(fitted.violet, MATERIALS.violet))
+  if (fitted.dark) part.add(new Mesh(fitted.dark, MATERIALS.graphiteDark))
+}
+
 interface Rig {
   root: Object3D
   mixer: AnimationMixer
@@ -93,10 +157,13 @@ function buildRig(scene: Object3D, clips: AnimationClip[], accessory: NpcAccesso
 
   // Recolour into the palette: panels in light graphite, joints in dark graphite, the eyes are the lime detail.
   let face: Mesh | undefined
+  let torso: Object3D | undefined
   root.traverse((object) => {
     if (!(object instanceof Mesh)) return
     // The box of a skinned mesh is taken once, in the first pose: a raised hand would be culled at the screen edge.
     if ((object as SkinnedMesh).isSkinnedMesh) object.frustumCulled = false
+    // The torso of the file is a group of rigid meshes (not a bone): the explorer's and the barista's clothes go on it.
+    else if (object.parent && !(object.parent as Bone).isBone && object.parent.name.startsWith('Torso')) torso = object.parent
     const name = (object.material as { name?: string }).name
     if (name === 'Black') {
       object.material = MATERIALS.lime
@@ -130,6 +197,10 @@ function buildRig(scene: Object3D, clips: AnimationClip[], accessory: NpcAccesso
     headphones.position.copy(centre)
     headphones.scale.setScalar(size.x / 2)
     head.add(headphones)
+  } else if ((accessory === 'backpack' || accessory === 'apron') && head && face) {
+    const parts = getFittedParts(scene, accessory, head, face, torso)
+    wear(head, parts.head)
+    if (torso && parts.torso) wear(torso, parts.torso)
   }
 
   const mixer = new AnimationMixer(root)

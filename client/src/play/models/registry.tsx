@@ -52,12 +52,16 @@
  *      drink           0.14 x 0.40 x 0.14   clasp, a cup with a straw. Icons: /models/markers/<key>.png
  *      npc_dj          0.95 x 1.36 x 0.80   idle, headphones included; loads /models/npc_dj.glb (183 KB),
  *                                           call preloadNpc() early to avoid the wait
+ *      npc_explorer    1.01 x 1.42 x 0.99   the same robot and file (loaded once for all three), with a wide-brimmed
+ *                                           hat, a backpack, a bedroll and shoulder straps (accessory 'backpack')
+ *      npc_barista     0.89 x 1.34 x 0.85   the same robot and file, with a folded cap and an apron with a pocket,
+ *                                           ties and a bow at the back (accessory 'apron')
  *      stage           1.30 x 0.96 x 0.70   landmark (kind 'landmark'): a model of a festival stage, not at scale
  *      sponsor_stand   0.90 x 1.15 x 0.78   landmark: a sponsor's tent with a counter and an empty board
  *      prize_stand     0.78 x 1.10 x 0.38   landmark: an open counter with a gift, an arched backdrop with a star
  *      announcement    0.53 x 0.58 x 0.22   landmark: a megaphone on a short leg, pointing to its right (+X)
  *
- * 4. Keys with no model yet (emerald, diamond, crown, zone_marker, guide_arrow, npc_explorer, npc_barista)
+ * 4. Keys with no model yet (emerald, diamond, crown, zone_marker, guide_arrow)
  *    resolve to the fallback object; `getAssetInfo(key).known` is false for them. ASSET_KEYS lists what exists.
  *
  * 5. The materials are not tone mapped and carry part of their colour as emission, so they look the same
@@ -70,9 +74,10 @@ import { Collectible } from './Collectible'
 import { Fallback } from './Fallback'
 import { Landmark } from './Landmark'
 import { LANDMARK_SIZES, type LandmarkKind } from './landmarkKinds'
-import { Npc, type NpcLookAt, type NpcState } from './Npc'
+import { Npc, type NpcAccessory, type NpcLookAt, type NpcState } from './Npc'
 import { RewardItem, type RewardItemKind } from './RewardItem'
 import { type AssetSize, CHEST_SIZE, COIN_BUNDLE_SIZE, FALLBACK_SIZE, NPC_SIZE, TOKEN_SIZE } from './sizes'
+import { NPC_BARISTA_SIZE, NPC_EXPLORER_SIZE } from './sizes'
 import { CAP_SIZE, DRINK_SIZE, TSHIRT_SIZE, VOUCHER_SIZE, WRISTBAND_SIZE } from './sizes'
 
 export type AssetKind = 'fallback' | 'chest' | 'collectible' | 'npc' | 'landmark'
@@ -132,6 +137,14 @@ const rewardItem = (kind: RewardItemKind, size: AssetSize): AssetEntry => ({
   render: (props) => <RewardItem kind={kind} animate={props.animate} shadow={props.shadow} />,
 })
 
+/** The NPCs: one model file (loaded once, shared), each with its own accessory built in code. */
+const npc = (accessory: NpcAccessory, size: AssetSize): AssetEntry => ({
+  kind: 'npc',
+  size,
+  loadsFile: true,
+  render: (props) => <Npc state={props.state} lookAt={props.lookAt} accessory={accessory} shadow={props.shadow} />,
+})
+
 // A Map, not an object: a key such as "constructor" must resolve to the fallback, not to a prototype member.
 const REGISTRY = new Map<string, AssetEntry>([
   [FALLBACK_KEY, { kind: 'fallback', size: FALLBACK_SIZE, render: (props) => <Fallback shadow={props.shadow} /> }],
@@ -162,17 +175,9 @@ const REGISTRY = new Map<string, AssetEntry>([
   ['cap', rewardItem('cap', CAP_SIZE)],
   ['wristband', rewardItem('wristband', WRISTBAND_SIZE)],
   ['drink', rewardItem('drink', DRINK_SIZE)],
-  [
-    'npc_dj',
-    {
-      kind: 'npc',
-      size: NPC_SIZE,
-      loadsFile: true,
-      render: (props) => (
-        <Npc state={props.state} lookAt={props.lookAt} accessory="headphones" shadow={props.shadow} />
-      ),
-    },
-  ],
+  ['npc_dj', npc('headphones', NPC_SIZE)],
+  ['npc_explorer', npc('backpack', NPC_EXPLORER_SIZE)],
+  ['npc_barista', npc('apron', NPC_BARISTA_SIZE)],
 ])
 
 /** The asset keys that have a model today. */

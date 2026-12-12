@@ -140,3 +140,24 @@ export function completedByClaim(quest: Quest, claimedUtc: string): boolean {
   const utc = (value: string) => Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`)
   return Math.abs(utc(quest.completedUtc) - utc(claimedUtc)) < 1500
 }
+
+/**
+ * Where to guide after a claim: the next object of the mission that is running (the one this claim
+ * belonged to, if it is still running, else any other), or null for "the nearest thing". The object
+ * just claimed is left out even if the map has not caught up yet.
+ */
+export function nextMissionTarget(
+  quests: Quest[] | undefined,
+  justClaimed: Quest | null,
+  spawns: MapSpawn[],
+  position: PlayerPosition | null,
+  claimedSpawnId: string,
+): string | null {
+  const running =
+    justClaimed?.state === 'Accepted'
+      ? justClaimed
+      : (quests ?? []).find((quest) => quest.state === 'Accepted' && quest.id !== justClaimed?.id)
+  if (!running) return null
+  const marked = spawns.map((spawn) => (spawn.id === claimedSpawnId ? { ...spawn, claimed: true } : spawn))
+  return nextTargetId({ ...running, targetSpawnIds: running.targetSpawnIds.filter((id) => id !== claimedSpawnId) }, marked, position)
+}

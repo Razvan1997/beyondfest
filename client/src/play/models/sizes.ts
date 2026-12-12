@@ -40,6 +40,15 @@ export const DRINK_SIZE: AssetSize = { width: 0.14, height: 0.4, depth: 0.14 }
 /** The NPC while idle, headphones included. `wave` reaches 1.35 wide, `cheer` jumps about 0.25 high. */
 export const NPC_SIZE: AssetSize = { width: 0.95, height: 1.36, depth: 0.8 }
 
+/**
+ * The same NPC as the explorer, while idle. The brim of the hat, about 1 m across, sets the width and the depth;
+ * the backpack and bedroll stay under it. `wave` reaches 1.43 wide, the hand passing under the brim.
+ */
+export const NPC_EXPLORER_SIZE: AssetSize = { width: 1.01, height: 1.42, depth: 0.99 }
+
+/** The same NPC as the barista, while idle: the folded cap on the head, the apron and its bow included. */
+export const NPC_BARISTA_SIZE: AssetSize = { width: 0.89, height: 1.34, depth: 0.85 }
+
 /** The festival stage, a model and not a building: deck, roof on towers, speaker stacks. Its light beams reach 0.2 further forward. */
 export const STAGE_SIZE: AssetSize = { width: 1.3, height: 0.96, depth: 0.7 }
 

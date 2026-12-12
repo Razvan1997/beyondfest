@@ -27,13 +27,23 @@ if (!name || sizes.length === 0 || groupArguments.length === 0) {
   process.exit(2)
 }
 
-const BACKGROUNDS = [
-  ['map land #f2efe9', '#f2efe9', '#3a3e4a'],
-  ['white #ffffff', '#ffffff', '#3a3e4a'],
-  ['camera grey #7b8090', '#7b8090', '#0c0d11'],
-  ['card #1e2026', '#1e2026', '#edeff3'],
-  ['app #0c0d11', '#0c0d11', '#edeff3'],
-]
+// PIXEL_BACKGROUNDS=map shows the backgrounds of the map (OSM land, park, water, road, and the dark map) instead.
+const BACKGROUNDS =
+  process.env.PIXEL_BACKGROUNDS === 'map'
+    ? [
+        ['map land #f2efe9', '#f2efe9', '#3a3e4a'],
+        ['map park #cdebb0', '#cdebb0', '#3a3e4a'],
+        ['map water #aad3df', '#aad3df', '#3a3e4a'],
+        ['map road #ffffff', '#ffffff', '#3a3e4a'],
+        ['dark map #1a1b20', '#1a1b20', '#edeff3'],
+      ]
+    : [
+        ['map land #f2efe9', '#f2efe9', '#3a3e4a'],
+        ['white #ffffff', '#ffffff', '#3a3e4a'],
+        ['camera grey #7b8090', '#7b8090', '#0c0d11'],
+        ['card #1e2026', '#1e2026', '#edeff3'],
+        ['app #0c0d11', '#0c0d11', '#edeff3'],
+      ]
 const ZOOM = 3
 
 const chromePath = [
