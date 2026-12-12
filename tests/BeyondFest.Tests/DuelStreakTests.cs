@@ -22,7 +22,7 @@ namespace BeyondFest.Tests;
 /// </summary>
 public sealed class DuelStreakTests
 {
-    private sealed record Seat(HttpClient Http, Guid Id, string Nickname);
+    private sealed record Seat(HttpClient Http, Guid Id, string Nickname, WebApplicationFactory<Program> Server);
 
     /// <summary>Fails every save that counts a duel for a streak, while it is on.</summary>
     private sealed class StreakFault : SaveChangesInterceptor
@@ -62,7 +62,7 @@ public sealed class DuelStreakTests
         var join = await root.JoinAsync();
         var http = server.CreateClient();
         http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", join.Token);
-        return new Seat(http, join.Player.Id, join.Player.Nickname);
+        return new Seat(http, join.Player.Id, join.Player.Nickname, server);
     }
 
     private static async Task<HttpClient> AdminAsync(WebApplicationFactory<Program> server)
@@ -100,8 +100,28 @@ public sealed class DuelStreakTests
         await ReadAsync<QuestView>(await player.Http.PostAsJsonAsync(
             "/api/quests/accept", new AcceptQuestRequest(questId, new PositionSample(mira.Lat, mira.Lng, 8, false))));
 
-    /// <summary>A real duel, no stakes: the winner challenges, the loser accepts and gives up.</summary>
+    /// <summary>A real duel, no stakes, played out: the winner challenges, the loser accepts and gives three wrong answers.</summary>
     private static async Task WinAsync(Seat winner, Seat loser)
+    {
+        var sent = await ReadAsync<DuelView>(await winner.Http.PostAsJsonAsync("/api/duels/challenge", new ChallengeRequest(loser.Id, 0, [], 0, [])));
+        await ReadAsync<DuelView>(await loser.Http.PostAsJsonAsync("/api/duels/accept", new DuelRequest(sent.Id)));
+        var right = await InDatabaseAsync(loser.Server, async db =>
+        {
+            var duel = await db.Duels.AsNoTracking().SingleAsync(d => d.Id == sent.Id);
+            var correct = await db.QuizQuestions.AsNoTracking().ToDictionaryAsync(q => q.Id, q => q.CorrectIndex);
+            return DuelEngine.QuestionIds(duel).Select(id => correct[id]).ToArray();
+        });
+        for (var index = 0; index < DuelSettings.MaxMistakes; index++)
+        {
+            await ReadAsync<DuelAnswerResponse>(await loser.Http.PostAsJsonAsync(
+                "/api/duels/answer", new DuelAnswerRequest(sent.Id, index, (right[index] + 1) % 4)));
+        }
+
+        Assert.Equal(winner.Id, await InDatabaseAsync(loser.Server, db => db.Duels.Where(d => d.Id == sent.Id).Select(d => d.WinnerId).SingleAsync()));
+    }
+
+    /// <summary>A duel the loser accepts and gives up at once.</summary>
+    private static async Task WinByForfeitAsync(Seat winner, Seat loser)
     {
         var sent = await ReadAsync<DuelView>(await winner.Http.PostAsJsonAsync("/api/duels/challenge", new ChallengeRequest(loser.Id, 0, [], 0, [])));
         await ReadAsync<DuelView>(await loser.Http.PostAsJsonAsync("/api/duels/accept", new DuelRequest(sent.Id)));
@@ -378,6 +398,23 @@ public sealed class DuelStreakTests
     }
 
     [Fact]
+    public async Task A_duel_streak_pays_tokens_only_never_a_prize()
+    {
+        using var server = NewServer();
+        var admin = await AdminAsync(server);
+        await PublishStreakAsync(admin, wins: 2);
+        var prize = (await admin.GetFromJsonAsync<AdminWorldResponse>("/api/admin/world", ServerFactory.Json))!.Prizes.First(p => p.Stock > p.Granted);
+
+        var draft = await ReadAsync<QuestDraftView>(await admin.PostAsJsonAsync("/api/admin/quest-drafts/manual", new WriteDraftRequest(
+            "Seria", "npc_explorer", "Câștigă.", null, 2, null, 0, 60, 10, prize.Key, Kind: ObjectiveKind.DuelStreak), ServerFactory.Json));
+
+        var problem = Assert.Single(draft.Problems, p => p.Code == DraftProblemCode.PrizeNotAllowed);
+        Assert.Equal("Seria de dueluri dă doar jetoane: un duel se poate aranja între prieteni.", problem.Message);
+        var approve = await admin.PostAsJsonAsync("/api/admin/quest-drafts/approve", new DraftDecisionRequest(draft.Id));
+        Assert.False(approve.IsSuccessStatusCode);
+    }
+
+    [Fact]
     public void A_draw_starts_the_series_again()
     {
         var (player, opponent) = (Guid.NewGuid(), Guid.NewGuid());
@@ -394,5 +431,106 @@ public sealed class DuelStreakTests
         Assert.Equal("[]", streak.BeatenJson);
         Assert.Equal(StreakBreak.Draw, streak.LastBreak);
         Assert.Equal(opponent, streak.LastOpponentId);
+    }
+
+    [Fact]
+    public async Task Win_by_forfeit_or_without_answers_does_not_count()
+    {
+        using var server = NewServer();
+        var admin = await AdminAsync(server);
+        var (questId, mira) = await PublishStreakAsync(admin, wins: 2);
+        var player = await JoinAsync(server, server);
+        await AcceptAsync(player, questId, mira);
+        var (a, b, c) = (await JoinAsync(server, server), await JoinAsync(server, server), await JoinAsync(server, server));
+
+        await WinAsync(player, a);
+        await WinByForfeitAsync(player, b);
+        await CatchUpAsync(server);
+        var view = await QuestAsync(player, questId);
+        Assert.Equal(1, view.Collected);
+        Assert.Equal("Duelul câștigat prin abandon nu se numără la serie.", view.ProgressNote);
+
+        // A win whose loser never answered: out on three timeouts.
+        await InDatabaseAsync(server, async db =>
+        {
+            var now = DateTime.UtcNow;
+            var festivalId = await db.Players.Where(p => p.Id == player.Id).Select(p => p.FestivalId).SingleAsync();
+            var questionId = await db.QuizQuestions.Select(q => q.Id).FirstAsync();
+            var duel = new Duel
+            {
+                Id = Guid.NewGuid(), FestivalId = festivalId, ChallengerId = player.Id, OpponentId = c.Id, Status = DuelStatus.Finished,
+                WinnerId = player.Id, CreatedUtc = now, StartedUtc = now, FinishedUtc = now, QuestionIdsJson = "[]", QuestionCount = 10,
+            };
+            db.Duels.Add(duel);
+            db.DuelSeats.Add(new DuelSeat { Id = Guid.NewGuid(), DuelId = duel.Id, PlayerId = player.Id });
+            db.DuelSeats.Add(new DuelSeat { Id = Guid.NewGuid(), DuelId = duel.Id, PlayerId = c.Id, Answered = 3, Mistakes = 3, OutUtc = now });
+            for (var index = 0; index < 3; index++)
+            {
+                db.DuelAnswers.Add(new DuelAnswer
+                {
+                    Id = Guid.NewGuid(), DuelId = duel.Id, PlayerId = c.Id, QuestionIndex = index, QuestionId = questionId, ChosenIndex = null, AnsweredUtc = now,
+                });
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        await CatchUpAsync(server);
+        view = await QuestAsync(player, questId);
+        Assert.Equal(QuestPlayerState.Accepted, view.State);
+        Assert.Equal(1, view.Collected);
+        Assert.Equal(0, await WealthAsync(player));
+
+        // Neither broke the series: one played win more completes it.
+        await WinAsync(player, b);
+        await CatchUpAsync(server);
+        Assert.Equal(QuestPlayerState.Completed, (await QuestAsync(player, questId)).State);
+    }
+
+    [Fact]
+    public async Task Replacing_the_quest_after_the_winning_duel_still_pays()
+    {
+        using var server = NewServer();
+        var admin = await AdminAsync(server);
+        var (questId, mira) = await PublishStreakAsync(admin, wins: 2, reward: 11);
+        var player = await JoinAsync(server, server);
+        await AcceptAsync(player, questId, mira);
+        await WinAsync(player, await JoinAsync(server, server));
+        await WinAsync(player, await JoinAsync(server, server));
+
+        // No sweep has run yet: the organizer gives Mira a new quest right after the winning duel.
+        var (replacement, _) = await PublishStreakAsync(admin, wins: 3);
+
+        Assert.NotEqual(questId, replacement);
+        Assert.Equal(1, await InDatabaseAsync(server, db => db.QuestCompletions.CountAsync(x => x.QuestId == questId && x.PlayerId == player.Id)));
+        Assert.Equal(11, await WealthAsync(player));
+    }
+
+    [Fact]
+    public async Task One_participants_failing_row_does_not_hold_back_the_others()
+    {
+        using var server = NewServer();
+        var admin = await AdminAsync(server);
+        var (questId, mira) = await PublishStreakAsync(admin, wins: 2);
+        var (stuck, fine) = (await JoinAsync(server, server), await JoinAsync(server, server));
+        await AcceptAsync(stuck, questId, mira);
+        await AcceptAsync(fine, questId, mira);
+        var (a, b) = (await JoinAsync(server, server), await JoinAsync(server, server));
+        await WinAsync(stuck, a);
+        await WinAsync(fine, a);
+        await WinAsync(stuck, b);
+        await WinAsync(fine, b);
+
+        var create = "CREATE TRIGGER streak_fault BEFORE INSERT ON QuestStreakDuels WHEN upper(NEW.PlayerId) = '"
+            + stuck.Id.ToString().ToUpperInvariant() + "' BEGIN SELECT RAISE(ABORT, 'injected'); END;";
+        await InDatabaseAsync(server, db => db.Database.ExecuteSqlRawAsync(create));
+
+        Assert.True(await CatchUpAsync(server));
+        Assert.Equal(QuestPlayerState.Completed, (await QuestAsync(fine, questId)).State);
+        Assert.Equal(0, (await QuestAsync(stuck, questId)).Collected);
+        Assert.Equal(0, await InDatabaseAsync(server, db => db.QuestStreakDuels.CountAsync(x => x.PlayerId == stuck.Id)));
+
+        await InDatabaseAsync(server, db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER streak_fault;"));
+        Assert.True(await CatchUpAsync(server));
+        Assert.Equal(QuestPlayerState.Completed, (await QuestAsync(stuck, questId)).State);
     }
 }

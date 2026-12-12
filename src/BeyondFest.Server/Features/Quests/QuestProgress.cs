@@ -311,6 +311,7 @@ public static class QuestProgress
             StreakBreak.Lost => $"Ai pierdut duelul cu {who}: seria a luat-o de la 0.",
             StreakBreak.Draw => $"Egal cu {who}: seria a luat-o de la 0.",
             StreakBreak.SameOpponent => $"Victoria cu {who} nu se mai numără: îți trebuie adversari diferiți.",
+            StreakBreak.Forfeit => "Duelul câștigat prin abandon nu se numără la serie.",
             _ => null,
         };
     }

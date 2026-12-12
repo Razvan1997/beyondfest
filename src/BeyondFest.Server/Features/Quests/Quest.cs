@@ -144,6 +144,9 @@ public enum StreakBreak
 
     /// <summary>A win against somebody already beaten in this series: it does not count again.</summary>
     SameOpponent,
+
+    /// <summary>A win the other side gave up, or lost without one real answer: it neither counts nor breaks the series.</summary>
+    Forfeit,
 }
 
 /// <summary>

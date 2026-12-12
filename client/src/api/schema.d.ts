@@ -1143,7 +1143,7 @@ export interface components {
             message: string;
         };
         /** @enum {unknown} */
-        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock" | "DwellOutOfRange" | "WinnersOutOfRange" | "CostOverBudget" | "StepsOutOfRange" | "StreakOutOfRange" | "UnknownOpponent";
+        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock" | "DwellOutOfRange" | "WinnersOutOfRange" | "CostOverBudget" | "StepsOutOfRange" | "StreakOutOfRange" | "UnknownOpponent" | "PrizeNotAllowed";
         DraftReward: {
             /** Format: int32 */
             tokens: number;
