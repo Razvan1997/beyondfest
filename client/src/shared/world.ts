@@ -21,6 +21,15 @@ export type MapSpawn = {
   assetKey?: string
   /** True when this participant has already taken it. */
   claimed?: boolean
+  /**
+   * The hour a chest appears at. A participant gets it only while the hour has not come yet;
+   * the organizer gets it whenever the chest has one.
+   */
+  availableFromUtc?: string | null
+  /** Why this participant cannot take it right now: its hour has not come, or its openings are used up. */
+  closed?: 'notYet' | 'exhausted'
+  /** A short line written under the marker: its hour, how many opened it. Never text typed by a person. */
+  note?: string | null
 }
 
 /**
@@ -87,6 +96,100 @@ export function zoneColor(zone: Zone): string {
   return zone.kind === 'Forbidden' ? mapColors.forbidden : mapColors.zone
 }
 
+function inFestivalZone(timeZoneId: string, locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: timeZoneId })
+  } catch {
+    // A browser that does not know the zone still shows a time: its own.
+    return new Intl.DateTimeFormat(locale, options)
+  }
+}
+
+/** "22:00": an hour as people at the festival read it, in the festival's own time zone. */
+export function festivalHour(utc: string | Date, timeZoneId: string): string {
+  return inFestivalZone(timeZoneId, 'ro-RO', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(utc))
+}
+
+/** The festival's calendar day of a moment, as "2026-12-12". */
+export function festivalDay(utc: string | Date, timeZoneId: string): string {
+  // The Canadian format is year-month-day, the same as a date input's value.
+  return inFestivalZone(timeZoneId, 'en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(utc))
+}
+
+/** "sâmbătă, 12 dec.": a day of the festival, named. `short` writes the weekday as "sâm.". */
+export function festivalDayName(utc: string | Date, timeZoneId: string, weekday: 'long' | 'short' = 'long'): string {
+  return inFestivalZone(timeZoneId, 'ro-RO', { weekday, day: 'numeric', month: 'short' }).format(new Date(utc))
+}
+
+/**
+ * "la 22:00" when it is the same festival day as `nowUtc`, otherwise "duminică, la 22:00".
+ * `nowUtc` is the server's clock (the snapshot's `serverUtc`), not the device's.
+ */
+export function festivalAt(utc: string, timeZoneId: string, nowUtc: string): string {
+  const hour = festivalHour(utc, timeZoneId)
+  if (festivalDay(utc, timeZoneId) === festivalDay(nowUtc, timeZoneId)) return `la ${hour}`
+  return `${inFestivalZone(timeZoneId, 'ro-RO', { weekday: 'long' }).format(new Date(utc))}, la ${hour}`
+}
+
+/** The calendar days the festival runs on, in its own time zone: "2026-12-12", "2026-12-13"… */
+export function festivalDays(festival: Festival): string[] {
+  const days: string[] = []
+  const end = new Date(festival.endsUtc).getTime()
+  // Stepping by less than a day, so no day is jumped over where the clocks change.
+  for (let at = new Date(festival.startsUtc).getTime(); ; at += 6 * 3_600_000) {
+    const day = festivalDay(new Date(Math.min(at, end)), festival.timeZoneId)
+    if (days[days.length - 1] !== day) days.push(day)
+    if (at >= end || days.length > 60) break
+  }
+  return days
+}
+
+/**
+ * The UTC moment (ISO 8601) of a day ("2026-12-12") and an hour ("22:00") read on the festival's
+ * own clocks. The browser may be in another time zone, so its clock is not used. Null when the
+ * day or the hour is not complete.
+ */
+export function festivalTimeToUtc(day: string, hour: string, timeZoneId: string): string | null {
+  const [year, month, date] = day.split('-').map(Number)
+  const [hours, minutes] = hour.split(':').map(Number)
+  if (![year, month, date, hours, minutes].every(Number.isFinite)) return null
+
+  const wanted = Date.UTC(year, month - 1, date, hours, minutes)
+  const clock = inFestivalZone(timeZoneId, 'en-US', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+  // What the festival's clocks show at a UTC moment, read as if it were UTC: the gap is the zone's offset.
+  const shown = (utc: number) => {
+    const parts: Record<string, number> = {}
+    for (const part of clock.formatToParts(new Date(utc))) parts[part.type] = Number(part.value)
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour % 24, parts.minute)
+  }
+  let utc = wanted
+  // Twice: the second pass settles the hours around a clock change.
+  for (let pass = 0; pass < 2; pass++) utc -= shown(utc) - wanted
+  return new Date(utc).toISOString()
+}
+
+/** "3 din 10 deschideri", "1 din 1 deschidere". */
+export function formatOpenings(opened: number, limit: number): string {
+  const last = limit % 100
+  const noun = limit === 1 ? 'deschidere' : last >= 1 && last <= 19 ? 'deschideri' : 'de deschideri'
+  return `${opened.toLocaleString('ro-RO')} din ${limit.toLocaleString('ro-RO')} ${noun}`
+}
+
+/** What the organizer's map writes under a chest with rules: "22:00 · 3/10" (its hour, how many opened it of how many may). */
+export function organizerNote(spawn: AdminSpawn, timeZoneId: string): string | null {
+  const parts: string[] = []
+  if (spawn.availableFromUtc) parts.push(festivalHour(spawn.availableFromUtc, timeZoneId))
+  if (spawn.maxClaims != null) parts.push(`${spawn.claimCount}/${spawn.maxClaims}`)
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
 /** Values in G, written the Romanian way: 1.500 G. */
 export function formatG(value: number): string {
   return `${new Intl.NumberFormat('ro-RO').format(value)} G`
@@ -137,12 +240,17 @@ const markerIcons: Record<ResourceKind, string> = {
   Npc: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 13v1.5M14.5 13v1.5"/>',
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)
+}
+
 /**
  * The marker of a placed resource, as an HTML string so every map library draws the same thing.
  * A glowing disc with a soft pulse is published, a dashed ring is a draft, grey is disabled.
- * Built from constants only. The pulse is the `bf-marker-pulse` class in index.css.
+ * `note` is a short line written under it (a chest's hour, how many opened it). Everything else
+ * is built from constants. The pulse is the `bf-marker-pulse` class in index.css.
  */
-export function markerHtml(kind: ResourceKind, status: SpawnStatus, selected: boolean): string {
+export function markerHtml(kind: ResourceKind, status: SpawnStatus, selected: boolean, note?: string | null): string {
   const color = status === 'Disabled' ? mapColors.disabled : kindColor[kind]
   const filled = status === 'Published'
   const ink = filled ? '#14150f' : color
@@ -162,6 +270,11 @@ export function markerHtml(kind: ResourceKind, status: SpawnStatus, selected: bo
     `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${markerIcons[kind]}</svg>` +
     `</span>`
   const pulse = filled ? `<span class="bf-marker-pulse" style="background:${color}"></span>` : ''
+  const chip = note
+    ? `<span style="position:absolute;left:50%;top:${MARKER_SIZE + 4}px;transform:translateX(-50%);white-space:nowrap;` +
+      `padding:0 7px;border-radius:999px;background:rgb(21 23 29 / 92%);border:1px solid ${color}99;color:#edeff3;` +
+      `font:700 11px/17px Inter,system-ui,sans-serif;box-shadow:0 2px 6px rgb(0 0 0 / 50%)">${escapeHtml(note)}</span>`
+    : ''
 
-  return `<span style="position:relative;display:inline-flex;width:${MARKER_SIZE}px;height:${MARKER_SIZE}px">${pulse}${disc}</span>`
+  return `<span style="position:relative;display:inline-flex;width:${MARKER_SIZE}px;height:${MARKER_SIZE}px">${pulse}${disc}${chip}</span>`
 }

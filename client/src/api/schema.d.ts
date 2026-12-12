@@ -436,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateAnnouncement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/announcements/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemoveAnnouncement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/quests": {
         parameters: {
             query?: never;
@@ -648,6 +680,27 @@ export interface components {
             stats: components["schemas"]["WorldStats"];
             /** Format: date-time */
             serverUtc: string;
+            claimLimits: components["schemas"]["ClaimLimitRules"];
+            announcements: components["schemas"]["AnnouncementView"][];
+            announcementRules: components["schemas"]["AnnouncementRules"];
+        };
+        AnnouncementRules: {
+            /** Format: int32 */
+            maxTextLength: number;
+        };
+        AnnouncementView: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            position: components["schemas"]["LatLng"];
+            /** Format: uuid */
+            zoneId: null | string;
+            /** Format: date-time */
+            visibleFromUtc: null | string;
+            /** Format: date-time */
+            visibleUntilUtc: null | string;
+            /** Format: date-time */
+            createdUtc: string;
         };
         ApiError: {
             code: components["schemas"]["ApiErrorCode"];
@@ -655,7 +708,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "FestivalPositionInvalid" | "SpawnNotYetAvailable" | "SpawnExhausted" | "AnnouncementInvalid" | "AnnouncementOutsideFestival" | "AnnouncementNotFound" | "DuelNotFound" | "DuelClosed" | "AlreadyInDuel" | "OpponentBusy" | "StakeUnavailable" | "DuelInvalid" | "NotEnoughQuestions" | "QuestionNotOpen" | "AnswerInvalid" | "QuestionNotFound" | "QuestionInvalid";
         AvatarChoice: {
             key: string;
             name: string;
@@ -698,6 +751,12 @@ export interface components {
             theirTokens: number;
             theirPrizeIds: string[];
         };
+        ClaimLimitRules: {
+            /** Format: int32 */
+            lowest: number;
+            /** Format: int32 */
+            highest: number;
+        };
         ClaimRequest: {
             /** Format: uuid */
             spawnId: string;
@@ -737,6 +796,14 @@ export interface components {
             minChestTokens: number;
             /** Format: int32 */
             maxChestTokens: number;
+        };
+        CreateAnnouncementRequest: {
+            text: string;
+            position: components["schemas"]["LatLng"];
+            /** Format: date-time */
+            visibleFromUtc?: null | string;
+            /** Format: date-time */
+            visibleUntilUtc?: null | string;
         };
         CurrentDuelResponse: {
             duel: null | components["schemas"]["DuelView"];
@@ -1113,6 +1180,10 @@ export interface components {
             completedUtc: null | string;
             targetSpawnIds: string[];
         };
+        RemoveAnnouncementRequest: {
+            /** Format: uuid */
+            announcementId: string;
+        };
         RemoveQuestionRequest: {
             /** Format: uuid */
             questionId: string;
@@ -1140,6 +1211,10 @@ export interface components {
             /** Format: int32 */
             tokens: number;
             prizeKey?: null | string;
+            /** Format: date-time */
+            availableFromUtc?: null | string;
+            /** Format: int32 */
+            maxClaims?: null | number;
         };
         SpawnMarker: {
             /** Format: uuid */
@@ -1153,6 +1228,9 @@ export interface components {
             /** Format: uuid */
             zoneId: string;
             claimedByMe: boolean;
+            /** Format: date-time */
+            availableFromUtc: null | string;
+            exhausted: boolean;
         };
         /** @enum {unknown} */
         SpawnStatus: "Draft" | "Published" | "Disabled";
@@ -1180,6 +1258,10 @@ export interface components {
             claimCount: number;
             /** Format: uuid */
             questId: null | string;
+            /** Format: date-time */
+            availableFromUtc: null | string;
+            /** Format: int32 */
+            maxClaims: null | number;
         };
         /** @enum {unknown} */
         TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
@@ -1199,6 +1281,9 @@ export interface components {
             spawns: components["schemas"]["SpawnMarker"][];
             /** Format: date-time */
             serverUtc: string;
+            announcements: components["schemas"]["AnnouncementView"][];
+            /** Format: date-time */
+            nextChangeUtc: null | string;
         };
         WorldStats: {
             /** Format: int32 */
@@ -2153,6 +2238,72 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CreateAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAnnouncementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveAnnouncementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorldResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

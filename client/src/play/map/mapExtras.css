@@ -1,0 +1,78 @@
+/* Extras of the participant's map (client/src/play/map), kept apart from index.css. */
+
+/* chest rules: a chest whose hour has not come, or whose openings are used up */
+.bf-rule-closed .bf-pin-art {
+    animation: none;
+    filter: grayscale(1) opacity(0.55);
+}
+
+.bf-rule-closed .bf-pin-plate {
+    border-style: dashed;
+    border-color: #9aa1ad;
+    background: rgb(255 255 255 / 78%);
+}
+
+/* Hangs under the chest, where its name would be: "apare la 22:00", "epuizat". */
+.bf-rule-note {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px 2px 6px;
+    border: 1.5px solid #14150f;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 3px 8px rgb(20 21 15 / 22%);
+    color: #14150f;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 16px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    animation: bf-rule-note-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.bf-rule-note svg {
+    flex: none;
+    transform-origin: 50% 50%;
+    animation: bf-rule-tick 6s steps(12) infinite;
+}
+
+.bf-rule-note-out {
+    padding-left: 9px;
+    border-color: #9aa1ad;
+    background: #e9edf3;
+    color: #5b6472;
+}
+
+/* The name moves one line down when a note already hangs there. */
+.bf-rule-note + .bf-pin-name {
+    top: calc(100% + 30px);
+}
+
+@keyframes bf-rule-note-in {
+    0% {
+        opacity: 0;
+        transform: translateX(-50%) translateY(-6px) scale(0.85);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateX(-50%);
+    }
+}
+
+@keyframes bf-rule-tick {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-rule-note,
+    .bf-rule-note svg {
+        animation: none;
+    }
+}

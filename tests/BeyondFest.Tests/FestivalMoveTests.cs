@@ -70,6 +70,9 @@ public sealed class FestivalMoveTests(ServerFactory factory) : IClassFixture<Ser
         var draft = await ReadAsync<QuestDraftView>(
             await admin.PostAsJsonAsync("/api/admin/quest-drafts", new GenerateDraftRequest("S1")));
         Assert.Empty(draft.Problems);
+        var pinned = await admin.PostAsJsonAsync(
+            "/api/admin/announcements", new CreateAnnouncementRequest("Concert surpriză la 21:00", chest.Position));
+        Assert.Equal(HttpStatusCode.OK, pinned.StatusCode);
         var before = await AdminWorldAsync(admin);
         var to = new LatLng(46.7712, 23.6236);
 
@@ -93,6 +96,9 @@ public sealed class FestivalMoveTests(ServerFactory factory) : IClassFixture<Ser
             AssertSamePlace(from, spawn.Position, to, moved.Position);
             Assert.True(Geo.IsInside(moved.Position, after.Zones.Single(zone => zone.Id == moved.ZoneId).Polygon));
         }
+
+        var note = Assert.Single(before.Announcements);
+        AssertSamePlace(from, note.Position, to, Assert.Single(after.Announcements).Position);
 
         // Participants see the site in its new place and play there.
         var world = (await player.GetFromJsonAsync<WorldResponse>("/api/world", ServerFactory.Json))!;

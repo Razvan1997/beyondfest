@@ -1,4 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
+import '@/play/map/mapExtras.css'
 import { LngLatBounds, MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type PositionAnchor } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -330,9 +331,15 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
   const greyed = spawn.claimed && !hasTakenArt(spawn.assetKey)
   return (
     <button
-      aria-label={spawn.claimed ? `${spawn.name}, luat deja` : spawn.name}
+      aria-label={spawn.claimed ? `${spawn.name}, luat deja` : spawn.note ? `${spawn.name}, ${spawn.note}` : spawn.name}
       aria-pressed={selected}
-      className={cn('bf-pin', selected && 'bf-pin-selected', spawn.claimed && 'bf-pin-claimed', greyed && 'bf-pin-greyed')}
+      className={cn(
+        'bf-pin',
+        selected && 'bf-pin-selected',
+        spawn.claimed && 'bf-pin-claimed',
+        greyed && 'bf-pin-greyed',
+        spawn.closed && 'bf-rule-closed',
+      )}
       onClick={() => onSelect?.(spawn.id)}
       style={{ '--bf-kind': kindColor[spawn.kind] } as CSSProperties}
       type="button"
@@ -350,6 +357,17 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
           </span>
         )}
       </span>
+      {spawn.note && (
+        <span className={cn('bf-rule-note', spawn.closed === 'exhausted' && 'bf-rule-note-out')}>
+          {spawn.closed === 'notYet' && (
+            <svg aria-hidden fill="none" height="12" stroke="currentColor" strokeLinecap="round" strokeWidth="2.6" viewBox="0 0 24 24" width="12">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5" />
+            </svg>
+          )}
+          {spawn.note}
+        </span>
+      )}
       {(spawn.kind === 'Npc' || selected) && <span className="bf-pin-name">{spawn.name}</span>}
     </button>
   )
@@ -357,7 +375,7 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
 
 /** The same object, small and still, for the corner map. */
 function MiniPin({ spawn }: { spawn: MapSpawn }) {
-  const greyed = spawn.claimed && !hasTakenArt(spawn.assetKey)
+  const greyed = (spawn.claimed && !hasTakenArt(spawn.assetKey)) || Boolean(spawn.closed)
   return (
     <span aria-hidden className={cn('bf-mini-pin', greyed && 'bf-mini-pin-greyed')}>
       <SpawnArt assetKey={spawn.assetKey} claimed={spawn.claimed} kind={spawn.kind} size={spawn.kind === 'Npc' ? 30 : 26} />

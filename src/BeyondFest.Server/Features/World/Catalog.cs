@@ -50,6 +50,11 @@ public static class Catalog
 
     public const int MaxChestTokens = 100;
 
+    /// <summary>How many participants the organizer may let open one chest, when it sets a limit.</summary>
+    public const int MinChestClaims = 1;
+
+    public const int MaxChestClaims = 10_000;
+
     public static readonly IReadOnlyList<ResourceDefinition> Resources =
     [
         new("chest_starter", ResourceKind.Chest, "Cufăr de început", "chest_starter", 30, DefaultTokens: 5),
