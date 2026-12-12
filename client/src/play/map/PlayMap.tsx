@@ -37,6 +37,7 @@ import { hasTakenArt } from '@/play/map/sprites'
 import type { AvatarLook } from '@/play/avatar/avatar'
 import { markerArtUrl, useMarkerArt } from '@/shared/markerArt'
 import { kindColor, type LatLng, type MapAnnouncement, type MapSpawn, type PlayerPosition, type WorldMapProps } from '@/shared/world'
+import type { Zone } from '@/shared/zones'
 
 // The bundler does not see the library's own worker file, so it is named here.
 setWorkerUrl(workerUrl)
@@ -596,6 +597,12 @@ export default function PlayMap({
       )}
       {map && (
         <>
+          {/* What stands in a zone, drawn at its middle: a stage, a partner's stand, the prize desk. Under everything else. */}
+          {!mini &&
+            zones.map((zone) => {
+              const art = landmarkArt(zone)
+              return art && zone.isActive ? <Landmark art={art} key={zone.id} map={map} polygon={zone.polygon} /> : null
+            })}
           {me && <MeMarker look={meLook ?? null} map={map} me={me} mini={mini} />}
           {/* The organizer's announcements stand under the resources, so a bubble never hides something to take.
               The corner map of the camera view does not show them. */}
@@ -718,6 +725,50 @@ function MapMarker({ map, position, anchor, layer, flat = false, rotation = 0, c
   }, [layer])
 
   return createPortal(children, element)
+}
+
+/** Which picture marks a zone on the map, if any: every stage, and the partners' corner and the prize desk of the prepared festival. */
+function landmarkArt(zone: Zone): 'stage' | 'sponsor_stand' | 'prize_stand' | null {
+  if (zone.kind === 'Forbidden') return null
+  if (zone.kind === 'Stage') return 'stage'
+  if (zone.key === 'sponsor-corner') return 'sponsor_stand'
+  if (zone.key === 'prize-point') return 'prize_stand'
+  return null
+}
+
+/** The middle of an outline, weighted by the ground it covers, so a long zone's mark sits inside it. */
+function outlineMiddle(polygon: LatLng[]): LatLng {
+  let twice = 0
+  let lat = 0
+  let lng = 0
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const cross = polygon[j].lng * polygon[i].lat - polygon[i].lng * polygon[j].lat
+    twice += cross
+    lng += (polygon[j].lng + polygon[i].lng) * cross
+    lat += (polygon[j].lat + polygon[i].lat) * cross
+  }
+  if (Math.abs(twice) < 1e-14) {
+    return { lat: polygon.reduce((sum, point) => sum + point.lat, 0) / polygon.length, lng: polygon.reduce((sum, point) => sum + point.lng, 0) / polygon.length }
+  }
+  return { lat: lat / (3 * twice), lng: lng / (3 * twice) }
+}
+
+/**
+ * A zone's landmark: a picture standing just above the zone's name, at its middle. Only a sign:
+ * taps go through it to the map and to the name under it. Drawn once the picture has loaded.
+ */
+function Landmark({ map, polygon, art }: { map: MapLibreMap; polygon: LatLng[]; art: string }) {
+  const ready = useMarkerArt(art)
+  const key = JSON.stringify(polygon)
+  const middle = useMemo(() => outlineMiddle(JSON.parse(key) as LatLng[]), [key])
+  if (!ready) return null
+  return (
+    <MapMarker anchor="bottom" layer={0} map={map} position={middle}>
+      <span aria-hidden className="bf-lm">
+        <img alt="" draggable={false} src={markerArtUrl(art)} />
+      </span>
+    </MapMarker>
+  )
 }
 
 /**
