@@ -6,6 +6,7 @@ import type { ClaimResult } from '@/play/game'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import { distanceMeters, type PlayerLocation } from '@/play/position'
 import { NpcTalk } from '@/play/quests/NpcTalk'
+import { nextMissionTarget, useQuests } from '@/play/quests/quests'
 import { reportClientEvent } from '@/shared/clientLog'
 import { PrimaryButton } from '@/shared/ui'
 import { resourceKindLabel, type Festival, type MapSpawn } from '@/shared/world'
@@ -25,7 +26,8 @@ import {
 } from './geo'
 import { AvatarBadge, glass, MiniMapButton, MiniMapSketch, NoteChip, PodiumIcon, RoundButton, TokenBadge } from './Hud'
 import type { FloorApi, FloorPhase } from './ObjectStage'
-import { useArSupport } from './useArSupport'
+import { formatNear, gateAllows, gateLine, type CloseGate, type Reach } from './reach'
+import { useArSupport, XR_EMULATED } from './useArSupport'
 import { useCamera, type CameraState } from './useCamera'
 import { useCompass } from './useCompass'
 
@@ -38,6 +40,11 @@ const CHEST_REWARD_KEY = 'coin_bundle'
 const ADMIRE_MS = 1100
 /** If the opening cannot play (the 3D part did not load, the tab is hidden), the reward still shows. */
 const OPENING_LIMIT_MS = 4000
+/**
+ * An AR session that looked this long without ever finding the floor counts as "AR does not work
+ * here": the GPS rule takes over, so a participant is never left with no way to open anything.
+ */
+const NO_FLOOR_MS = 6000
 
 export type ExploreScreenProps = {
   festival: Festival
@@ -125,8 +132,13 @@ export default function ExploreScreen({
   const [floorPhase, setFloorPhase] = useState<FloorPhase>('searching')
   const [floorSpawn, setFloorSpawn] = useState<MapSpawn | null>(null)
   const [floorError, setFloorError] = useState(false)
+  // The session ended after looking for the floor without finding it.
+  const [floorNotFound, setFloorNotFound] = useState(false)
   const [placement, setPlacement] = useState(0)
+  // How far the phone is from the object standing on the floor, measured by the AR session.
+  const [reach, setReach] = useState<Reach | null>(null)
   const claimArea = useRef<HTMLDivElement>(null)
+  const quests = useQuests()
 
   const { position } = location
   const list = useMemo(() => candidates(spawns, position), [spawns, position])
@@ -178,16 +190,13 @@ export default function ExploreScreen({
   }, [])
 
   const closeReward = () => {
+    // A running mission: on to its next object. Otherwise the nearest thing (null).
+    const next = opening ? nextMissionTarget(quests.data?.quests, opening.result.quest, spawns, position, opening.spawn.id) : null
     setOpening(null)
-    setTarget(null)
+    setTarget(next)
     // The AR session was for this one object: back to the camera screen.
     if (floorActive) floor?.exit()
   }
-
-  // A tap on the object itself does what the button under it does: one way to claim, one place for its errors.
-  const tapObject = useCallback(() => {
-    claimArea.current?.querySelector('button')?.click()
-  }, [])
 
   // One tap starts the camera and, where the browser asks for it, the compass.
   const startCamera = () => {
@@ -200,11 +209,21 @@ export default function ExploreScreen({
   useEffect(() => {
     tellFloorMode.current = onFloorModeChange
   })
+  // When the session started and whether it ever found the floor: an AR that cannot find it gives way to GPS.
+  const session = useRef({ startedAt: 0, sawFloor: false })
+  useEffect(() => {
+    if (floorPhase !== 'searching') session.current.sawFloor = true
+  }, [floorPhase])
   const onFloorActive = useCallback(
     (running: boolean) => {
       setFloorActive(running)
       tellFloorMode.current?.(running)
-      if (running) return
+      if (running) {
+        session.current = { startedAt: Date.now(), sawFloor: false }
+        return
+      }
+      if (!session.current.sawFloor && Date.now() - session.current.startedAt >= NO_FLOOR_MS) setFloorNotFound(true)
+      setReach(null)
       // However the session ended (the button, the phone's back gesture, an error), the camera comes back.
       setFloorSpawn(null)
       releaseCamera(false)
@@ -231,6 +250,40 @@ export default function ExploreScreen({
   const cameraOn = camera.state === 'on'
   const canOfferFloor = floorMode && arSupported && floor !== null && inReach && !opening && !floorActive
 
+  // Which rule lets the participant act on the object in reach (see reach.ts). The server's GPS
+  // radius is checked in every case; this only decides when the button and the tap are offered.
+  const arWorks = floorMode && arSupported && !floorError && !floorNotFound
+  const gate: CloseGate = floorActive
+    ? { kind: 'measured', near: reach?.near ?? false, distance: reach?.distance ?? null }
+    : arWorks
+      ? { kind: 'start-ar' }
+      : { kind: 'gps', why: !arSupported ? 'no-ar' : floorMode ? 'ar-failed' : 'ar-off' }
+  const allowed = gateAllows(gate)
+  const target = spawn?.kind === 'Npc' ? 'character' : 'object'
+
+  // A short buzz when the phone gets close enough, where the phone can do it.
+  const nearNow = floorActive && (reach?.near ?? false)
+  useEffect(() => {
+    if (nearNow) navigator.vibrate?.(30)
+  }, [nearNow])
+
+  // A tap on the object: in the camera view of an AR phone it starts the floor mode; otherwise it does
+  // what the panel's marked button does, and only when the rule allows it. Read through a ref, because
+  // the AR scene keeps the first function it was given.
+  const tapNow = useRef({ gate, enter: enterFloor })
+  useEffect(() => {
+    tapNow.current = { gate, enter: enterFloor }
+  })
+  const tapObject = useCallback(() => {
+    const now = tapNow.current
+    if (now.gate.kind === 'start-ar') {
+      now.enter()
+      return
+    }
+    if (!gateAllows(now.gate)) return
+    claimArea.current?.querySelector<HTMLButtonElement>('button[data-object-action]:not(:disabled)')?.click()
+  }, [])
+
   // What can be done with the target. It is drawn in one place only: on the camera screen, or over the AR session.
   const targetPanel = !spawn ? (
     <NothingLeft onOpenMap={onOpenMap} />
@@ -243,7 +296,11 @@ export default function ExploreScreen({
         spawn={spawn}
         where={
           inReach
-            ? 'Aici, lângă tine'
+            ? floorActive
+              ? reach?.near
+                ? 'Lângă tine · măsurat în AR'
+                : 'În raza ta · apropie-te'
+              : 'În raza ta'
             : almostThere
               ? 'Ești aproape. Uită-te în jur.'
               : sign
@@ -260,16 +317,28 @@ export default function ExploreScreen({
         </p>
       ) : inReach ? (
         <div className="flex flex-col gap-2.5" ref={claimArea}>
-          {/* A character is talked to, here and only here; everything else is opened or picked up. */}
-          {spawn.kind === 'Npc' ? (
-            <NpcTalk key={spawn.id} location={location} onGuide={setTarget} spawn={spawn} spawns={spawns} />
+          {gate.kind === 'start-ar' ? (
+            // An AR phone: the object is opened (or the character talked to) in AR, from up close.
+            <>
+              <ReachNote allowed={false} gate={gate} target={target} />
+              <PrimaryButton disabled={!canOfferFloor} onClick={enterFloor} type="button">
+                <FloorIcon />
+                {floor ? 'Vezi pe podea (AR)' : 'Se pregătește AR…'}
+              </PrimaryButton>
+            </>
+          ) : spawn.kind === 'Npc' ? (
+            // A character is talked to here and only here, once the rule allows it.
+            <>
+              <ReachNote allowed={allowed} gate={gate} target={target} />
+              {allowed && <NpcTalk key={spawn.id} location={location} onGuide={setTarget} spawn={spawn} spawns={spawns} />}
+            </>
           ) : (
-            <ClaimAction location={location} onClaimed={onClaimed} spawn={spawn} />
+            <ClaimAction allowed={allowed} location={location} note={<ReachNote allowed={allowed} gate={gate} target={target} />} onClaimed={onClaimed} spawn={spawn} />
           )}
-          {canOfferFloor && (
+          {canOfferFloor && gate.kind !== 'start-ar' && (
             <button className={secondaryButton} onClick={enterFloor} type="button">
               <FloorIcon />
-              Vezi pe podea (AR)
+              Încearcă AR (pe podea)
             </button>
           )}
           {floorError && !floorActive && (
@@ -313,6 +382,7 @@ export default function ExploreScreen({
                 onFloorPhase={setFloorPhase}
                 onObjectTap={tapObject}
                 onOpened={onOpened}
+                onReach={setReach}
                 open={Boolean(opening)}
                 placement={placement}
                 rewardKey={spawn.kind === 'Chest' ? CHEST_REWARD_KEY : undefined}
@@ -325,7 +395,7 @@ export default function ExploreScreen({
       {/* The object can be tapped where it is drawn, like a thing and not only through a button. */}
       {spawn && inReach && !opening && spawn.kind !== 'Npc' && (
         <button
-          aria-label={`Deschide: ${spawn.name}`}
+          aria-label={gate.kind === 'start-ar' ? `Vezi pe podea (AR): ${spawn.name}` : `Deschide: ${spawn.name}`}
           className="absolute top-[52%] left-1/2 z-[6] size-44 -translate-x-1/2 -translate-y-1/2 rounded-full"
           onClick={tapObject}
           type="button"
@@ -351,6 +421,7 @@ export default function ExploreScreen({
             {/* Honesty labels: what on this screen is limited or simulated. */}
             <NoteChip>Cameră · fără tracking spațial</NoteChip>
             {location.demoOn && <NoteChip>Locație demo</NoteChip>}
+            {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
           </div>
           <MiniMapButton onOpen={onOpenMap}>
             {miniMap ?? <MiniMapSketch festival={festival} me={position} spawns={spawns} targetId={spawn?.id ?? null} zones={zones} />}
@@ -374,6 +445,7 @@ export default function ExploreScreen({
         ? createPortal(
             <FloorHud
               demoOn={location.demoOn}
+              reach={reach}
               onExit={() => floor?.exit()}
               onReplace={opening ? undefined : () => setPlacement((current) => current + 1)}
               phase={floorPhase}
@@ -400,6 +472,8 @@ function blockSceneTap(element: HTMLElement | null) {
 type FloorHudProps = {
   spawn: MapSpawn | null
   phase: FloorPhase
+  /** The measured distance to the placed object; null until it stands on the floor. */
+  reach: Reach | null
   demoOn: boolean
   onExit: () => void
   /** Takes the object off the floor so it can be placed again; missing while a chest is opening. */
@@ -412,15 +486,18 @@ type FloorHudProps = {
  * What is shown over the camera during the AR session: fewer things than on the camera screen,
  * because the session is a short moment for one object. Here the object does stay on the floor.
  */
-function FloorHud({ spawn, phase, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
+function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
+  const npc = spawn?.kind === 'Npc'
   const hint =
     phase === 'searching'
       ? 'Îndreaptă telefonul spre podea și mișcă-l încet.'
       : phase === 'ready'
         ? 'Atinge ecranul ca să așezi obiectul pe podea.'
-        : spawn?.kind === 'Npc'
-          ? (spawn?.name ?? '')
-          : 'Atinge obiectul ca să-l deschizi.'
+        : !reach?.near
+          ? `Mergi până la cercul de pe podea${reach ? `: ${formatNear(reach.distance)}` : ''}`
+          : npc
+            ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
+            : 'Atinge obiectul ca să-l deschizi.'
 
   return (
     <div className="pointer-events-none fixed inset-0 flex flex-col justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground select-none">
@@ -429,6 +506,7 @@ function FloorHud({ spawn, phase, demoOn, onExit, onReplace, reward, children }:
           <div className="flex flex-col items-start gap-2">
             <NoteChip>AR · obiectul stă pe podea</NoteChip>
             {demoOn && <NoteChip>Locație demo</NoteChip>}
+            {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
           </div>
           <button className={`flex h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ${glass}`} onClick={onExit} type="button">
             Înapoi la cameră
@@ -457,6 +535,24 @@ function FloorHud({ spawn, phase, demoOn, onExit, onReplace, reward, children }:
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * The rule that decides, in one line: measured in AR ("Apropie-te: ~3,4 m"), waiting for AR, or the
+ * GPS radius alone on a phone without AR. Lime when the participant may act.
+ */
+function ReachNote({ gate, target, allowed }: { gate: CloseGate; target: 'object' | 'character'; allowed: boolean }) {
+  return (
+    <p aria-live="polite" className="flex items-center gap-2.5 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-semibold">
+      <span
+        aria-hidden
+        className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${allowed ? 'border-primary bg-primary/25' : 'border-white/45'}`}
+      >
+        <span className={`size-1.5 rounded-full ${allowed ? 'bg-primary' : 'bg-white/45'}`} />
+      </span>
+      <span className="min-w-0">{gateLine(gate, target)}</span>
+    </p>
   )
 }
 

@@ -70,6 +70,7 @@ function Festival() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [exchangeOpen, setExchangeOpen] = useState(false)
   const [questsOpen, setQuestsOpen] = useState(false)
+  const [inAr, setInAr] = useState(false)
   // The avatar editor: opened from the profile, and once by itself for a participant without an avatar.
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [avatarPutOff, setAvatarPutOff] = useState(false)
@@ -129,10 +130,17 @@ function Festival() {
             </>
           }
           festival={world.data.festival}
+          // The owner's rule: objects are opened and characters talked to in AR, from 1-2 m, where the
+          // phone has AR. Without it the GPS radius decides and the screen says so.
+          floorMode
           live={live}
           location={location}
           me={me.data}
-          miniMap={<MiniMap className="size-full rounded-none border-0 shadow-none" me={location.position} world={world.data} />}
+          // During an AR session the street map (a second 3D surface) gives way to the plain diagram.
+          miniMap={
+            <MiniMap className="size-full rounded-none border-0 shadow-none" me={location.position} mode={inAr ? 'plan' : 'map'} world={world.data} />
+          }
+          onFloorModeChange={setInAr}
           onOpenInventory={() => setPocket('inventory')}
           onOpenLeaderboard={() => setPocket('leaderboard')}
           onOpenMap={() => setView('map')}

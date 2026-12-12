@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { describeError } from '@/api/client'
 import { useClaim, type ClaimResult, type OwnedItem, type OwnedPrize } from '@/play/game'
 import { SpawnArt } from '@/play/map/SpawnArt'
@@ -32,13 +33,17 @@ type ClaimActionProps = {
   spawn: MapSpawn
   location: PlayerLocation
   onClaimed: (result: ClaimResult, spawn: MapSpawn) => void
+  /** False while the camera screen's close-up rule (1-2 m in AR) does not allow it yet. Default: allowed. */
+  allowed?: boolean
+  /** Shown in place of the GPS distance once the GPS says the object is in reach: the rule that decides now. */
+  note?: ReactNode
 }
 
 /**
  * What the participant can do with the selected resource. The distance shown here is a hint;
  * the server checks the position again and decides what the chest gives.
  */
-export function ClaimAction({ spawn, location, onClaimed }: ClaimActionProps) {
+export function ClaimAction({ spawn, location, onClaimed, allowed = true, note }: ClaimActionProps) {
   const claim = useClaim()
 
   if (spawn.kind === 'Npc') {
@@ -61,9 +66,13 @@ export function ClaimAction({ spawn, location, onClaimed }: ClaimActionProps) {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        {text}
-      </p>
+      {note && inReach ? (
+        note
+      ) : (
+        <p aria-live="polite" className="text-sm text-muted-foreground">
+          {text}
+        </p>
+      )}
       {claim.isError && (
         <p className="text-sm font-semibold text-destructive" role="alert">
           {describeError(claim.error)}
@@ -71,7 +80,9 @@ export function ClaimAction({ spawn, location, onClaimed }: ClaimActionProps) {
       )}
       <PrimaryButton
         busy={claim.isPending}
-        disabled={!inReach || !position}
+        // The button a tap on the object presses, when the rule allows it.
+        data-object-action
+        disabled={!inReach || !position || !allowed}
         onClick={() => {
           if (position) claim.mutate({ spawnId: spawn.id, position }, { onSuccess: (result) => onClaimed(result, spawn) })
         }}

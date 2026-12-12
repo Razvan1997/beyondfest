@@ -5,6 +5,7 @@ import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } fro
 import { AssetModel, type AssetSize, getAssetInfo, ModelLights } from '@/play/models'
 import { VIEW_VERTICAL_DEGREES } from './geo'
 import { floorDistance, NEAR_ENTER_METERS, nextNear, type Reach, worthTelling } from './reach'
+import { XR_EMULATED } from './useArSupport'
 
 /** Height of the phone above the floor, in metres, for a person holding it up to look at the screen. */
 const EYE_HEIGHT = 1.4
@@ -15,12 +16,6 @@ const MAX_WIDTH_SHARE = 0.44
 const MAX_HEIGHT_SHARE = 0.3
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
-
-/**
- * Development only: `?xr-emulate` on a local dev server lets the desktop browser pretend to be an AR
- * device, to try the floor mode without a phone. Never in a build, and labelled on screen when on.
- */
-export const XR_EMULATED = import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('xr-emulate')
 
 // The AR session of the floor mode. Real WebXR only: the desktop emulator stays off, so a browser
 // without AR is never shown as having it. Same session set-up as the AR test page (hit-test and
