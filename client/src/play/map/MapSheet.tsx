@@ -59,12 +59,6 @@ export function SelectedSpawnCard({ spawn, zoneName, onClose, actions }: Selecte
   )
 }
 
-/** What is written after a resource's kind and zone: taken, not here yet, used up. */
-function state(spawn: MapSpawn): string {
-  if (spawn.claimed) return ' · luat deja'
-  return spawn.note ? ` · ${spawn.note}` : ''
-}
-
 type SpawnGuideProps = {
   spawn: MapSpawn
   /** How far the participant is, in metres; null while their position is unknown. */
@@ -113,6 +107,12 @@ export function SpawnGuide({ spawn, distance, onGuide }: SpawnGuideProps) {
 
 function formatDistance(metres: number): string {
   return metres < 1000 ? `${Math.max(1, Math.round(metres))} m` : `${(metres / 1000).toFixed(1).replace('.', ',')} km`
+}
+
+/** What is written after a resource's kind and zone: taken, not here yet, used up. */
+function state(spawn: MapSpawn): string {
+  if (spawn.claimed) return ' · luat deja'
+  return spawn.note ? ` · ${spawn.note}` : ''
 }
 
 type NowOnMapProps = {

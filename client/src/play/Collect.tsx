@@ -109,7 +109,10 @@ export function ItemRow({ item }: { item: OwnedItem }) {
         <SpawnArt assetKey={item.assetKey} kind="Collectible" size={44} />
       </span>
       <span className="min-w-0 flex-1 truncate font-bold">{item.name}</span>
-      <span className="shrink-0 font-mono text-xl font-bold text-wealth tabular-nums">+{item.value}</span>
+      <span className="shrink-0 font-mono text-xl font-bold text-wealth tabular-nums">
+        {/* Tokens spent on prizes or lost in a duel are negative entries. */}
+        {item.value < 0 ? `−${-item.value}` : `+${item.value}`}
+      </span>
     </li>
   )
 }

@@ -1,0 +1,414 @@
+/* exchange: tokens for prizes (client/src/play/exchange and client/src/admin/exchange). */
+
+/* The scrolling parts of the sheet: a thin, dark scrollbar where the browser draws one. */
+.bf-exchange-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-3) transparent;
+}
+
+/* Rows that come in one after another; each sets --i to its place in the list. */
+@keyframes bf-exchange-in {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.bf-exchange-in {
+    animation: bf-exchange-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* The prize ladder: a rail on the left with a step for each prize; the steps reached are gold. */
+.bf-exchange-step {
+    position: relative;
+    padding-left: 30px;
+}
+
+.bf-exchange-step::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: -10px;
+    left: 9px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--surface-3);
+}
+
+.bf-exchange-step:last-child::before {
+    bottom: 50%;
+}
+
+.bf-exchange-step:first-child::before {
+    top: 50%;
+}
+
+.bf-exchange-step:only-child::before {
+    display: none;
+}
+
+.bf-exchange-step-reached::before {
+    background: var(--wealth);
+}
+
+.bf-exchange-node {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    display: flex;
+    width: 21px;
+    height: 21px;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid var(--surface-3);
+    border-radius: 50%;
+    background: var(--card);
+    color: #14150f;
+    transform: translateY(-50%);
+    transition:
+        background-color 0.3s,
+        border-color 0.3s;
+}
+
+.bf-exchange-step-reached .bf-exchange-node {
+    border-color: var(--wealth);
+    background: var(--wealth);
+    box-shadow: 0 0 0 4px rgb(255 212 59 / 16%);
+}
+
+/* How far the free tokens reach towards a prize. */
+.bf-exchange-bar {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--surface-3);
+}
+
+.bf-exchange-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--wealth);
+    transform-origin: left center;
+    animation: bf-exchange-fill 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 45ms + 120ms);
+    transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes bf-exchange-fill {
+    from {
+        transform: scaleX(0);
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+/* A number that just changed (the quantity, the total): a short bump. Re-run by changing the key. */
+@keyframes bf-exchange-bump {
+    0% {
+        transform: scale(1);
+    }
+
+    40% {
+        transform: scale(1.22);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+.bf-exchange-bump {
+    display: inline-block;
+    animation: bf-exchange-bump 0.28s ease-out;
+}
+
+/* A selected card. */
+.bf-exchange-picked {
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 1px var(--primary);
+}
+
+/* The code card: it pops in and a lime ring breathes around it while it waits for the stand. */
+@keyframes bf-exchange-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.72) rotate(-4deg);
+    }
+
+    60% {
+        opacity: 1;
+        transform: scale(1.04) rotate(0.6deg);
+    }
+
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes bf-exchange-ring {
+    0%,
+    100% {
+        box-shadow:
+            0 0 0 4px rgb(205 245 81 / 85%),
+            0 0 0 12px rgb(205 245 81 / 12%),
+            0 18px 40px rgb(0 0 0 / 45%);
+    }
+
+    50% {
+        box-shadow:
+            0 0 0 4px rgb(205 245 81 / 85%),
+            0 0 0 20px rgb(205 245 81 / 0%),
+            0 18px 40px rgb(0 0 0 / 45%);
+    }
+}
+
+.bf-exchange-code {
+    border-radius: 28px;
+    background: #ffffff;
+    animation:
+        bf-exchange-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both,
+        bf-exchange-ring 2.4s ease-in-out 0.5s infinite;
+}
+
+/* The letters of the code arrive one by one. */
+@keyframes bf-exchange-letter {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.bf-exchange-letter {
+    display: inline-block;
+    animation: bf-exchange-letter 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 60ms + 260ms);
+}
+
+/* The dots that say "waiting for the stand". */
+@keyframes bf-exchange-wait {
+    0%,
+    80%,
+    100% {
+        opacity: 0.25;
+        transform: none;
+    }
+
+    40% {
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+}
+
+.bf-exchange-wait {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+.bf-exchange-wait > span {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin: 0 2px;
+    border-radius: 50%;
+    background: var(--primary);
+    animation: bf-exchange-wait 1.3s ease-in-out infinite;
+}
+
+.bf-exchange-wait > span:nth-child(2) {
+    animation-delay: 0.16s;
+}
+
+.bf-exchange-wait > span:nth-child(3) {
+    animation-delay: 0.32s;
+}
+
+/* "Ridicat!": the seal drops in, the tick draws itself, rays and sparks fly out once. */
+@keyframes bf-exchange-seal {
+    0% {
+        opacity: 0;
+        transform: scale(0.3);
+    }
+
+    55% {
+        opacity: 1;
+        transform: scale(1.12);
+    }
+
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes bf-exchange-tick {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes bf-exchange-spark {
+    0% {
+        opacity: 0;
+        transform: rotate(var(--a)) translateY(-30px) scale(0.4);
+    }
+
+    25% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+        transform: rotate(var(--a)) translateY(-104px) scale(1);
+    }
+}
+
+.bf-exchange-seal {
+    position: relative;
+    display: flex;
+    width: 112px;
+    height: 112px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow:
+        0 0 0 10px rgb(205 245 81 / 14%),
+        0 0 0 22px rgb(205 245 81 / 7%);
+    animation: bf-exchange-seal 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.bf-exchange-seal-refused {
+    background: var(--surface-3);
+    color: var(--foreground);
+    box-shadow: 0 0 0 10px rgb(255 255 255 / 5%);
+}
+
+.bf-exchange-seal path {
+    stroke-dasharray: 48;
+    stroke-dashoffset: 48;
+    animation: bf-exchange-tick 0.42s ease-out 0.38s forwards;
+}
+
+.bf-exchange-spark {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 16px;
+    margin: -8px 0 0 -4px;
+    border-radius: 4px;
+    background: var(--c, var(--primary));
+    opacity: 0;
+    animation: bf-exchange-spark 0.95s cubic-bezier(0.2, 0.7, 0.3, 1) 0.3s both;
+}
+
+/* The spent tokens roll down to what is left. */
+@keyframes bf-exchange-spent {
+    from {
+        opacity: 0;
+        transform: translateY(-12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.bf-exchange-spent {
+    animation: bf-exchange-spent 0.4s ease-out 0.7s both;
+}
+
+/* The stand's camera view: a frame to aim with and a line that sweeps it. */
+.bf-exchange-scan {
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    background: #000000;
+    aspect-ratio: 1;
+}
+
+.bf-exchange-scan video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.bf-exchange-scan-frame {
+    position: absolute;
+    inset: 16%;
+    border-radius: 20px;
+    box-shadow:
+        0 0 0 3px var(--primary),
+        0 0 0 999px rgb(0 0 0 / 42%);
+    pointer-events: none;
+}
+
+@keyframes bf-exchange-sweep {
+    0%,
+    100% {
+        top: 6%;
+    }
+
+    50% {
+        top: 92%;
+    }
+}
+
+.bf-exchange-scan-frame::after {
+    content: '';
+    position: absolute;
+    right: 8%;
+    left: 8%;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--primary);
+    box-shadow: 0 0 12px 2px rgb(205 245 81 / 70%);
+    animation: bf-exchange-sweep 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-exchange-in,
+    .bf-exchange-bar > span,
+    .bf-exchange-bump,
+    .bf-exchange-letter,
+    .bf-exchange-seal,
+    .bf-exchange-spent,
+    .bf-exchange-wait > span,
+    .bf-exchange-scan-frame::after {
+        animation: none;
+    }
+
+    .bf-exchange-code {
+        animation: none;
+        box-shadow:
+            0 0 0 4px rgb(205 245 81 / 85%),
+            0 18px 40px rgb(0 0 0 / 45%);
+    }
+
+    .bf-exchange-seal path {
+        animation: none;
+        stroke-dashoffset: 0;
+    }
+
+    .bf-exchange-spark {
+        display: none;
+    }
+}

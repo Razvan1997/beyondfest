@@ -35,28 +35,6 @@ public sealed class AnnouncementTests(ServerFactory factory) : IClassFixture<Ser
     private static LatLng Middle(IReadOnlyList<LatLng> polygon) =>
         new(polygon.Average(point => point.Lat), polygon.Average(point => point.Lng));
 
-    /// <summary>A point of the festival that no zone covers, looked for on a grid, so the test does not depend on how the seed is drawn.</summary>
-    private static LatLng BetweenZones(AdminWorldResponse world)
-    {
-        var perimeter = world.Festival.Perimeter;
-        var (south, north) = (perimeter.Min(point => point.Lat), perimeter.Max(point => point.Lat));
-        var (west, east) = (perimeter.Min(point => point.Lng), perimeter.Max(point => point.Lng));
-        const int steps = 60;
-        for (var row = 1; row < steps; row++)
-        {
-            for (var column = 1; column < steps; column++)
-            {
-                var point = new LatLng(south + (north - south) * row / steps, west + (east - west) * column / steps);
-                if (Geo.IsInside(point, perimeter) && !world.Zones.Any(zone => Geo.IsInside(point, zone.Polygon)))
-                {
-                    return point;
-                }
-            }
-        }
-
-        throw new InvalidOperationException("The seed leaves no room between its zones.");
-    }
-
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<T>(ServerFactory.Json))!;
 
@@ -114,7 +92,8 @@ public sealed class AnnouncementTests(ServerFactory factory) : IClassFixture<Ser
         Assert.Equal(new AnnouncementRules(Announcement.MaxTextLength), world.AnnouncementRules);
 
         var onStage = await PinnedAsync(admin, "  Fii aici la 22:00:\n cântă  Trupa Demo ", Middle(stage.Polygon));
-        var between = await PinnedAsync(admin, "Punct de întâlnire", BetweenZones(world));
+        // The strip along the fence: inside the festival, in no zone.
+        var between = await PinnedAsync(admin, "Punct de întâlnire", Geo.Offset(world.Festival.Center, 100, 0));
 
         // One line of text, the zone found by the server, nothing to publish.
         Assert.Equal("Fii aici la 22:00: cântă Trupa Demo", onStage.Text);
