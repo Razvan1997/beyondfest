@@ -5,8 +5,9 @@ namespace BeyondFest.Server.Features.Duels;
 
 /// <summary>
 /// The demo set of duel questions: thirty questions about the past editions of a Romanian seaside
-/// festival, written by the team from public sources (each one keeps its source). They are a starting
-/// point for the organizer to check, edit or replace; nothing in the product generates questions.
+/// festival, prepared before the event from public articles (each one keeps its source). Their facts
+/// are not verified: they are a starting point for the organizer to check, edit or replace, and the
+/// console labels them so. Nothing in the product generates questions.
 /// </summary>
 public static class DuelSeed
 {

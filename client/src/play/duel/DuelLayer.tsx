@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChallengeCard } from './ChallengeCard'
 import { duelPath, openedDuel, seenDuel, useCancel, useCurrentDuel, type Duel } from './duel'
@@ -15,6 +15,7 @@ export default function DuelLayer({ me }: { me: { id: string; nickname: string }
   const [dismissed, setDismissed] = useState<string | null>(null)
   const duel = me ? (current.data?.duel ?? null) : null
   const open = () => void navigate(duelPath)
+  const top = useBelowTopBar(duel !== null)
 
   // The duel started (the other player accepted, or this one did): to its page, once per duel.
   useEffect(() => {
@@ -42,11 +43,11 @@ export default function DuelLayer({ me }: { me: { id: string; nickname: string }
     )
   }
 
-  if (duel.status === 'Pending') return <Waiting duel={duel} />
+  if (duel.status === 'Pending') return <Waiting duel={duel} top={top} />
 
   if (duel.status === 'Active') {
     return (
-      <Note tone="live">
+      <Note tone="live" top={top}>
         <span className="min-w-0 flex-1 truncate">Duel în desfășurare cu {name}</span>
         <NoteButton onClick={open}>Continuă</NoteButton>
       </Note>
@@ -80,7 +81,7 @@ export default function DuelLayer({ me }: { me: { id: string; nickname: string }
   if (text === null) return null
 
   return (
-    <Note>
+    <Note top={top}>
       <span className="min-w-0 flex-1 truncate">{text}</span>
       {duel.status === 'Finished' && <NoteButton onClick={open}>Vezi</NoteButton>}
       <button aria-label="Închide" className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground" onClick={dismiss} type="button">
@@ -93,10 +94,10 @@ export default function DuelLayer({ me }: { me: { id: string; nickname: string }
 }
 
 /** The participant's own challenge, waiting for the other player's answer. */
-function Waiting({ duel }: { duel: Duel }) {
+function Waiting({ duel, top }: { duel: Duel; top: CSSProperties['top'] }) {
   const cancel = useCancel()
   return (
-    <Note>
+    <Note top={top}>
       <span aria-hidden className="bf-duel-dots shrink-0 text-primary">
         <span />
         <span />
@@ -110,9 +111,54 @@ function Waiting({ duel }: { duel: Duel }) {
   )
 }
 
-function Note({ children, tone }: { children: ReactNode; tone?: 'live' }) {
+/**
+ * The top bars a note must stay under: on the camera screen the overlay that ends with the target
+ * panel ("Ținta ta") holds the top bar first; on the map the top row and its honesty labels sit in an
+ * overlay pinned to the top. Read from the page because those screens are not part of the duel; a
+ * data attribute on both would be cleaner (noted for their owners).
+ */
+function topBars(): Element[] {
+  const camera = document.querySelector('section[aria-label="Ținta ta"]')?.parentElement?.parentElement?.firstElementChild
+  const map = document.querySelectorAll('.pointer-events-none.absolute.inset-x-0.top-0')
+  return [...(camera ? [camera] : []), ...map]
+}
+
+/**
+ * Where the game screen's top bar ends, so a note sits right under it however many rows the bar
+ * wraps to (quest and prize buttons, the honesty labels). Without one, a fixed offset is used.
+ */
+function useBelowTopBar(active: boolean): CSSProperties['top'] {
+  const [bottom, setBottom] = useState<number | null>(null)
+  useEffect(() => {
+    if (!active) return
+    let watched: Element[] = []
+    const measure = () => {
+      const bars = topBars()
+      if (bars.length !== watched.length || bars.some((bar, index) => bar !== watched[index])) {
+        observer.disconnect()
+        bars.forEach((bar) => observer.observe(bar))
+        watched = bars
+      }
+      const bottoms = bars.map((bar) => bar.getBoundingClientRect()).filter((rect) => rect.height > 0).map((rect) => rect.bottom)
+      setBottom(bottoms.length === 0 ? null : Math.round(Math.max(...bottoms)))
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
+    // The participant can switch between the camera and the map while the note shows.
+    const id = window.setInterval(measure, 1000)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.clearInterval(id)
+      window.removeEventListener('resize', measure)
+    }
+  }, [active])
+  return bottom === null ? 'calc(env(safe-area-inset-top) + 4.5rem)' : bottom + 10
+}
+
+function Note({ children, tone, top }: { children: ReactNode; tone?: 'live'; top: CSSProperties['top'] }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+10.25rem)] z-[1500] flex justify-center px-3">
+    <div className="pointer-events-none fixed inset-x-0 z-[1500] flex justify-center px-3" style={{ top }}>
       <div
         className={`bf-duel-pill pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-2 rounded-full border bg-card/95 py-1 pr-1 pl-4 text-sm font-bold shadow-xl backdrop-blur ${
           tone === 'live' ? 'border-primary' : 'border-border'
