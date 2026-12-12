@@ -1,6 +1,15 @@
-import { useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { ApiRequestError, describeError } from '@/api/client'
-import { asCode, cameraProblem, CODE_LENGTH, useDecide, useLookup, type AdminExchange, type StandExchange } from '@/admin/exchange/adminExchange'
+import {
+  asCode,
+  cameraProblem,
+  CODE_LENGTH,
+  readExchange,
+  useDecide,
+  useLookup,
+  type AdminExchange,
+  type StandExchange,
+} from '@/admin/exchange/adminExchange'
 import { QrScanner } from '@/admin/exchange/QrScanner'
 import { cn } from '@/lib/utils'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
@@ -14,8 +23,9 @@ const place = (index: number) => ({ '--i': index }) as CSSProperties
 /**
  * "Ridicare premii": the view the staff at the prize stand hold in their hand. Scan or type the
  * participant's code, see who it is and what they chose, then hand the prizes over or refuse.
+ * `stamp` changes whenever the overview was read again (the server announced a change).
  */
-export function StandView({ recent }: { recent: AdminExchange['recent'] }) {
+export function StandView({ recent, stamp }: { recent: AdminExchange['recent']; stamp: number }) {
   const lookup = useLookup()
   const decide = useDecide()
   const [typed, setTyped] = useState('')
@@ -25,7 +35,28 @@ export function StandView({ recent }: { recent: AdminExchange['recent'] }) {
   const [hint, setHint] = useState<string | null>(null)
   // The camera reads the same code several times a second: one search per code is enough.
   const lastScan = useRef({ code: '', at: 0 })
+  const codeInput = useRef<HTMLInputElement>(null)
   const noCamera = cameraProblem()
+
+  // A waiting exchange that is on the screen is read again when something changed at the festival:
+  // if the participant gave it up meanwhile, the card says so before anything is handed over.
+  const shown = useRef(found)
+  useEffect(() => {
+    shown.current = found
+  }, [found])
+  useEffect(() => {
+    const card = shown.current
+    if (!card || card.status !== 'Pending') return
+    let stale = false
+    void readExchange(card.code)
+      .then((view) => {
+        if (!stale) setFound((current) => (current && current.id === view.id && current.status === 'Pending' ? view : current))
+      })
+      .catch(() => undefined)
+    return () => {
+      stale = true
+    }
+  }, [stamp])
 
   const search = (code: string) => {
     setHint(null)
@@ -100,6 +131,7 @@ export function StandView({ recent }: { recent: AdminExchange['recent'] }) {
           done={done}
           error={decide.isError ? describeError(decide.error) : null}
           exchange={found}
+          key={found.id}
           onAct={act}
           onNext={next}
         />
@@ -110,7 +142,15 @@ export function StandView({ recent }: { recent: AdminExchange['recent'] }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-4">
       {scanning ? (
-        <QrScanner onClose={() => setScanning(false)} onText={onScanned} />
+        <QrScanner
+          onClose={() => setScanning(false)}
+          onText={onScanned}
+          onType={() => {
+            // Focused inside the tap itself, so the phone opens its keyboard.
+            codeInput.current?.focus()
+            setScanning(false)
+          }}
+        />
       ) : (
         <>
           <PrimaryButton className="h-16 text-lg" disabled={noCamera !== null} onClick={() => setScanning(true)} type="button">
@@ -145,6 +185,7 @@ export function StandView({ recent }: { recent: AdminExchange['recent'] }) {
               setHint(null)
             }}
             placeholder="K7M 2QX"
+            ref={codeInput}
             spellCheck={false}
             value={typed}
           />
@@ -211,6 +252,8 @@ function Found({
   onNext: () => void
 }) {
   const waiting = exchange.status === 'Pending'
+  // Refusing gives everything back and cannot be undone from the stand: it is asked once more.
+  const [asking, setAsking] = useState(false)
   const pieces = exchange.lines.reduce((sum, line) => sum + line.quantity, 0)
   const hour = formatHour(exchange.decidedUtc ?? exchange.createdUtc)
 
@@ -298,7 +341,31 @@ function Found({
 
       {/* The actions stay at the bottom of the screen, under the thumb, however long the list is. */}
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-        {waiting ? (
+        {waiting && asking ? (
+          <div aria-label="Respingi schimbul?" className="rounded-2xl border border-destructive/50 bg-card p-3" role="alertdialog">
+            <p className="text-[15px] leading-snug font-semibold">
+              Respingi schimbul lui {exchange.nickname}? Jetoanele și obiectele îi revin, iar codul nu mai e bun. De la stand nu se mai poate anula.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                className="h-14 flex-1 rounded-2xl bg-destructive/15 px-3 text-base font-bold text-destructive disabled:opacity-50"
+                disabled={busy !== undefined}
+                onClick={() => onAct('reject')}
+                type="button"
+              >
+                {busy === 'reject' ? 'Se respinge…' : 'Da, respinge'}
+              </button>
+              <button
+                className="h-14 flex-1 rounded-2xl bg-surface-2 px-3 text-base font-bold disabled:opacity-50"
+                disabled={busy !== undefined}
+                onClick={() => setAsking(false)}
+                type="button"
+              >
+                Înapoi
+              </button>
+            </div>
+          </div>
+        ) : waiting ? (
           <>
             <PrimaryButton busy={busy === 'confirm'} className="h-16 text-lg" disabled={busy !== undefined} onClick={() => onAct('confirm')} type="button">
               Confirmă predarea
@@ -307,10 +374,10 @@ function Found({
               <button
                 className="h-14 flex-1 rounded-2xl border border-destructive/50 text-base font-bold text-destructive disabled:opacity-50"
                 disabled={busy !== undefined}
-                onClick={() => onAct('reject')}
+                onClick={() => setAsking(true)}
                 type="button"
               >
-                {busy === 'reject' ? 'Se respinge…' : 'Respinge'}
+                Respinge
               </button>
               <button className="h-14 flex-1 rounded-2xl bg-surface-2 text-base font-bold disabled:opacity-50" disabled={busy !== undefined} onClick={onNext} type="button">
                 Alt cod
