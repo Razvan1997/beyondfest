@@ -1,9 +1,10 @@
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR } from '@react-three/xr'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Group, Matrix4, Ray, Sphere, Vector3 } from 'three'
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } from 'three'
 import { AssetModel, type AssetSize, getAssetInfo, ModelLights } from '@/play/models'
 import { VIEW_VERTICAL_DEGREES } from './geo'
+import { floorDistance, NEAR_ENTER_METERS, nextNear, type Reach, worthTelling } from './reach'
 
 /** Height of the phone above the floor, in metres, for a person holding it up to look at the screen. */
 const EYE_HEIGHT = 1.4
@@ -15,11 +16,17 @@ const MAX_HEIGHT_SHARE = 0.3
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
+/**
+ * Development only: `?xr-emulate` on a local dev server lets the desktop browser pretend to be an AR
+ * device, to try the floor mode without a phone. Never in a build, and labelled on screen when on.
+ */
+export const XR_EMULATED = import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('xr-emulate')
+
 // The AR session of the floor mode. Real WebXR only: the desktop emulator stays off, so a browser
 // without AR is never shown as having it. Same session set-up as the AR test page (hit-test and
 // dom-overlay optional, everything a phone does not have switched off).
 const store = createXRStore({
-  emulate: false,
+  emulate: XR_EMULATED ? { type: 'metaQuest3', inject: true, syntheticEnvironment: 'living_room' } : false,
   offerSession: false,
   hitTest: true,
   domOverlay: true,
@@ -79,6 +86,7 @@ function Framing({ assetKey }: { assetKey: string }) {
 const hitMatrix = new Matrix4()
 const ignoredScale = new Vector3()
 const cameraPoint = new Vector3()
+const viewerPoint = new Vector3()
 const tapMatrix = new Matrix4()
 const tapRay = new Ray()
 const tapTarget = new Sphere()
@@ -102,7 +110,33 @@ type FloorSceneProps = {
   assetKey: string
   onPhase?: (phase: FloorPhase) => void
   onObjectTap?: () => void
+  /** How far the phone is from the object on the floor; null while it is not placed. */
+  onReach?: (reach: Reach | null) => void
   children: ReactNode
+}
+
+/** The rings' colours: white while too far, lime once close enough. */
+const RING_FAR = '#ffffff'
+const RING_NEAR = '#cdf551'
+
+/**
+ * Two rings on the floor around the placed object: a small one at its foot and a thin one at 2 m,
+ * the line to step over. Both turn lime when the phone is close enough. They are repainted by the
+ * frame loop, never through React.
+ */
+function ReachRings({ footRadius, foot, edge }: { footRadius: number; foot: Ref<MeshBasicMaterial>; edge: Ref<MeshBasicMaterial> }) {
+  return (
+    <>
+      <mesh position-y={0.004} renderOrder={1} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[footRadius, footRadius + 0.035, 56]} />
+        <meshBasicMaterial color={RING_FAR} depthWrite={false} opacity={0.55} ref={foot} transparent />
+      </mesh>
+      <mesh position-y={0.003} renderOrder={1} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[NEAR_ENTER_METERS - 0.02, NEAR_ENTER_METERS, 96]} />
+        <meshBasicMaterial color={RING_FAR} depthWrite={false} opacity={0.3} ref={edge} transparent />
+      </mesh>
+    </>
+  )
 }
 
 /**
@@ -110,18 +144,56 @@ type FloorSceneProps = {
  * there, and from then on a tap on the object asks to open it. The object stays where it was put
  * while the phone moves, because here the browser tracks the room.
  */
-function FloorScene({ assetKey, onPhase, onObjectTap, children }: FloorSceneProps) {
+function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: FloorSceneProps) {
   const reticle = useRef<Group>(null)
   const surfaceFound = useRef(false)
   const [hasSurface, setHasSurface] = useState(false)
   const [placed, setPlaced] = useState<{ position: Vector3; turn: number } | null>(null)
   const camera = useThree((state) => state.camera)
   const { size } = getAssetInfo(assetKey)
-
+  const footRing = useRef<MeshBasicMaterial>(null)
+  const edgeRing = useRef<MeshBasicMaterial>(null)
   // The tap listener is registered once; it reads what is current through this.
   const live = useRef({ placed, camera, size, onObjectTap })
   useEffect(() => {
     live.current = { placed, camera, size, onObjectTap }
+  })
+
+  // What the screen was last told, so React hears only about flips and 0.2 m steps.
+  const shown = useRef<Reach | null>(null)
+
+  const tellReach = useRef(onReach)
+  useEffect(() => {
+    tellReach.current = onReach
+  })
+  // Not on the floor (yet, or any more): nothing is measured.
+  useEffect(() => {
+    if (placed) return
+    shown.current = null
+    tellReach.current?.(null)
+  }, [placed])
+  useEffect(() => () => tellReach.current?.(null), [])
+
+  // Each AR frame: the phone's position (the camera follows the viewer pose) against the object's
+  // foot, on the floor plane. A few multiplications; React is told only when the answer changes.
+  useFrame((state) => {
+    const object = live.current.placed
+    if (!object) return
+    camera.getWorldPosition(viewerPoint)
+    const distance = floorDistance(viewerPoint, object.position)
+    const near = nextNear(distance, shown.current?.near ?? false)
+    const reach = { distance, near }
+    if (worthTelling(reach, shown.current)) {
+      if (near !== shown.current?.near) {
+        footRing.current?.color.set(near ? RING_NEAR : RING_FAR)
+        edgeRing.current?.color.set(near ? RING_NEAR : RING_FAR)
+        if (edgeRing.current) edgeRing.current.opacity = near ? 0.75 : 0.3
+      }
+      shown.current = reach
+      tellReach.current?.(reach)
+    }
+    // Close enough: the foot ring breathes, so the object reads as "ready".
+    if (footRing.current) footRing.current.opacity = near ? 0.7 + 0.25 * Math.sin(state.clock.elapsedTime * 5) : 0.55
   })
 
   useEffect(() => {
@@ -175,6 +247,7 @@ function FloorScene({ assetKey, onPhase, onObjectTap, children }: FloorSceneProp
       </group>
       {placed && (
         <group position={placed.position} rotation-y={placed.turn}>
+          <ReachRings edge={edgeRing} foot={footRing} footRadius={Math.max(size.width, size.depth) * 0.6 + 0.08} />
           {children}
         </group>
       )}
@@ -201,6 +274,8 @@ export type ObjectStageProps = {
   onObjectTap?: () => void
   /** Floor mode: change it to take the object off the floor and place it again. */
   placement?: number
+  /** Floor mode: how far the phone is from the placed object, told on flips and 0.2 m steps; null when not placed. */
+  onReach?: (reach: Reach | null) => void
 }
 
 /**
@@ -224,6 +299,7 @@ export default function ObjectStage({
   onFloorPhase,
   onObjectTap,
   placement = 0,
+  onReach,
 }: ObjectStageProps) {
   useEffect(() => {
     if (!onFloorApi) return
@@ -268,7 +344,7 @@ export default function ObjectStage({
           {model}
         </IfInSessionMode>
         <IfInSessionMode allow="immersive-ar">
-          <FloorScene assetKey={assetKey} key={placement} onObjectTap={onObjectTap} onPhase={onFloorPhase}>
+          <FloorScene assetKey={assetKey} key={placement} onObjectTap={onObjectTap} onPhase={onFloorPhase} onReach={onReach}>
             {model}
           </FloorScene>
         </IfInSessionMode>
