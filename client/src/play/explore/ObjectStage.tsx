@@ -1,8 +1,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR } from '@react-three/xr'
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } from 'three'
-import { AssetModel, type AssetSize, getAssetInfo, ModelLights } from '@/play/models'
+import { AssetModel, type AssetSize, COLORS, getAssetInfo, LightBeam, ModelLights, NPC_SIZE } from '@/play/models'
 import { VIEW_VERTICAL_DEGREES } from './geo'
 import { floorDistance, NEAR_ENTER_METERS, nextNear, type Reach, worthTelling } from './reach'
 import { XR_EMULATED } from './useArSupport'
@@ -126,8 +126,24 @@ function tapHits(event: XRInputSourceEvent, base: Vector3, size: AssetSize): boo
   return tapRay.intersectsSphere(tapTarget)
 }
 
+/** The participant's "reduce motion" setting, followed live: the beam then stands still. */
+function usePrefersReducedMotion(): boolean {
+  const query = '(prefers-reduced-motion: reduce)'
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true)
+  useEffect(() => {
+    const list = window.matchMedia?.(query)
+    if (!list) return
+    const update = () => setReduced(list.matches)
+    list.addEventListener('change', update)
+    return () => list.removeEventListener('change', update)
+  }, [])
+  return reduced
+}
+
 type FloorSceneProps = {
   assetKey: string
+  /** The column of light over the placed object; told whether the phone is close enough, to glow brighter. */
+  beam?: (near: boolean) => ReactNode
   onPhase?: (phase: FloorPhase) => void
   onObjectTap?: () => void
   /** How far the phone is from the object on the floor; null while it is not placed. */
@@ -140,22 +156,16 @@ const RING_FAR = '#ffffff'
 const RING_NEAR = '#cdf551'
 
 /**
- * Two rings on the floor around the placed object: a small one at its foot and a thin one at 2 m,
- * the line to step over. Both turn lime when the phone is close enough. They are repainted by the
- * frame loop, never through React.
+ * A thin ring on the floor at 2 m around the placed object: the line to step over. It turns lime when
+ * the phone is close enough, repainted by the frame loop, never through React. (The light beam's own
+ * ring marks the object's foot.)
  */
-function ReachRings({ footRadius, foot, edge }: { footRadius: number; foot: Ref<MeshBasicMaterial>; edge: Ref<MeshBasicMaterial> }) {
+function ReachRing({ edge }: { edge: Ref<MeshBasicMaterial> }) {
   return (
-    <>
-      <mesh position-y={0.004} renderOrder={1} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[footRadius, footRadius + 0.035, 56]} />
-        <meshBasicMaterial color={RING_FAR} depthWrite={false} opacity={0.55} ref={foot} transparent />
-      </mesh>
-      <mesh position-y={0.003} renderOrder={1} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[NEAR_ENTER_METERS - 0.02, NEAR_ENTER_METERS, 96]} />
-        <meshBasicMaterial color={RING_FAR} depthWrite={false} opacity={0.3} ref={edge} transparent />
-      </mesh>
-    </>
+    <mesh position-y={0.003} renderOrder={1} rotation-x={-Math.PI / 2}>
+      <ringGeometry args={[NEAR_ENTER_METERS - 0.02, NEAR_ENTER_METERS, 96]} />
+      <meshBasicMaterial color={RING_FAR} depthWrite={false} opacity={0.3} ref={edge} transparent />
+    </mesh>
   )
 }
 
@@ -164,15 +174,16 @@ function ReachRings({ footRadius, foot, edge }: { footRadius: number; foot: Ref<
  * there, and from then on a tap on the object asks to open it. The object stays where it was put
  * while the phone moves, because here the browser tracks the room.
  */
-function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: FloorSceneProps) {
+function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }: FloorSceneProps) {
   const reticle = useRef<Group>(null)
   const surfaceFound = useRef(false)
   const [hasSurface, setHasSurface] = useState(false)
   const [placed, setPlaced] = useState<{ position: Vector3; turn: number } | null>(null)
   const camera = useThree((state) => state.camera)
   const { size } = getAssetInfo(assetKey)
-  const footRing = useRef<MeshBasicMaterial>(null)
   const edgeRing = useRef<MeshBasicMaterial>(null)
+  // Only for the beam's brightness: set when the answer flips, never per frame.
+  const [nearNow, setNearNow] = useState(false)
   // The tap listener is registered once; it reads what is current through this.
   const live = useRef({ placed, camera, size, onObjectTap })
   useEffect(() => {
@@ -196,7 +207,7 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
 
   // Each AR frame: the phone's position (the camera follows the viewer pose) against the object's
   // foot, on the floor plane. A few multiplications; React is told only when the answer changes.
-  useFrame((state) => {
+  useFrame(() => {
     const object = live.current.placed
     if (!object) return
     camera.getWorldPosition(viewerPoint)
@@ -205,15 +216,13 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
     const reach = { distance, near }
     if (worthTelling(reach, shown.current)) {
       if (near !== shown.current?.near) {
-        footRing.current?.color.set(near ? RING_NEAR : RING_FAR)
         edgeRing.current?.color.set(near ? RING_NEAR : RING_FAR)
         if (edgeRing.current) edgeRing.current.opacity = near ? 0.75 : 0.3
+        setNearNow(near)
       }
       shown.current = reach
       tellReach.current?.(reach)
     }
-    // Close enough: the foot ring breathes, so the object reads as "ready".
-    if (footRing.current) footRing.current.opacity = near ? 0.7 + 0.25 * Math.sin(state.clock.elapsedTime * 5) : 0.55
   })
 
   useEffect(() => {
@@ -224,7 +233,8 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
   useXRHitTest(
     (results, getWorldMatrix) => {
       const group = reticle.current
-      if (!group) return
+      // Once the object stands on the floor the ring is hidden: no work per frame.
+      if (!group || live.current.placed) return
       const found = results.length > 0 && getWorldMatrix(hitMatrix, results[0])
       if (found) hitMatrix.decompose(group.position, group.quaternion, ignoredScale)
       else if (XR_EMULATED) return // the emulator keeps its stand-in point (below) or its last hit
@@ -277,8 +287,9 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
       </group>
       {placed && (
         <group position={placed.position} rotation-y={placed.turn}>
-          <ReachRings edge={edgeRing} foot={footRing} footRadius={Math.max(size.width, size.depth) * 0.6 + 0.08} />
+          <ReachRing edge={edgeRing} />
           {children}
+          {beam?.(nearNow)}
         </group>
       )}
     </>
@@ -318,7 +329,7 @@ export type ObjectStageProps = {
  * Floor mode (an AR session, only where the phone supports it): the same object, placed with a tap
  * on the real floor, where it stays.
  */
-export default function ObjectStage({
+function ObjectStage({
   assetKey,
   open,
   rewardKey,
@@ -353,6 +364,19 @@ export default function ObjectStage({
     })
   }, [onFloorActive])
 
+  const reducedMotion = usePrefersReducedMotion()
+  const { kind } = getAssetInfo(assetKey)
+  // The beam over the object in AR: lime for a chest, gold for tokens, violet and wider for a character.
+  const beam = (near: boolean) => (
+    <LightBeam
+      color={kind === 'npc' ? COLORS.violet : kind === 'collectible' ? COLORS.gold : COLORS.lime}
+      intensity={near ? 1.3 : 1}
+      objectHeight={kind === 'npc' ? NPC_SIZE.height : kind === 'chest' && open ? 0.6 : 0.45}
+      radius={kind === 'npc' ? 0.6 : 0.35}
+      reducedMotion={reducedMotion}
+    />
+  )
+
   const model = (
     <AssetModel assetKey={assetKey} lookAt="camera" onOpened={onOpened} open={open} state={greeting ? 'wave' : 'idle'}>
       {rewardKey ? <AssetModel assetKey={rewardKey} shadow={false} /> : null}
@@ -374,7 +398,7 @@ export default function ObjectStage({
           {model}
         </IfInSessionMode>
         <IfInSessionMode allow="immersive-ar">
-          <FloorScene assetKey={assetKey} key={placement} onObjectTap={onObjectTap} onPhase={onFloorPhase} onReach={onReach}>
+          <FloorScene assetKey={assetKey} beam={beam} key={placement} onObjectTap={onObjectTap} onPhase={onFloorPhase} onReach={onReach}>
             {model}
           </FloorScene>
         </IfInSessionMode>
@@ -382,3 +406,6 @@ export default function ObjectStage({
     </Canvas>
   )
 }
+
+// The camera screen re-renders often (position, compass); the 3D view only when its own props change.
+export default memo(ObjectStage)

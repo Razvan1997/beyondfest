@@ -28,7 +28,7 @@ Același mecanism are trei folosiri:
 | Exemple | monede, smarald, diamant, coroană | voucher de cafea, tricou, băutură |
 | Valoare în G | da | nu |
 | Intră în clasament | da | nu |
-| Se pot pune miză la duel | da | **niciodată** |
+| Se pot pune miză la duel | da | da, din 12 dec (decizie owner): premiul trece la câștigător |
 | Unde apar | cufere, obiecte pe hartă, recompense de misiune | la fel |
 | Ce faci cu ele | rămân în inventar | le ridici de la punctul de premii |
 
@@ -47,7 +47,8 @@ Locul de ridicare se alege la fiecare premiu. Implicit e punctul de premii al or
 
 - **Organizatorul decide tot:** ce premii, câte, unde și când. Fără acordul lui nu există premii reale în joc.
 - **Fără „primul venit câștigă”.** Stocul se împarte pe intervale orare, ca să nu câștige doar cine aleargă. Când stocul s-a terminat, cufărul dă doar obiecte de joc.
-- **Premiile nu au valoare în G,** nu intră în clasament și nu pot fi miză la duel. Altfel duelul ar deveni pariu pe bunuri reale.
+- **Premiile nu au valoare în G** și nu intră în clasament.
+- **Premiile pot fi miză la duel** (decizie owner, 12 dec, 15:40, schimbată față de regula inițială). Se poate pune doar un premiu încă neridicat, care nu e blocat în alt duel sau la stand. Câștigătorul îl primește cu tot cu dreptul de ridicare, o singură dată. La un festival real, asta se verifică cu juristul, odată cu regulamentul de campanie: un duel pe bunuri reale poate fi văzut ca pariu.
 - **Codul e de unică folosință** și e verificat de server. O captură de ecran nu poate fi folosită a doua oară.
 - **Fără date personale.** Ridicarea se face cu codul din aplicație.
 - **Serverul e autoritar:** premiul se acordă în aceeași tranzacție cu deschiderea cufărului și nu poate depăși stocul, nici la cereri simultane.
@@ -94,7 +95,7 @@ Demo-ul nu se lungește: e același cufăr care se arăta oricum.
 
 Dacă ridicarea nu apucă să fie gata, voucherul rămâne în inventar, iar ridicarea cu cod se spune în pitch ca pas următor, fără să afirmăm că merge.
 
-Teste de invariant pentru felia de ridicare: un premiu nu se acordă peste stoc; un cod se validează o singură dată; un premiu nu poate fi pus miză.
+Teste de invariant pentru felia de ridicare: un premiu nu se acordă peste stoc; un cod se validează o singură dată; un premiu ridicat sau blocat (în alt duel sau la stand) nu poate fi pus miză; la duel, premiul trece la câștigător o singură dată.
 
 ## 10. Mai târziu (nu în concurs)
 

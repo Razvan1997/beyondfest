@@ -16,6 +16,9 @@ export type Camera = {
   setReleased: (released: boolean) => void
 }
 
+/** Right after an AR session the camera can stay busy for a moment: tries again after these waits. */
+const RETRY_MS = [400, 800, 1600]
+
 function stopTracks(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop())
 }
@@ -30,6 +33,8 @@ export function useCamera(): Camera {
   const [state, setState] = useState<CameraState>(supported ? 'idle' : 'unsupported')
   const [wanted, setWanted] = useState(false)
   const [released, setReleasedState] = useState(false)
+  // Bumped by a tap on "Pornește camera" after a failure, so the camera is asked for again.
+  const [round, setRound] = useState(0)
   const video = useRef<HTMLVideoElement | null>(null)
   const stream = useRef<MediaStream | null>(null)
 
@@ -97,9 +102,9 @@ export function useCamera(): Camera {
         .catch((reason: unknown) => {
           if (cancelled) return
           const name = reason instanceof DOMException ? reason.name : 'Error'
-          // Right after an AR session the camera can still be busy for a moment: one more try.
-          if (name === 'NotReadableError' && attempt === 0) {
-            retry = window.setTimeout(() => open(1), 400)
+          // Busy (just handed back by an AR session) or interrupted: a few more tries, further apart.
+          if ((name === 'NotReadableError' || name === 'AbortError') && attempt < RETRY_MS.length) {
+            retry = window.setTimeout(() => open(attempt + 1), RETRY_MS[attempt])
             return
           }
           reportClientEvent('camera', 'getUserMedia failed', name)
@@ -118,9 +123,12 @@ export function useCamera(): Camera {
       document.removeEventListener('visibilitychange', onVisibility)
       close()
     }
-  }, [wanted, released, supported, show, close])
+  }, [wanted, released, supported, show, close, round])
 
-  const start = useCallback(() => setWanted(true), [])
+  const start = useCallback(() => {
+    setWanted(true)
+    setRound((current) => current + 1)
+  }, [])
 
   const setReleased = useCallback(
     (next: boolean) => {

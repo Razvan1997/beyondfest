@@ -1,5 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import '@/play/map/mapExtras.css'
+import '@/play/map/mapNight.css'
 import {
   LngLatBounds,
   MapLibreMap,
@@ -11,7 +12,7 @@ import {
   type PositionAnchor,
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import {
@@ -24,6 +25,8 @@ import {
   playMapPalette,
   playMapStyle,
   reachData,
+  ROUTE_DASH_STEPS,
+  routeData,
   toLngLat,
   veilData,
   zonesData,
@@ -35,12 +38,17 @@ import { hasTakenArt } from '@/play/map/sprites'
 import type { AvatarLook } from '@/play/avatar/avatar'
 import { markerArtUrl, useMarkerArt } from '@/shared/markerArt'
 import { kindColor, type LatLng, type MapAnnouncement, type MapSpawn, type PlayerPosition, type WorldMapProps } from '@/shared/world'
+import type { Zone } from '@/shared/zones'
 
 // The bundler does not see the library's own worker file, so it is named here.
 setWorkerUrl(workerUrl)
 
-/** If the map has not drawn itself by then, the parent shows the simple map instead. */
-const LOAD_TIMEOUT_MS = 5000
+/**
+ * If the map has not drawn itself by then, the parent shows the simple map instead. Generous on
+ * purpose: on festival 4G the first tiles can take a while, and a calm loading state shows meanwhile.
+ * A real failure (no WebGL, the style not loading) gives up at once.
+ */
+const LOAD_TIMEOUT_MS = 15_000
 /** Room kept free for the top bar and the bottom sheet when the festival is framed. */
 const FRAME_PADDING = { top: 104, bottom: 128, left: 18, right: 18 }
 const PITCH = 48
@@ -49,6 +57,15 @@ const SKEW = -14
 const MARKER_ATTRIBUTE = 'data-bf-marker'
 /** How close the small corner map looks at the participant. */
 const MINI_ZOOM = 17
+/** Following the participant: close and tilted, like a navigation app. */
+const FOLLOW_ZOOM = 18.2
+const FOLLOW_PITCH = 58
+/** Where the participant stands while followed: below the middle, so more of what is ahead shows. */
+const FOLLOW_LOW = 0.18
+
+function reducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+}
 
 /** An outline narrower than this on the screen (px) is brought closer before its corners are moved by hand. */
 const HANDLES_ROOM = 200
@@ -119,6 +136,9 @@ export default function PlayMap({
   me,
   meLook,
   recenterKey,
+  camera,
+  onCameraFree,
+  route,
   onMapClick,
   onSelect,
   onAnnouncement,
@@ -146,6 +166,11 @@ export default function PlayMap({
   const meLat = me?.lat
   const meLng = me?.lng
   const meAccuracy = me?.accuracyMeters
+  const meHeading = typeof me?.heading === 'number' ? me.heading : null
+  const routeFromLat = route?.from.lat
+  const routeFromLng = route?.from.lng
+  const routeToLat = route?.to.lat
+  const routeToLng = route?.to.lng
   const overlay: OverlayData = useMemo(
     () => ({
       veil: veilData(festival),
@@ -162,14 +187,19 @@ export default function PlayMap({
           : { lat: meLat, lng: meLng, accuracyMeters: meAccuracy, isDemo: false },
       ),
       outline: outlineData(outlineKey ? (JSON.parse(outlineKey) as { polygon: LatLng[]; forbidden?: boolean }) : null),
+      route: routeData(
+        routeFromLat === undefined || routeFromLng === undefined || routeToLat === undefined || routeToLng === undefined
+          ? null
+          : { from: { lat: routeFromLat, lng: routeFromLng }, to: { lat: routeToLat, lng: routeToLng } },
+      ),
     }),
-    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey],
+    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey, routeFromLat, routeFromLng, routeToLat, routeToLng],
   )
 
   // The map is created once per festival; what changes later reaches it through these.
-  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline })
+  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline, camera, onCameraFree })
   useEffect(() => {
-    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline }
+    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline, camera, onCameraFree }
   })
 
   const view = useRef({ bearing: SKEW })
@@ -192,9 +222,10 @@ export default function PlayMap({
       latest.current.onUnavailable?.()
     }
 
-    // The corner map is flat and north-up: at that size a tilt only costs legibility.
+    // The corner map is flat and north-up: at that size a tilt only costs legibility. The full map
+    // also starts flat, because a flat first frame needs fewer tiles, and tilts once it is drawn.
     const bearing = mini ? 0 : framingBearing(frame, element)
-    const pitch = mini ? 0 : PITCH
+    const pitch = 0
     view.current = { bearing }
 
     let created: MapLibreMap
@@ -226,11 +257,29 @@ export default function PlayMap({
     }
 
     const startedAt = performance.now()
-    const timer = window.setTimeout(() => giveUp(`no first frame after ${LOAD_TIMEOUT_MS} ms`), LOAD_TIMEOUT_MS)
-    created.on('error', (event) => giveUp(event.error))
-    created.on('styleimagemissing', (event) => {
-      const image = event.id === HATCH_IMAGE ? hatchImage() : null
-      if (image && !created.hasImage(HATCH_IMAGE)) {
+    // A hidden tab draws nothing, so its time does not count: the wait starts again when it is seen.
+    let timer = 0
+    const arm = () => {
+      timer = window.setTimeout(() => (document.hidden ? arm() : giveUp(`no first frame after ${LOAD_TIMEOUT_MS} ms`)), LOAD_TIMEOUT_MS)
+    }
+    arm()
+    created.on('error', (event: { error?: unknown; sourceId?: string; tile?: unknown }) => {
+      // A tile that fails to come (a weak network) leaves a hole the next pan fills: not a reason
+      // to give the map up. Only the style itself failing before the first frame is.
+      if (event.sourceId || event.tile) {
+        console.warn('[play map] a tile did not load:', event.error)
+        return
+      }
+      if (!settled) {
+        giveUp(event.error)
+      } else {
+        console.warn('[play map]', event.error)
+      }
+    })
+    // The forbidden zones' hatch is drawn here, the moment the style first asks for it.
+    created.setMissingStyleImageResolver((id) => {
+      const image = id === HATCH_IMAGE && !created.hasImage(HATCH_IMAGE) ? hatchImage() : null
+      if (image) {
         created.addImage(HATCH_IMAGE, image, { pixelRatio: 2 })
       }
     })
@@ -279,6 +328,16 @@ export default function PlayMap({
       // How close this phone and network came to the time limit; read it when tuning the limit.
       console.info(`[play map] ready in ${Math.round(performance.now() - startedAt)} ms`)
       setMap(created)
+      // Drawn flat first; now the festival tilts into view. Whoever moves the camera (the
+      // participant's follow mode) does so on its own, with its own tilt.
+      if (!mini && !latest.current.camera) {
+        created.fitBounds(frame, {
+          padding: latest.current.framePadding,
+          pitch: PITCH,
+          bearing,
+          duration: reducedMotion() ? 0 : 900,
+        })
+      }
     })
 
     return () => {
@@ -389,12 +448,120 @@ export default function PlayMap({
     }
   }, [map, drawing])
 
-  // The camera follows what the participant picks.
+  // The camera goes to what the participant picks, unless it is following the participant.
   useEffect(() => {
-    if (map && reachLat !== undefined && reachLng !== undefined) {
+    if (map && reachLat !== undefined && reachLng !== undefined && latest.current.camera?.mode !== 'follow') {
       map.easeTo({ center: toLngLat({ lat: reachLat, lng: reachLng }), zoom: Math.max(map.getZoom(), 17), offset: [0, -40], duration: 600 })
     }
   }, [map, reachLat, reachLng])
+
+  // Participant: the camera follows them (turned to where the phone faces, or north up), or frames
+  // the whole festival. A finger on the map wins: the camera never moves under a gesture.
+  const cameraMode = mini ? undefined : camera?.mode
+  const cameraKey = camera?.key
+  const followZoom = useRef(FOLLOW_ZOOM)
+  const followPitch = useRef(FOLLOW_PITCH)
+  const gesture = useRef(false)
+  const lastMove = useRef<string | null>(null)
+  useEffect(() => {
+    if (!map || !cameraMode) {
+      return
+    }
+    // A new mode, or the same button pressed again, moves slowly; following a step is quick. The
+    // move counts as done only once it is made (following waits for a first position).
+    const moveKey = `${cameraMode}:${cameraKey}`
+    const switched = lastMove.current !== moveKey
+    const quiet = reducedMotion()
+    if (cameraMode === 'overview' && switched) {
+      lastMove.current = moveKey
+      map.fitBounds(frame, {
+        padding: latest.current.framePadding,
+        pitch: PITCH,
+        bearing: view.current.bearing,
+        duration: quiet ? 0 : 1000,
+      })
+      return
+    }
+    if (cameraMode !== 'follow' || meLat === undefined || meLng === undefined || (gesture.current && !switched)) {
+      return
+    }
+    lastMove.current = moveKey
+    map.easeTo({
+      center: toLngLat({ lat: meLat, lng: meLng }),
+      zoom: switched ? Math.max(followZoom.current, 17) : map.getZoom(),
+      pitch: switched ? followPitch.current : map.getPitch(),
+      bearing: meHeading ?? 0,
+      offset: [0, map.getContainer().clientHeight * FOLLOW_LOW],
+      duration: quiet ? 0 : switched ? 1000 : 450,
+      // A step is followed at an even pace, so steps chain smoothly. (An `easing` key left
+      // undefined would replace the library's default with nothing.)
+      ...(switched ? {} : { easing: (t: number) => t }),
+    })
+  }, [map, cameraMode, cameraKey, meLat, meLng, meHeading, frame])
+
+  // While following, the heading turns the map: the fingers only zoom and tilt it. A pan lets it go.
+  useEffect(() => {
+    if (!map || mini || !camera) {
+      return
+    }
+    const following = cameraMode === 'follow'
+    if (following) {
+      map.touchZoomRotate.disableRotation()
+      map.dragRotate.disable()
+    } else {
+      map.touchZoomRotate.enableRotation()
+      map.dragRotate.enable()
+    }
+    type Gesture = { originalEvent?: Event }
+    const fingers = (event: Gesture) => (typeof TouchEvent !== 'undefined' && event.originalEvent instanceof TouchEvent ? event.originalEvent.touches.length : 1)
+    const onDragStart = (event: Gesture) => {
+      // Two fingers zoom: the camera keeps following. One finger (or the mouse) moves the map away.
+      if (event.originalEvent && following && fingers(event) < 2) {
+        latest.current.onCameraFree?.()
+      }
+    }
+    const onMoveStart = (event: Gesture) => {
+      if (event.originalEvent) gesture.current = true
+    }
+    const onMoveEnd = () => {
+      gesture.current = false
+    }
+    const onZoomEnd = (event: Gesture) => {
+      if (event.originalEvent && following) followZoom.current = map.getZoom()
+    }
+    const onPitchEnd = (event: Gesture) => {
+      if (event.originalEvent && following) followPitch.current = map.getPitch()
+    }
+    map.on('dragstart', onDragStart)
+    map.on('movestart', onMoveStart)
+    map.on('moveend', onMoveEnd)
+    map.on('zoomend', onZoomEnd)
+    map.on('pitchend', onPitchEnd)
+    return () => {
+      map.off('dragstart', onDragStart)
+      map.off('movestart', onMoveStart)
+      map.off('moveend', onMoveEnd)
+      map.off('zoomend', onZoomEnd)
+      map.off('pitchend', onPitchEnd)
+    }
+  }, [map, mini, camera, cameraMode])
+
+  // The route's dashes flow towards the target. Changed in place, a few times a second: nothing re-renders.
+  const routeShown = !mini && routeToLat !== undefined
+  useEffect(() => {
+    if (!map || !routeShown || reducedMotion()) {
+      return
+    }
+    let step = 0
+    const timer = window.setInterval(() => {
+      if (document.hidden || !map.getLayer('route-line')) {
+        return
+      }
+      step = (step + 1) % ROUTE_DASH_STEPS.length
+      map.setPaintProperty('route-line', 'line-dasharray', ROUTE_DASH_STEPS[step])
+    }, 80)
+    return () => window.clearInterval(timer)
+  }, [map, routeShown])
 
   // The corner map keeps the participant in the middle; without a position it shows the whole festival.
   useEffect(() => {
@@ -456,6 +623,7 @@ export default function PlayMap({
       ref={container}
       style={{ background: playMapPalette.land }}
     >
+      {!map && !mini && <MapLoading perimeter={festival.perimeter} zones={zones} />}
       {stroke && stroke.length > 1 && (
         <svg aria-hidden className="bf-draw">
           <polyline className="bf-draw-casing" points={stroke.map((point) => point.join(',')).join(' ')} />
@@ -464,6 +632,12 @@ export default function PlayMap({
       )}
       {map && (
         <>
+          {/* What stands in a zone, drawn at its middle: a stage, a partner's stand, the prize desk. Under everything else. */}
+          {!mini &&
+            zones.map((zone) => {
+              const art = landmarkArt(zone)
+              return art && zone.isActive ? <Landmark art={art} key={zone.id} map={map} polygon={zone.polygon} /> : null
+            })}
           {me && <MeMarker look={meLook ?? null} map={map} me={me} mini={mini} />}
           {/* The organizer's announcements stand under the resources, so a bubble never hides something to take.
               The corner map of the camera view does not show them. */}
@@ -509,6 +683,15 @@ export default function PlayMap({
                 position={corner}
               />
             ))}
+          {/* A ring lying on the ground under the selected resource, pulsing: where to go. */}
+          {!mini && selected && (
+            <MapMarker anchor="center" flat key={`ring-${selected.id}`} layer={2} map={map} position={selected.position}>
+              <span aria-hidden className="bf-target-ring">
+                <span />
+                <span />
+              </span>
+            </MapMarker>
+          )}
           {spawns.map((spawn) => (
             <MapMarker anchor="bottom" key={spawn.id} layer={spawn.id === selectedId ? 4 : 3} map={map} position={spawn.position}>
               {mini ? (
@@ -580,6 +763,95 @@ function MapMarker({ map, position, anchor, layer, flat = false, rotation = 0, c
 }
 
 /**
+ * Shown over the map while its first tiles come: the festival's own shape, softly breathing, and a
+ * short line. Drawn from the festival's outline alone, so it needs nothing from the network.
+ */
+function MapLoading({ perimeter, zones }: { perimeter: LatLng[]; zones: Zone[] }) {
+  const shape = useMemo(() => {
+    const rings = [perimeter, ...zones.map((zone) => zone.polygon)].filter((ring) => ring.length >= 3)
+    const all = rings.flat()
+    if (all.length === 0) return null
+    const lat0 = all.reduce((sum, point) => sum + point.lat, 0) / all.length
+    const scale = Math.cos((lat0 * Math.PI) / 180)
+    const xs = all.map((point) => point.lng * scale)
+    const ys = all.map((point) => -point.lat)
+    const minX = Math.min(...xs)
+    const minY = Math.min(...ys)
+    const size = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY) || 1
+    const toPoints = (ring: LatLng[]) =>
+      ring.map((point) => `${(((point.lng * scale - minX) / size) * 100).toFixed(1)},${(((-point.lat - minY) / size) * 100).toFixed(1)}`).join(' ')
+    return {
+      perimeter: perimeter.length >= 3 ? toPoints(perimeter) : null,
+      zones: zones.filter((zone) => zone.polygon.length >= 3).map((zone) => ({ id: zone.id, forbidden: zone.kind === 'Forbidden', points: toPoints(zone.polygon) })),
+    }
+  }, [perimeter, zones])
+  return (
+    <div className="bf-map-loading" role="status">
+      {shape && (
+        <svg aria-hidden className="bf-map-loading-shape" viewBox="-6 -6 112 112">
+          {shape.zones.map((zone) => (
+            <polygon className={zone.forbidden ? 'bf-map-loading-off' : undefined} key={zone.id} points={zone.points} />
+          ))}
+          {shape.perimeter && <polygon className="bf-map-loading-edge" points={shape.perimeter} />}
+        </svg>
+      )}
+      <span>Se încarcă harta festivalului…</span>
+    </div>
+  )
+}
+
+/** Which picture marks a zone on the map, if any: every stage, and the partners' corner and the prize desk of the prepared festival. */
+function landmarkArt(zone: Zone): 'stage' | 'sponsor_stand' | 'prize_stand' | null {
+  if (zone.kind === 'Forbidden') return null
+  if (zone.kind === 'Stage') return 'stage'
+  if (zone.key === 'sponsor-corner') return 'sponsor_stand'
+  if (zone.key === 'prize-point') return 'prize_stand'
+  return null
+}
+
+/** The middle of an outline, weighted by the ground it covers, so a long zone's mark sits inside it. */
+function outlineMiddle(polygon: LatLng[]): LatLng {
+  let twice = 0
+  let lat = 0
+  let lng = 0
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const cross = polygon[j].lng * polygon[i].lat - polygon[i].lng * polygon[j].lat
+    twice += cross
+    lng += (polygon[j].lng + polygon[i].lng) * cross
+    lat += (polygon[j].lat + polygon[i].lat) * cross
+  }
+  if (Math.abs(twice) < 1e-14) {
+    return { lat: polygon.reduce((sum, point) => sum + point.lat, 0) / polygon.length, lng: polygon.reduce((sum, point) => sum + point.lng, 0) / polygon.length }
+  }
+  return { lat: lat / (3 * twice), lng: lng / (3 * twice) }
+}
+
+/**
+ * A zone's landmark: a picture standing just above the zone's name, at its middle. Only a sign:
+ * taps go through it to the map and to the name under it. Drawn once the picture has loaded.
+ */
+function Landmark({ map, polygon, art }: { map: MapLibreMap; polygon: LatLng[]; art: string }) {
+  const ready = useMarkerArt(art)
+  const key = JSON.stringify(polygon)
+  // Halfway from the middle to the zone's northern corner: the middle is where the organizer usually
+  // puts a resource, and the resource's picture would hide the landmark.
+  const middle = useMemo(() => {
+    const ring = JSON.parse(key) as LatLng[]
+    const centre = outlineMiddle(ring)
+    const north = ring.reduce((best, point) => (point.lat > best.lat ? point : best), ring[0])
+    return { lat: centre.lat + (north.lat - centre.lat) * 0.5, lng: centre.lng + (north.lng - centre.lng) * 0.5 }
+  }, [key])
+  if (!ready) return null
+  return (
+    <MapMarker anchor="bottom" layer={0} map={map} position={middle}>
+      <span aria-hidden className="bf-lm">
+        <img alt="" draggable={false} src={markerArtUrl(art)} />
+      </span>
+    </MapMarker>
+  )
+}
+
+/**
  * Organizer: one corner of the outline that is being decided. The dot is small; what a finger
  * takes hold of is 44 px wide. While it is dragged the map stays still.
  */
@@ -636,7 +908,9 @@ type SpawnPinProps = {
 }
 
 /** A resource standing on the map: the object itself on a small plate, with its name when it matters. */
-function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
+// Kept as it is while only the participant's heading changes: the map screen re-renders with the
+// compass up to ten times a second, and the pictures need not.
+const SpawnPin = memo(function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
   // Characters are tall and narrow: drawn a little larger, they weigh the same as a chest.
   const size = (spawn.kind === 'Npc' ? 68 : 60) + (selected ? 16 : 0)
   const greyed = spawn.claimed && !hasTakenArt(spawn.assetKey)
@@ -685,7 +959,7 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
       {(spawn.kind === 'Npc' || selected) && <span className="bf-pin-name">{spawn.name}</span>}
     </button>
   )
-}
+})
 
 /**
  * One of the organizer's announcements: a speech bubble standing at its point. Folded, it is one

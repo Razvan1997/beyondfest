@@ -1,0 +1,170 @@
+/* The festival's map at night (participant and organizer alike): the pictures stand on small lit
+   plates in their type's colour, with a soft shadow on the ground, so they read on the dark city. */
+
+.bf-play-map .bf-pin-plate {
+    border-width: 2px;
+    background: radial-gradient(ellipse at 50% 40%, rgb(40 44 56 / 96%), rgb(16 18 24 / 96%));
+    box-shadow:
+        0 0 0 1px rgb(0 0 0 / 35%),
+        0 0 14px color-mix(in srgb, var(--bf-kind) 55%, transparent),
+        0 6px 10px rgb(0 0 0 / 55%);
+}
+
+.bf-play-map .bf-pin-selected .bf-pin-plate {
+    border-color: #14150f;
+    background: #cdf551;
+    box-shadow:
+        0 0 0 3px rgb(205 245 81 / 35%),
+        0 0 22px rgb(205 245 81 / 55%),
+        0 6px 12px rgb(0 0 0 / 55%);
+}
+
+.bf-play-map .bf-pin-claimed .bf-pin-plate {
+    border-color: #5c6270;
+    box-shadow: 0 5px 9px rgb(0 0 0 / 50%);
+}
+
+/* The states that change a plate keep reading on the dark ground: a resource not yet open or
+   used up, the organizer's draft (dashed, light) and one taken off the map (grey). */
+.bf-play-map .bf-rule-closed .bf-pin-plate {
+    border-style: dashed;
+    border-color: #8a90a2;
+    background: rgb(30 32 40 / 78%);
+    box-shadow: 0 5px 9px rgb(0 0 0 / 50%);
+}
+
+.bf-play-map .bf-org-draft .bf-pin-plate {
+    border-style: dashed;
+    border-color: #edeff3;
+    background: rgb(40 44 56 / 72%);
+    box-shadow: 0 5px 9px rgb(0 0 0 / 50%);
+}
+
+.bf-play-map .bf-org-off .bf-pin-plate {
+    border-color: #5c6270;
+    background: rgb(30 32 40 / 60%);
+    box-shadow: 0 5px 9px rgb(0 0 0 / 50%);
+}
+
+/* A soft shadow on the ground under each picture, which stays put while the picture floats. */
+.bf-play-map .bf-pin-body::before {
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    width: 34px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, rgb(0 0 0 / 60%), rgb(0 0 0 / 0%) 70%);
+    content: '';
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.bf-play-map .bf-pin-art {
+    filter: drop-shadow(0 4px 5px rgb(0 0 0 / 45%));
+}
+
+.bf-play-map .bf-pin-name {
+    border: 1px solid rgb(255 255 255 / 12%);
+    background: rgb(14 15 19 / 90%);
+    box-shadow: 0 4px 10px rgb(0 0 0 / 40%);
+}
+
+.bf-play-map .bf-pin-selected .bf-pin-name {
+    border-color: rgb(205 245 81 / 60%);
+    color: #cdf551;
+}
+
+/* The landmarks of the zones, on the dark ground. */
+.bf-play-map .bf-lm {
+    filter: drop-shadow(0 4px 6px rgb(0 0 0 / 55%)) drop-shadow(0 0 10px rgb(139 92 246 / 30%));
+}
+
+/* The participant's own spot, ringed in light. */
+.bf-play-map .bf-me-dot {
+    box-shadow:
+        0 0 0 2px #ffffff,
+        0 0 16px rgb(205 245 81 / 65%),
+        0 3px 8px rgb(0 0 0 / 50%);
+}
+
+.bf-play-map .bf-me-wedge {
+    background: conic-gradient(
+        from -28deg at 50% 100%,
+        rgb(205 245 81 / 0%) 0deg,
+        rgb(205 245 81 / 42%) 28deg,
+        rgb(205 245 81 / 0%) 56deg,
+        transparent 56deg
+    );
+}
+
+/* The map credit stays readable on the night map. */
+.bf-play-map .maplibregl-ctrl-attrib {
+    background: rgb(14 15 19 / 70%);
+    color: #a6abbd;
+}
+
+.bf-play-map .maplibregl-ctrl-attrib a {
+    color: #c9ccd4;
+}
+
+/* While the first tiles come: the festival's shape, breathing, over the dark ground. */
+.bf-map-loading {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    background: radial-gradient(70% 50% at 50% 45%, rgb(139 92 246 / 16%), transparent 70%), #14161d;
+    color: #a6abbd;
+    font-size: 13px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.bf-map-loading-shape {
+    width: min(62vw, 260px);
+    height: min(62vw, 260px);
+    overflow: visible;
+    animation: bf-map-breathe 1.8s ease-in-out infinite;
+}
+
+.bf-map-loading-shape polygon {
+    fill: rgb(56 217 169 / 14%);
+    stroke: #5ff0c4;
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+
+.bf-map-loading-shape .bf-map-loading-off {
+    fill: rgb(248 113 113 / 14%);
+    stroke: #f87171;
+}
+
+.bf-map-loading-shape .bf-map-loading-edge {
+    fill: none;
+    stroke: #edeff3;
+    stroke-dasharray: 3 2;
+    stroke-width: 1;
+}
+
+@keyframes bf-map-breathe {
+    0%,
+    100% {
+        opacity: 0.55;
+        transform: scale(0.97);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-map-loading-shape {
+        animation: none;
+    }
+}

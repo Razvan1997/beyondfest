@@ -265,6 +265,28 @@
     stroke-width: 6;
 }
 
+/* A zone's landmark: a sign above the zone's name. Taps go through it, the marker's own box included. */
+.maplibregl-marker:has(> .bf-lm) {
+    pointer-events: none;
+}
+
+.bf-lm {
+    display: block;
+    width: 46px;
+    height: 46px;
+    margin-bottom: 9px;
+    pointer-events: none;
+    filter: drop-shadow(0 3px 4px rgb(20 21 15 / 28%));
+}
+
+.bf-lm img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+}
+
 /* A corner of the outline being decided: a small dot in a 44 px square that a finger can take hold of. */
 .bf-corner {
     display: flex;

@@ -3,84 +3,95 @@ Faza: BUILD
 Start construcție: 12 dec 2026, 10:10, autorizat de owner (a confirmat că organizatorul a dat startul oficial).
 
 # STAREA PROIECTULUI — fotografia curentă
-*(12 dec 2026, 11:30. Se rescrie la fiecare /save-memory)*
+*(12 dec 2026, 15:20. Se rescrie la fiecare /save-memory)*
 
 ## Unde suntem
 
-- **M0 atins la 10:34** (confirmat de owner pe telefon). Rămâne de confirmat că cubul stă pe loc când te plimbi în jurul lui.
-- **M1 (12:30) — codul e gata din 11:27, așteaptă confirmarea owner-ului pe telefon.** Verificat de Claude în Chrome pe PC, inclusiv prin URL-ul public: organizatorul plasează pe hartă → „Publică” → pagina participantului arată resursa fără reîncărcare, cu insigna „Live” verde. **Nimic din feliile 1 și 2 nu a fost încă văzut pe telefon.**
-- **URL public:** https://3913-2a02-2f08-6615-5200-b829-3cf3-1c54-cd8e.ngrok-free.app (mod `dev`, tunel ngrok spre Vite 5173, pornit 10:23). Se schimbă la fiecare repornire a tunelului. Planul gratuit arată o pagină de avertizare la prima deschidere.
-- **Repo:** https://github.com/Razvan1997/beyondfest (privat), branch `main`, la zi cu `origin`. Ultimele commit-uri: `60d373b` (felia 1), `841e051` (modele 3D), `98f4144` (mock-up-uri), `e9b8f32` (felia 2). Fără release sau tag.
-- **Rulează în fundal pe PC**, pornite de sesiunea de Claude Code a rolului A: `dotnet watch` (5080, task `b9vd4zzxw`), Vite (5173, task `bjyxpmr4n`), ngrok (task `bmg5e2s3q`; 4040 e API-ul lui local). Se opresc doar acestea, după id.
-- Planul și bifele: `docs/build/PLAN.md`.
+- **Demo-ul se arată pe la 18:00**, din Chrome pe Android, ca aplicație web (fără APK). Freeze la 20:00, locația se închide la 22:00.
+- **Instanța demo stabilă** (nu pâlpâie cât lucrăm): build Release cu clientul în `wwwroot`, Production, pe `127.0.0.1:5173`, cu baza în `C:\Users\Razvan\projects\BeyondFest-demo\data\beyondfest.db`. Acum rulează `5028c6b`, pornită la 15:15. Baza e din 15:12 și are **schema finală pentru demo**: ce urmează nu mai cere resetare.
+- **URL public:** https://f07d-2a02-2f08-6415-ad00-1165-5562-af8a-84fa.ngrok-free.app → spre 5173. Se schimbă la fiecare repornire a tunelului. Linkurile, parola de organizator și „ce se poate testa” stau în `acces/ACCES-DEMO.txt` (în afara git-ului). Fișierul se rescrie la fiecare deploy cu `python <scratchpad>/access/write_access.py <url> <ready.txt> "<text versiune>"`.
+- **Repo:** https://github.com/Razvan1997/beyondfest (privat), `main` la zi cu `origin` (`5028c6b`). **259 de teste trec.**
+- **Festivalul** e la **Halo Events Center** (44.4762178, 26.0631944), cu 7 zone, între care „Aleea centrală” (în cruce) și „Zona Partenerilor”. Organizatorul îl poate muta din „⋯” → „Adu festivalul la locația mea”.
+- **Nimic nu e încă confirmat pe un telefon real** după felia 2. Totul e văzut în Chrome pe PC, în cadre de 390×844. M2 și M3 nu sunt bifate în PLAN.
 
-## Felii
+## Ce merge (pe `main`, live pe demo)
 
-- **1 `identity-world` — `[~]`, cod gata (11:00), neconfirmat pe telefon.** Join cu `BF-DEMO` + nickname → token de 7 zile; autentificarea organizatorului; festivalul de test cu 6 zone-poligon; `GET /api/world`.
-- **2 `admin-map` — `[~]`, cod gata (11:27), neconfirmat pe telefon.** Catalog fix (`Features/World/Catalog.cs`), plasare ca ciornă cu regula de zonă pe server, publicare, scoatere de pe hartă, mesajul SignalR `WorldChanged`. Consola organizatorului: catalog, hartă, proprietăți, „Publică”. Pagina participantului: harta și lista „Pe hartă acum”, live. 62 de teste verzi. Verdict `bf-contract-guardian`: COMPATIBIL.
-- **13 `ar-assets` — primul lot în repo** (registru, obiect de rezervă, `chest_starter`, `coin_bundle`, `npc_dj` CC0). Verificate doar pe foi de contact; nevăzute pe telefon. `emerald`, `npc_explorer`, `npc_barista` nu au încă model (cad pe obiectul de rezervă).
-- **Gata, doar în dezvoltare:** raportarea erorilor de pe telefon (`POST`/`GET /api/dev/client-log`), pagina `/play/dev/models`.
-- **Neîncepute:** 3, 4, 5–12, 14, 15. **Tăiat:** nimic.
-- În baza de dev sunt acum 4 resurse publicate de probă (două cufere, DJ Vortex, un smarald) și jucătorii de probă `Proba_Harta`, `Proba_Tunel`.
+- **Participant:**
+  - Ecranul principal e camera. Harta doar arată: atingi un obiect → „Du-mă acolo”.
+  - Pe hartă ești tu, ca figurină 3D cu săgeată după busolă. Harta are urmărire înclinată, „La mine” și „Festival”; spre o țintă apar linia „în linie dreaptă”, banda cu distanța și minutele pe jos, iar lângă țintă „Ai ajuns” → „Deschide camera”.
+  - Cufere cu jetoane și premii: voucher, tricou, băutură, șapcă, brățară; insigna spune doar „premiu”. Inventar, un singur clasament, inventarul oricui.
+  - Dueluri pe pagină separată: mizele sunt jetoane și obiecte, 3 greșeli fiecare, întrebări scrise de organizator.
+  - Schimb pe premii la stand, cu cod QR.
+  - Misiuni de la personaje (S1–S3, misiune scrisă de organizator, prezență) cu limita „primii N”.
+  - **Regula AR de 1–2 m** (măsurată pe podea; se deblochează la 2,0 m, se blochează peste 2,4 m), cu ieșiri sigure spre GPS. Netestată pe telefon. **`?fara-ar`** în adresă o oprește pe acel telefon, iar `?cu-ar` o repornește.
+- **Organizator** (responsive, pe telefon):
+  - Aceeași hartă ca participantul (MapLibre `PlayMap`); Google Maps e scos.
+  - „Adaugă” / „Pune aici” / „Publică”, cufere cu oră, limită și premiu.
+  - Anunțuri pe hartă.
+  - **Zone desenate cu degetul**: redenumire, tip, oprire, colțuri, ștergere. Serverul refuză orice modificare care strică S1–S3 sau lasă ceva într-o zonă interzisă.
+  - Game Master: scenarii S1–S4 în mod demo, plus „Scrie o misiune”.
+  - Tabul „Festivalieri”: clasament, cifre reale, inventare.
+  - „Întrebări duel” și „Premii” (scara de premii și standul cu scanner QR).
+
+## În lucru acum (fork-uri în worktree-uri; eu le îmbin în `main`, testez, împing și pun pe demo)
+
+- **Game Master** (agent `a44e8178342208dfc`): ecranul „Misiunea personajului” (atingi personajul pe harta organizatorului și alegi tipul), trimiterea poziției de pe telefon la `POST /api/quests/position` (la ~3 s sau 5 m, cu ecranul de joc deschis), apoi logica seriei de dueluri („câștigă K dueluri la rând, cu adversari diferiți”) și pașii estimați din distanța GPS. Schema e deja în `main`.
+- **Camera / AR** (agent `abf223a34fb8e85e0`): apropierea în cameră (săgeată, distanță mare, vibrații, „Ești aproape” sub precizia GPS) și **raza de lumină verticală** deasupra obiectelor. Camera să nu țintească cuferele epuizate sau încă închise. Termen: 16:45.
+- **Harta** (agent `aecfdfc2953acc5c5`): design de noapte de festival, până la 16:40. Trebuie reparat și faptul că harta 3D cade pe „Hartă simplă” după 5 s fără primul cadru: fallback doar la eroare reală sau după ~15 s, plus butonul „Încearcă harta 3D”.
+- **Sesiunea „Resurse pentru modele 3D”** (peer, alt proces): `LightBeam` R3F pentru raza din AR, pe la 16:15. Deține `client/src/play/models/**`, `client/public/models/**`, `tools/models/**`. Nu le comite nimeni altcineva.
 
 ## Cum pornești totul
 
-```powershell
-# server (5080), cu hot reload
-dotnet watch --project C:\Users\Razvan\projects\BeyondFest\src\BeyondFest.Server --non-interactive
-# client (5173), cu proxy spre 5080
-npm --prefix C:\Users\Razvan\projects\BeyondFest\client run dev
-# tunel public spre client; URL-ul se citește din http://127.0.0.1:4040/api/tunnels
+```bash
+# dev: server 5080 (watch, fără hot reload) + Vite 5174 (VITE_GOOGLE_MAPS_KEY=' ' oprește Google)
+dotnet watch --project C:/Users/Razvan/projects/BeyondFest/src/BeyondFest.Server --non-interactive --no-hot-reload
+BF_WEB_PORT=5174 VITE_GOOGLE_MAPS_KEY=' ' npm --prefix C:/Users/Razvan/projects/BeyondFest/client run dev
+# demo stabil: build din main, apoi pornire pe 5173 (păstrează baza)
+bash tools/demo/build.sh main            # tipărește APP=<folder>
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/demo/run.ps1 -App <folder> -Port 5173
+# DOAR la schimbare de schemă: mută data/beyondfest.db* în data/old-HHMM înainte de pornire, apoi:
+PYTHONIOENCODING=utf-8 python tools/demo/seed_world.py http://127.0.0.1:5173
+python tools/demo/move_festival.py <lat> <lng> [base]     # opțional
+# tunel (ngrok spre demo); URL-ul din http://127.0.0.1:4040/api/tunnels
 ngrok http 127.0.0.1:5173
-# teste (din rădăcina repo-ului; cu serverul pornit, într-un folder separat de artefacte)
-dotnet test --artifacts-path C:\Users\Razvan\AppData\Local\Temp\bf-artifacts
-# verificarea build-ului de client FĂRĂ a scrie în wwwroot (altfel cade dotnet watch)
-npm --prefix C:\Users\Razvan\projects\BeyondFest\client run build -- --outDir C:\Users\Razvan\AppData\Local\Temp\bf-client-build --emptyOutDir
-# tipurile TS din contract (serverul trebuie să ruleze)
-npm --prefix C:\Users\Razvan\projects\BeyondFest\client run gen:api
-# ce a raportat telefonul
-Invoke-RestMethod http://localhost:5080/api/dev/client-log
-# secretele serverului (doar numele se afișează în sesiuni; valorile le vede owner-ul)
-dotnet user-secrets list --project C:\Users\Razvan\projects\BeyondFest\src\BeyondFest.Server
+# teste și tipuri
+dotnet test --artifacts-path C:/Users/Razvan/AppData/Local/Temp/claude/s/331852649617/scratchpad/artifacts
+npm --prefix client run gen:api          # cu serverul de dev pe 5080
+cd client && npx --no-install tsc -b
 ```
 
-Serverul nu pornește fără `Auth:JwtSigningKey` și `Auth:AdminPassword` (user-secrets în dezvoltare; în release variabilele de mediu `Auth__JwtSigningKey` și `Auth__AdminPassword`). Harta Google cere `VITE_GOOGLE_MAPS_KEY` în `client/.env.local` (în afara git-ului; pe laptopul de rezervă trebuie creat de mână). Fără cheie, consola merge pe Leaflet + OSM.
+Scripturile citesc parola de organizator din user-secrets și nu o afișează. **Un server Production refuză să pornească pe o bază făcută de alt build** (hash-ul schemei din `PRAGMA user_version`).
 
 ## Decizii în vigoare
 
-**12 dec, 11:21 (owner):** parola de organizator a fost aleasă de owner și pusă în user-secrets. E o parolă simplă de demo; URL-ul public e deschis oricui îl are, deci înainte de release se schimbă cu una mai lungă.
-
-**12 dec, 11:13 (owner):** harta organizatorului e **Google Maps, cu imagini din satelit**, ca să vadă ușor unde plasează. Owner-ul a legat contul de facturare „BeyondFest” la proiectul lui Google Cloud („Default Gemini Project”), a acceptat termenii SEE și a activat Maps JavaScript API. Cheia „Maps Platform API Key” e restricționată (11:29, de Claude, la cererea owner-ului de a face configurarea) pe: `https://*.ngrok-free.app/*`, `https://*.trycloudflare.com/*`, `http://localhost:5173/*`, `http://127.0.0.1:5173/*`, `http://localhost:5080/*`, `http://127.0.0.1:5080/*`. Harta participantului rămâne Leaflet + OSM (tabelul de stack din `CLAUDE.md` spune încă doar Leaflet: de actualizat de owner). Owner-ul a cerut și un aspect mai atrăgător al hărții: făcut la 11:26 (văl peste ce e în afara festivalului, marcaje noi, controale proprii).
-
-**12 dec, 10:55 (Claude, cu `bf-architect` și `bf-contract-guardian`):** erorile de domeniu sunt `ApiError {code, message, suggestions}` cu `ApiErrorCode` în tipurile generate; rutele întorc 200 (nu 201); ID-urile merg în corpul POST; fără migrații (versiunea schemei = hash în `PRAGMA user_version`; în Development baza se recreează, în Production serverul refuză să pornească); mesajele SignalR sunt anunțuri fără date, iar clientul recitește prin REST.
-
-**12 dec, la `/start` (owner):** lucrăm pe PC, remote; S24 pregătit; organizatorul a spus da la întrebarea 9 (drumul A pentru filme) și la 10 (NPC din bibliotecă CC0); designul e cel din arhiva owner-ului, reconstruit în cod nou (Art. 5.2).
-
-**11 dec, 9 dec, 7 dec:** neschimbate — vezi jurnalul `sesiuni/2026-12-12-1036-start-m0.md` și `docs/analiza/06`, `07`, `08`, `09`, `10`, `11`.
-
-## Așteaptă decizie sau confirmare
-
-- **Owner, pe telefon:** feliile 1 și 2 (pașii sunt în „Pasul următor”). După confirmare: `[x]` în PLAN, M1 bifat, verdictul `bf-demo-director`.
-- **Coordonatele reale ale locului** (`Festival:CenterLat`/`CenterLng` în `appsettings.json`). Acum e un punct de test din București (Piața Unirii), etichetat „Locație demo” pe ambele hărți. Contează din felia 4 (deblocarea prin GPS).
-- Fișierele din 9 dec care nu sunt documente (`docs/3d models/`, arhiva de design): intră sau nu în repo.
-- Scenariul filmelor de pitch (recomandat A). Propunerile din promptul 3D și din brief.
-- Mock-up-urile din `docs/design/mockups/` conțin un tile Esri în cadrele cu mini-harta AR; e declarat în `docs/build/LICENSES.md` ca neverificat și în afara produsului.
+- **15:12 (owner, `/motion`, altă sesiune):** un singur film „wow” de maximum 30 s (16:9, 1080p60), scenariul A „Cufărul uitat”, muzică compusă în cod, pe drumul A (motorul RGScreens `world-launch`, în worktree-ul `../RGScreens-beyondfest`, branch `beyondfest-pitch`); sursele se copiază în `pitch/film-source/`. Îl face `bf-motion-designer`.
+- **~14:50 (owner): misiunile personajelor dintr-un catalog.** Organizatorul doar alege tipul și parametrii: prezență, pași, colecție, serie de dueluri. **Fiecare misiune are „Câștigători: primii N”** (1–20; N × recompensă ≤ 500), pentru că la un concert sunt mulți oameni și organizatorul nu vrea să dea multe premii.
+  - Pașii se estimează pe server din distanța GPS: fără pedometru, fără istoric de poziții.
+  - Turul zonelor și Întrebarea personajului au fost propuse, dar nu sunt alese.
+- **~14:45 (owner):** insigna premiilor spune doar „premiu”, fără „premiu demo” / „fără valoare reală”. Partenerul premiilor proprii e „BeyondFest”.
+- **Owner, mai devreme azi:**
+  - Harta participantului e doar de privit; obiectele se deschid din camera AR, de la 1–2 m.
+  - Miza la duel sunt obiectele.
+  - Cuvântul „Partener” înlocuiește „sponsor” în tot textul vizibil.
+  - Festivalul e la Halo Events Center.
+  - Commit-urile se împing pe `main`.
+  - Partea de organizator e complet responsive (Android și iPhone 13).
+- **De decis de owner, întrebat de două ori, fără răspuns:** trecem în `CLAUDE.md` (invariantul 9) și în `docs/analiza/10` că obiectele pot fi miză la duel? Codul o face deja; regula scrisă spune încă opusul.
+- **11:21 (owner):** parola de organizator e una simplă, de demo (în user-secrets). Înainte de release trebuie una mai lungă.
+- **10:55 (Claude, cu `bf-architect` și `bf-contract-guardian`):** `ApiError {code, message, suggestions}`, rutele întorc 200, fără migrații, mesaje SignalR fără date.
 
 ## Capcane
 
-- **O tabelă nouă recreează baza de dev la repornirea serverului:** dispar jucătorii și lumea publicată, toți primesc 401 și reintră. Anunță înainte și replasează după. Vezi `.claude/knowledge/implementation.md`.
-- **`npm run build` în `wwwroot` cu `dotnet watch` pornit oprește serverul.** Build-ul de verificare se face într-un folder separat.
-- **Secretul schimbat nu se vede fără repornirea serverului** (`IOptions` se citește o dată).
-- **HMR nu merge pe `127.0.0.1:5173`** (portul de HMR e 443, pentru tunel): după o schimbare se reîncarcă pagina.
-- **Testul de hub acoperă doar LongPolling.** Drumul din browser (WebSocket cu token în query) e verificat doar manual, prin insigna „Live”.
-- **OpenSSH Server lipsește pe PC**, deci colegul nu poate intra prin VS Code Remote-SSH. Lipsesc și cloudflared și scrcpy.
-- Pachetele NuGet rămân pe 10.0.x; TypeScript 7 în client (fără enum-uri, `import type`); `react-leaflet` e Hippocratic-2.1; iPhone-ul e jucătorul 2, fără AR; hit-test-ul a întors y ≈ 1,04 m; Windows Update e pe pauză până pe 18 dec.
-- Lecțiile zilei: `.claude/knowledge/{contract,implementation,research,ui,architecture,3d,xr}.md`.
+- **Schimbare de schemă = demo cu date noi:** owner-ul reintră și replasează. Se anunță înainte; backup-urile vechi sunt în `BeyondFest-demo/data/old-HHMM`.
+- **`dotnet watch` poate compila la mijlocul unei editări** și nu mai vede un fișier nou: TaskStop, apoi îl repornești.
+- **Clasificatorul din Chrome cere des „repetă apelul”:** întâi o captură separată, apoi acțiuni una câte una. Lucrezi doar în tab-ul tău; un fork poate închide tab-uri.
+- **Python pe Windows** scrie româna doar cu `PYTHONIOENCODING=utf-8`.
+- **`seed_world.py` n-are `__main__`:** dacă îl imporți, rulează seed-ul (e idempotent).
+- **La `git add` adaugi doar fișierele tale**, niciodată `-A`: în working copy sunt fișierele peer-ului (`client/src/play/models/**`) și `.claude/worktrees/`.
+- **Harta MapLibre trece pe „Hartă simplă” dacă nu randează în 5 s** (în reparație, vezi mai sus).
+- Lecțiile zilei: `.claude/knowledge/{contract,implementation,research,ui,architecture,3d,xr,qa}.md`. Lecțiile propuse de fork-uri și de reviewer-i azi după-amiază nu sunt încă scrise acolo.
 
 ## Pasul următor
 
-- **Owner, acum:** pe telefon `…/play?code=BF-DEMO` → intri cu un nickname → vezi harta și „Pe hartă acum”. Pe laptop `…/admin` → parola → alegi din catalog → click într-o zonă → „Publică”. Pe telefon trebuie să apară fără reîncărcare. Spui ce vezi.
-- **Rol A (owner + Claude), după confirmare:** `/slice chest-claim` (felia 5: claim atomic `UNIQUE(spawn, player)` + inventar + avere + clasament + test de concurență). Capcanele de contract pentru ea sunt în `.claude/knowledge/contract.md` (claim repetat = 200; grup `player:<id>`; starea spawn-ului verificată în tranzacție).
-- **Rol B (coleg):** `/slice avatar-hud`, după `/load-session`. Întâi accesul la PC (OpenSSH Server) sau o clonă a repo-ului.
-- **M2 e la 14:30:** cufăr colectat o singură dată, inventar + avere actualizate, test de concurență verde.
-- **Înainte de release:** parolă de organizator mai lungă; `Auth__*` și `VITE_GOOGLE_MAPS_KEY` pe laptopul de rezervă; coordonatele reale.
+- **Owner:** pe telefonul cu AR, lângă un cufăr, deschizi `…/play?code=BF-DEMO`. Verifici regula de 1–2 m (cu ruleta: cercul se face verde la ~2 m), apoi harta cu urmărirea, apoi organizatorul pe telefon (zone cu degetul, „Pune aici”). Spui ce nu merge. Dacă AR te blochează, folosești `&fara-ar`.
+- **Claude (coordonator):** îmbini safe point-urile celor 3 fork-uri pe măsură ce vin (test, `tsc`, push, build, deploy, fișierul de acces). Rulezi `bf-contract-guardian` pe schimbările de contract (unul rulează acum pe `966f3e8..6f415ae`). După 17:00 nu mai începi nimic nou. Înainte de freeze: PLAN.md, AI-DISCLOSURE.md, LICENSES.md, lecțiile, parola mai lungă.

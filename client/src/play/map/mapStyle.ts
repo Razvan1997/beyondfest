@@ -3,40 +3,48 @@ import type { Zone } from '@/shared/zones'
 import { outsideVeil, type Festival, type LatLng, type PlayerPosition } from '@/shared/world'
 
 /**
- * The participant's map style, written here: a bright, calm street map so the festival and what is
- * placed in it stand out. Only the tiles and the label fonts come from the network (OpenFreeMap's
+ * The festival's map style, written here: the city at night, dark and calm, so the festival glows
+ * in the theme's lime and violet and what is placed in it stands out. Only the tiles and the label fonts come from the network (OpenFreeMap's
  * public instance: OpenMapTiles schema, OpenStreetMap data).
  */
 const TILES = 'https://tiles.openfreemap.org/planet'
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 
 export const playMapPalette = {
-  land: '#f1f3f7',
-  green: '#cfeac3',
-  sport: '#bfe3b1',
-  sand: '#f5efdc',
-  water: '#a9d6f6',
-  plaza: '#f9fafc',
-  building: '#e3e7ee',
-  buildingEdge: '#d3d9e2',
-  road: '#ffffff',
-  roadMain: '#fff3c9',
-  roadMotorway: '#ffe08f',
-  casing: '#c8cfda',
-  casingMain: '#e9d28b',
-  path: '#c3cad5',
-  rail: '#c9cfd9',
-  roadLabel: '#77808e',
-  placeLabel: '#566070',
-  halo: '#ffffff',
-  veil: '#1c2633',
-  perimeter: '#1f2632',
-  zone: '#2fd6a3',
-  zoneInk: '#0a7f5e',
+  // A festival at night: a deep graphite city, the festival lit in the theme's lime and violet.
+  land: '#14161d',
+  green: '#16241e',
+  sport: '#1a2a22',
+  sand: '#211f19',
+  water: '#0e2134',
+  plaza: '#1a1d26',
+  building: '#1f222c',
+  buildingEdge: '#2a2e3a',
+  building3d: '#272b38',
+  road: '#2b2f3c',
+  roadMain: '#363a4a',
+  roadMotorway: '#41395e',
+  casing: '#191b23',
+  casingMain: '#26233a',
+  path: '#3b4050',
+  rail: '#2e3240',
+  roadLabel: '#8a90a2',
+  placeLabel: '#a6abbd',
+  halo: '#0e0f13',
+  veil: '#05060a',
+  perimeter: '#edeff3',
+  perimeterGlow: '#8b5cf6',
+  zone: '#38d9a9',
+  zoneEdge: '#5ff0c4',
+  zoneInk: '#c4ffec',
   forbidden: '#f87171',
-  forbiddenInk: '#c92a2a',
-  reach: '#9bd10c',
+  forbiddenInk: '#ffb4b4',
+  reach: '#cdf551',
   me: '#cdf551',
+  route: '#cdf551',
+  routeCasing: '#0e0f13',
+  routeLabel: '#e8ffa8',
+  routeLabelHalo: '#0e0f13',
 } as const
 
 /** Names of the sources this style declares for the festival; the map component feeds them. */
@@ -47,6 +55,7 @@ export const overlaySources = {
   reach: 'bf-reach',
   me: 'bf-me',
   outline: 'bf-outline',
+  route: 'bf-route',
 } as const
 
 /** The image the forbidden zones are hatched with; the map component draws it on demand. */
@@ -127,6 +136,36 @@ export function reachData(selected: { position: LatLng; radiusMeters: number } |
 export function accuracyData(me: PlayerPosition | null | undefined): Collection {
   return collection(me && me.accuracyMeters > 0 ? [groundCircle(me, me.accuracyMeters, {})] : [])
 }
+
+/**
+ * The way from the participant to the target they are guided to: a straight line, because the
+ * festival has no path network (the map says so on the line itself). Empty when nobody is guided.
+ */
+export function routeData(route: { from: LatLng; to: LatLng } | null | undefined): Collection {
+  return collection(
+    route
+      ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [toLngLat(route.from), toLngLat(route.to)] } }]
+      : [],
+  )
+}
+
+/** The steps the route's dashes go through, so the line seems to flow towards the target. */
+export const ROUTE_DASH_STEPS: number[][] = [
+  [0, 4, 3],
+  [0.5, 4, 2.5],
+  [1, 4, 2],
+  [1.5, 4, 1.5],
+  [2, 4, 1],
+  [2.5, 4, 0.5],
+  [3, 4, 0],
+  [0, 0.5, 3, 3.5],
+  [0, 1, 3, 3],
+  [0, 1.5, 3, 2.5],
+  [0, 2, 3, 2],
+  [0, 2.5, 3, 1.5],
+  [0, 3, 3, 1],
+  [0, 3.5, 3, 0.5],
+]
 
 export type OverlayData = Record<keyof typeof overlaySources, Collection>
 
@@ -284,14 +323,14 @@ function layers(): unknown[] {
     },
 
     // The festival.
-    { id: 'veil', type: 'fill', source: overlaySources.veil, paint: { 'fill-color': p.veil, 'fill-opacity': 0.13 } },
+    { id: 'veil', type: 'fill', source: overlaySources.veil, paint: { 'fill-color': p.veil, 'fill-opacity': 0.42 } },
     {
       id: 'zone-fill',
       type: 'fill',
       source: overlaySources.zones,
       paint: {
         'fill-color': ['case', forbidden, p.forbidden, p.zone],
-        'fill-opacity': ['case', ['!', active], 0.08, forbidden, 0.3, 0.26],
+        'fill-opacity': ['case', ['!', active], 0.06, forbidden, 0.22, 0.17],
       },
     },
     {
@@ -301,15 +340,28 @@ function layers(): unknown[] {
       filter: forbidden,
       paint: { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': 0.85 },
     },
+    // A soft light along each zone's edge, then the edge itself.
+    {
+      id: 'zone-glow',
+      type: 'line',
+      source: overlaySources.zones,
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': ['case', forbidden, p.forbidden, p.zone],
+        'line-opacity': ['case', active, 0.45, 0.12],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 5, 19, 16],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 14, 4, 19, 12],
+      },
+    },
     {
       id: 'zone-edge',
       type: 'line',
       source: overlaySources.zones,
       layout: { 'line-join': 'round' },
       paint: {
-        'line-color': ['case', forbidden, p.forbiddenInk, p.zoneInk],
-        'line-opacity': ['case', active, 0.95, 0.4],
-        'line-width': 2.5,
+        'line-color': ['case', forbidden, p.forbidden, p.zoneEdge],
+        'line-opacity': ['case', active, 0.95, 0.35],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.5, 19, 3],
       },
     },
     // The organizer's outline: its tint here, its edge further down, over the raised buildings.
@@ -324,23 +376,28 @@ function layers(): unknown[] {
       type: 'line',
       source: overlaySources.perimeter,
       layout: { 'line-join': 'round' },
-      paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.75 },
+      paint: { 'line-color': p.perimeterGlow, 'line-width': 12, 'line-blur': 8, 'line-opacity': 0.75 },
     },
     {
       id: 'perimeter',
       type: 'line',
       source: overlaySources.perimeter,
       layout: { 'line-join': 'round' },
-      paint: { 'line-color': p.perimeter, 'line-width': 2.5, 'line-dasharray': [3, 2] },
+      paint: { 'line-color': p.perimeter, 'line-width': 2, 'line-dasharray': [3, 2], 'line-opacity': 0.9 },
     },
-    { id: 'reach-fill', type: 'fill', source: overlaySources.reach, paint: { 'fill-color': p.reach, 'fill-opacity': 0.2 } },
-    { id: 'reach-edge', type: 'line', source: overlaySources.reach, paint: { 'line-color': p.reach, 'line-width': 2 } },
-    { id: 'me-accuracy', type: 'fill', source: overlaySources.me, paint: { 'fill-color': p.perimeter, 'fill-opacity': 0.1 } },
+    { id: 'reach-fill', type: 'fill', source: overlaySources.reach, paint: { 'fill-color': p.reach, 'fill-opacity': 0.12 } },
+    {
+      id: 'reach-edge',
+      type: 'line',
+      source: overlaySources.reach,
+      paint: { 'line-color': p.reach, 'line-width': 2, 'line-opacity': 0.85, 'line-dasharray': [2, 1.5] },
+    },
+    { id: 'me-accuracy', type: 'fill', source: overlaySources.me, paint: { 'fill-color': p.me, 'fill-opacity': 0.08 } },
     {
       id: 'me-accuracy-edge',
       type: 'line',
       source: overlaySources.me,
-      paint: { 'line-color': p.perimeter, 'line-width': 1, 'line-opacity': 0.35 },
+      paint: { 'line-color': p.me, 'line-width': 1, 'line-opacity': 0.4 },
     },
 
     {
@@ -351,11 +408,12 @@ function layers(): unknown[] {
       minzoom: 15,
       filter: ['!', ['has', 'hide_3d']],
       paint: {
-        'fill-extrusion-color': p.building,
+        // Taller blocks catch a little violet, like a city lit by the stages.
+        'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 4, p.building3d, 40, '#332f4a'],
         // Kept low on purpose: the city is a backdrop, it must not hide the festival.
         'fill-extrusion-height': ['*', 0.45, ['coalesce', ['get', 'render_height'], 6]],
         'fill-extrusion-base': ['*', 0.45, ['coalesce', ['get', 'render_min_height'], 0]],
-        'fill-extrusion-opacity': 0.9,
+        'fill-extrusion-opacity': 0.88,
       },
     },
 
@@ -374,6 +432,53 @@ function layers(): unknown[] {
       source: overlaySources.outline,
       layout: { 'line-join': 'round' },
       paint: { 'line-color': '#cdf551', 'line-width': 4.5 },
+    },
+
+    // The way to the target, over the raised buildings so none of it hides behind them.
+    {
+      id: 'route-glow',
+      type: 'line',
+      source: overlaySources.route,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.route,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 10, 19, 24],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 14, 6, 19, 14],
+        'line-opacity': 0.35,
+      },
+    },
+    {
+      id: 'route-casing',
+      type: 'line',
+      source: overlaySources.route,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': p.routeCasing, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 6, 19, 13], 'line-opacity': 0.8 },
+    },
+    {
+      id: 'route-line',
+      type: 'line',
+      source: overlaySources.route,
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': p.route,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 19, 8],
+        'line-dasharray': ROUTE_DASH_STEPS[0],
+      },
+    },
+    {
+      id: 'route-label',
+      type: 'symbol',
+      source: overlaySources.route,
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 220,
+        'text-field': 'în linie dreaptă',
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 11,
+        'text-offset': [0, -1.1],
+        'text-keep-upright': true,
+      },
+      paint: { 'text-color': p.routeLabel, 'text-halo-color': p.routeLabelHalo, 'text-halo-width': 1.8 },
     },
     {
       id: 'road-name',
@@ -412,8 +517,9 @@ function layers(): unknown[] {
       paint: {
         'text-color': ['case', forbidden, p.forbiddenInk, p.zoneInk],
         'text-opacity': ['case', active, 1, 0.5],
-        'text-halo-color': 'rgb(255 255 255 / 85%)',
-        'text-halo-width': 1.6,
+        'text-halo-color': 'rgb(9 12 14 / 88%)',
+        'text-halo-width': 1.8,
+        'text-halo-blur': 0.6,
       },
     },
     {
@@ -436,7 +542,19 @@ function layers(): unknown[] {
 }
 
 /** What the small corner map leaves out: everything written, and everything that only matters up close. */
-const fullOnly = new Set(['building-3d', 'road-name', 'place-name', 'zone-name', 'path', 'rail', 'reach-fill', 'reach-edge'])
+const fullOnly = new Set([
+  'building-3d',
+  'road-name',
+  'place-name',
+  'zone-name',
+  'path',
+  'rail',
+  'reach-fill',
+  'reach-edge',
+  'route-label',
+  'route-glow',
+  'zone-glow',
+])
 
 /**
  * The whole style, with the festival already in it so it is there from the first frame.
@@ -452,7 +570,17 @@ export function playMapStyle(overlay: OverlayData, mini = false): StyleSpecifica
     version: 8,
     name: 'BeyondFest play map',
     ...(mini ? {} : { glyphs: GLYPHS }),
-    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.3 },
+    // A cool, slightly violet night light on the raised buildings, and a night sky past the horizon.
+    light: { anchor: 'viewport', color: '#d9d0ff', intensity: 0.42 },
+    sky: {
+      'sky-color': '#1b1235',
+      'horizon-color': '#3a2a6e',
+      'fog-color': '#14161d',
+      'sky-horizon-blend': 0.6,
+      'horizon-fog-blend': 0.7,
+      'fog-ground-blend': 0.85,
+      'atmosphere-blend': 0,
+    },
     sources,
     // Written as plain data above; the style specification's own types are too narrow for shared expressions.
     layers: (layers() as LayerSpecification[]).filter((layer) => !mini || !fullOnly.has(layer.id)),
@@ -470,7 +598,7 @@ export function hatchImage(): ImageData | null {
     return null
   }
 
-  context.strokeStyle = 'rgb(201 42 42 / 60%)'
+  context.strokeStyle = 'rgb(248 113 113 / 55%)'
   context.lineWidth = 3
   for (let offset = -size; offset <= size * 2; offset += size / 2) {
     context.beginPath()

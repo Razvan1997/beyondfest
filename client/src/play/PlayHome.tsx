@@ -12,14 +12,14 @@ import { exchangeKey } from '@/play/exchange/exchange'
 import ExchangeScreen from '@/play/exchange/ExchangeScreen'
 import { GiftIcon, RoundButton } from '@/play/explore/Hud'
 import ExploreScreen from '@/play/explore/ExploreScreen'
+import { candidates } from '@/play/explore/geo'
 import { inventoryKey, leaderboardKey, worldKey } from '@/play/game'
 import JoinPage from '@/play/JoinPage'
 import MapScreen from '@/play/map/MapScreen'
-import { SpawnGuide } from '@/play/map/MapSheet'
 import MiniMap from '@/play/map/MiniMap'
 import { toMapSpawns } from '@/play/map/spawns'
 import { PocketSheet, WealthChip, type PocketTab } from '@/play/Pockets'
-import { distanceMeters, usePlayerLocation } from '@/play/position'
+import { usePlayerLocation } from '@/play/position'
 import { questsKey } from '@/play/quests/quests'
 import { QuestButton, QuestSheet } from '@/play/quests/QuestSheet'
 import { clearSession, useSession, withSession } from '@/shared/session'
@@ -138,8 +138,6 @@ function Festival() {
     )
   }
 
-  const selected = spawns.find((spawn) => spawn.id === targetId) ?? null
-
   return (
     <>
       {view === 'camera' ? (
@@ -168,7 +166,11 @@ function Festival() {
           onFloorModeChange={setInAr}
           onOpenInventory={() => setPocket('inventory')}
           onOpenLeaderboard={() => setPocket('leaderboard')}
-          onOpenMap={() => setView('map')}
+          onOpenMap={() => {
+            // The camera's target, even when it picked the nearest on its own, is what the map guides to.
+            if (!targetId) setTargetId(candidates(spawns, location.position)[0]?.spawn.id ?? null)
+            setView('map')
+          }}
           onOpenProfile={() => setProfileOpen(true)}
           onTargetChange={setTargetId}
           spawns={spawns}
@@ -177,18 +179,11 @@ function Festival() {
         />
       ) : (
         <MapScreen
-          actions={
-            selected && (
-              <SpawnGuide
-                distance={location.position ? distanceMeters(location.position, selected.position) : null}
-                onGuide={() => setView('camera')}
-                spawn={selected}
-              />
-            )
-          }
           me={location.position}
           meLook={me.data?.avatar ?? null}
           onClose={() => setView('camera')}
+          // "Du-mă acolo" guides on the map; once there, the camera opens on the same target.
+          onOpenCamera={() => setView('camera')}
           onSelect={setTargetId}
           selectedId={targetId}
           top={
