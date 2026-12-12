@@ -2804,6 +2804,15 @@ export interface operations {
                     "application/json": components["schemas"]["AdminWorldResponse"];
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     MoveFestival: {
