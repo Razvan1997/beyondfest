@@ -3,7 +3,7 @@ import { useAppearances } from '@/play/map/appearances'
 import { NowOnMap, SelectedSpawnCard } from '@/play/map/MapSheet'
 import { toMapSpawns, zoneNameOf } from '@/play/map/spawns'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
-import type { LatLng, MapSpawn, PlayerPosition } from '@/shared/world'
+import { toMapAnnouncements, type LatLng, type MapSpawn, type PlayerPosition } from '@/shared/world'
 import type { World } from '@/shared/zones'
 
 // The map library is heavy: it loads only when a participant opens a map.
@@ -43,6 +43,7 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
   const useSimpleMap = useCallback(() => setSimpleMap(true), [])
 
   const spawns: MapSpawn[] = useMemo(() => toMapSpawns(world), [world])
+  const announcements = useMemo(() => (world ? toMapAnnouncements(world.announcements, world.festival.timeZoneId, world.serverUtc) : []), [world])
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
   useAppearances(world)
 
@@ -65,6 +66,7 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
     festival: world.festival,
     zones: world.zones,
     spawns,
+    announcements,
     selectedId,
     me,
     onSelect: select,

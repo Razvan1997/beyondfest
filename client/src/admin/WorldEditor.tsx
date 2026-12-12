@@ -3,6 +3,14 @@ import { Ellipsis, LocateFixed, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { apiGet, apiPost, describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
+import {
+  AnnouncementArt,
+  AnnouncementDetails,
+  AnnouncementForm,
+  AnnouncementList,
+  emptyAnnouncement,
+  type AnnouncementDraft,
+} from '@/admin/AnnouncementTool'
 import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
 import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
@@ -19,6 +27,7 @@ import {
   organizerNote,
   resourceKindLabel,
   spawnStatusLabel,
+  toMapAnnouncements,
   type AdminSpawn,
   type AdminWorld,
   type CatalogEntry,
@@ -44,6 +53,8 @@ type Sheet = 'catalog' | 'more' | 'properties'
 type Here = { state: 'idle' } | { state: 'reading' } | { state: 'refused'; text: string; accuracyMeters: number | null }
 
 const IDLE: Here = { state: 'idle' }
+/** The id the map knows the announcement being written by, until the server gives it a real one. */
+const DRAFT_ANNOUNCEMENT = 'draft'
 
 function unpublishedLabel(count: number): string {
   if (count === 0) return 'Totul e publicat'
@@ -102,11 +113,18 @@ export default function WorldEditor() {
   const [leftView, setLeftView] = useState<'catalog' | 'more'>('catalog')
   const [here, setHere] = useState<Here>(IDLE)
   const placingNow = useRef<string | null>(null)
+  // The announcement being written. Its place is null until it is picked on the map.
+  const [announcing, setAnnouncing] = useState<AnnouncementDraft | null>(null)
+  const [announceError, setAnnounceError] = useState<string | null>(null)
+  const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null)
+  const announcingNow = useRef(false)
+  const isAnnouncing = announcing !== null
 
   useEffect(() => {
     placingNow.current = placingKey
+    announcingNow.current = isAnnouncing
     setHere(IDLE)
-  }, [placingKey])
+  }, [placingKey, isAnnouncing])
 
   // Google reports a key it does not accept for this address by calling this global function.
   useEffect(() => {
@@ -129,16 +147,19 @@ export default function WorldEditor() {
   }, [notice])
 
   useEffect(() => {
-    if (!placingKey && !sheet) return
+    if (!placingKey && !sheet && !isAnnouncing) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       // An open sheet closes first; the next press gives up placing.
       if (sheet && window.matchMedia('(max-width: 1023.98px)').matches) setSheet(null)
-      else setPlacingKey(null)
+      else {
+        setPlacingKey(null)
+        setAnnouncing(null)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [placingKey, sheet])
+  }, [placingKey, sheet, isAnnouncing])
 
   const setWorld = (next: AdminWorld) => queryClient.setQueryData(WORLD_KEY, next)
   const fail = (error: unknown) => setNotice({ tone: 'error', text: describeError(error) })
@@ -178,6 +199,39 @@ export default function WorldEditor() {
     onError: fail,
   })
 
+  // An announcement is live as soon as it is saved: there is nothing to publish.
+  const announce = useMutation({
+    mutationFn: (input: { text: string; position: LatLng; visibleFromUtc: string | null; visibleUntilUtc: string | null }) =>
+      withSession('admin', (token) => apiPost('/api/admin/announcements', input, token)),
+    onSuccess: (next, input) => {
+      setWorld(next)
+      setAnnouncing(null)
+      setSheet(null)
+      setSelectedId(null)
+      setSelectedAnnouncementId(next.announcements[next.announcements.length - 1]?.id ?? null)
+      const later = input.visibleFromUtc !== null && Date.parse(input.visibleFromUtc) > Date.parse(next.serverUtc)
+      setNotice({
+        tone: 'ok',
+        text: later
+          ? `Anunțul e pus. Participanții îl văd ${festivalAt(input.visibleFromUtc!, next.festival.timeZoneId, next.serverUtc)}.`
+          : 'Anunțul e pe hartă. Participanții îl văd acum.',
+      })
+    },
+    onError: (error) => setAnnounceError(describeError(error)),
+  })
+
+  const unannounce = useMutation({
+    mutationFn: (announcementId: string) =>
+      withSession('admin', (token) => apiPost('/api/admin/announcements/remove', { announcementId }, token)),
+    onSuccess: (next) => {
+      setWorld(next)
+      setSelectedAnnouncementId(null)
+      setSheet(null)
+      setNotice({ tone: 'ok', text: 'Anunțul a fost scos de pe hartă.' })
+    },
+    onError: fail,
+  })
+
   if (world.isPending) return <p className="p-6 text-muted-foreground">Se încarcă festivalul…</p>
   if (world.isError) {
     return (
@@ -187,7 +241,9 @@ export default function WorldEditor() {
     )
   }
 
-  const { festival, zones, spawns, catalog, prizes, rules, claimLimits, unpublishedChanges, stats, serverUtc } = world.data
+  const { festival, zones, spawns, catalog, prizes, rules, claimLimits, unpublishedChanges, stats, serverUtc, announcements, announcementRules } =
+    world.data
+  const selectedAnnouncement = announcements.find((announcement) => announcement.id === selectedAnnouncementId) ?? null
   const findPrize = (key: string | null | undefined): Prize | null => (key ? (prizes.find((prize) => prize.key === key) ?? null) : null)
   const placing = catalog.find((entry) => entry.key === placingKey) ?? null
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
@@ -203,11 +259,53 @@ export default function WorldEditor() {
   }
   const select = (spawnId: string) => {
     setPlacingKey(null)
+    setAnnouncing(null)
+    setSelectedAnnouncementId(null)
     setSelectedId(spawnId)
     setSheet('properties')
   }
+  const selectAnnouncement = (announcementId: string) => {
+    setPlacingKey(null)
+    setAnnouncing(null)
+    setSelectedId(null)
+    setSelectedAnnouncementId(announcementId)
+    setSheet('properties')
+  }
+  /** The "Anunț" tool: first a place on the map, then the text. */
+  const startAnnouncing = () => {
+    setPlacingKey(null)
+    setSelectedId(null)
+    setSelectedAnnouncementId(null)
+    setAnnounceError(null)
+    setAnnouncing(announcing ? null : emptyAnnouncement)
+    setSheet(null)
+  }
+  const announceAt = (position: LatLng) => {
+    setAnnouncing((draft) => (draft ? { ...draft, position } : draft))
+    setSheet('properties')
+  }
+  /** The announcement's place is where the organizer's phone is: one reading, used for this and kept nowhere else. */
+  const announceHere = async () => {
+    if (!announcing || here.state === 'reading') return
+    setHere({ state: 'reading' })
+    try {
+      const fix = await readPhonePosition()
+      if (!announcingNow.current) return
+      setHere(IDLE)
+      announceAt(fix.position)
+    } catch (error) {
+      if (!announcingNow.current) return
+      setHere({
+        state: 'refused',
+        text: error instanceof PhonePositionError ? error.message : 'Poziția telefonului nu a putut fi citită. Încearcă din nou.',
+        accuracyMeters: null,
+      })
+    }
+  }
   const pick = (entry: CatalogEntry) => {
     setSelectedId(null)
+    setAnnouncing(null)
+    setSelectedAnnouncementId(null)
     setPlacingKey(entry.key === placingKey ? null : entry.key)
     setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null, availableFromUtc: null, maxClaims: null })
     setSheet(null)
@@ -255,13 +353,28 @@ export default function WorldEditor() {
     placing: placing ? { kind: placing.kind, radiusMeters: placing.defaultRadiusMeters } : null,
     onSelect: select,
     onMapClick: (position: LatLng) => {
-      if (placing) {
+      if (announcing) {
+        announceAt(position)
+      } else if (placing) {
         // Only a chest's content is the organizer's choice; the server checks it against its limits.
         if (!place.isPending) place.mutate({ resourceKey: placing.key, position, content: placing.kind === 'Chest' ? content : undefined })
       } else {
         setSelectedId(null)
+        setSelectedAnnouncementId(null)
       }
     },
+    // Every announcement, also the ones participants do not see right now, plus the one being written.
+    announcements: [
+      ...toMapAnnouncements(announcements, festival.timeZoneId, serverUtc),
+      ...(announcing?.position
+        ? [{ id: DRAFT_ANNOUNCEMENT, text: announcing.text.trim() || 'Anunț nou', position: announcing.position, hours: null, draft: true }]
+        : []),
+    ],
+    selectedAnnouncementId: announcing?.position ? DRAFT_ANNOUNCEMENT : selectedAnnouncementId,
+    onAnnouncement: (announcementId: string) => {
+      if (announcementId !== DRAFT_ANNOUNCEMENT) selectAnnouncement(announcementId)
+    },
+    pointing: isAnnouncing,
   }
 
   return (
@@ -361,6 +474,27 @@ export default function WorldEditor() {
               <span className="lg:hidden">Alege o resursă, apoi atinge harta într-o zonă sau pune-o unde ești tu.</span>
               <span className="hidden lg:inline">Alege o resursă, apoi dă click pe hartă.</span>
             </p>
+
+            <h2 className="mt-1 border-t border-border pt-4 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Anunț</h2>
+            <button
+              aria-pressed={isAnnouncing}
+              className={
+                isAnnouncing
+                  ? 'relative flex items-center gap-3 rounded-xl border border-primary bg-primary/10 p-3 text-left'
+                  : 'relative flex items-center gap-3 rounded-xl border border-border bg-background p-3 text-left hover:border-input'
+              }
+              onClick={startAnnouncing}
+              type="button"
+            >
+              <AnnouncementArt />
+              <span className="min-w-0">
+                <span className="block truncate font-bold">Anunț pe hartă</span>
+                <span className="block text-sm text-muted-foreground">Un mesaj scurt, la un loc: „Fii aici la 22:00”</span>
+              </span>
+              {isAnnouncing && (
+                <span className="absolute -top-2 right-3 rounded-full bg-primary px-2 text-[11px] font-bold text-primary-foreground">se pune</span>
+              )}
+            </button>
           </div>
 
           <div className={leftView === 'more' ? 'flex flex-col gap-3' : 'flex flex-col gap-3 max-lg:hidden'}>
@@ -427,6 +561,8 @@ export default function WorldEditor() {
               ))}
             </ul>
 
+            <AnnouncementList announcements={announcements} nowUtc={serverUtc} onSelect={selectAnnouncement} selectedId={selectedAnnouncementId} />
+
             <div className="flex flex-col gap-3 border-t border-border pt-3 lg:hidden">
               <Legend />
               <button
@@ -490,7 +626,7 @@ export default function WorldEditor() {
             )}
           </div>
           {/* Not while placing: the hint with its button takes that strip of the map. */}
-          {!placing && (
+          {!placing && !announcing && (
             <div className="pointer-events-none absolute bottom-9 left-3 z-[1000] hidden lg:block">
               <Legend />
             </div>
@@ -498,14 +634,32 @@ export default function WorldEditor() {
 
           {placing && (
             <PlacingBar
+              art={<MarkerArt kind={placing.kind} status="Draft" />}
               busy={place.isPending}
+              contentLabel="Conținut"
+              desktopHint="Click pe hartă pentru a plasa"
               here={here}
-              kind={placing.kind}
+              hint="Atinge harta într-o zonă"
               name={placing.name}
               onCancel={() => setPlacingKey(null)}
               onContent={placing.kind === 'Chest' ? () => setSheet('properties') : undefined}
               onHere={() => void placeHere()}
               summary={placing.kind === 'Chest' ? contentSummary(content, findPrize(content.prizeKey), festival) : gives(placing)}
+            />
+          )}
+          {announcing && (
+            <PlacingBar
+              art={<AnnouncementArt />}
+              busy={announce.isPending}
+              contentLabel="Text"
+              desktopHint={announcing.position ? 'Click pe hartă ca să muți locul anunțului' : 'Click pe hartă acolo unde vrei anunțul'}
+              here={here}
+              hint={announcing.position ? 'Atinge harta ca să muți locul anunțului' : 'Atinge harta acolo unde vrei anunțul'}
+              name="Anunț"
+              onCancel={() => setAnnouncing(null)}
+              onContent={announcing.position ? () => setSheet('properties') : undefined}
+              onHere={() => void announceHere()}
+              summary={announcing.text.trim() || 'Un mesaj scurt, la un loc de pe hartă'}
             />
           )}
         </section>
@@ -514,8 +668,40 @@ export default function WorldEditor() {
           className="bf-we-sheet flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4"
           data-open={sheet === 'properties'}
         >
-          <SheetHeader onClose={() => setSheet(null)} title={placing ? 'Ce pui pe hartă' : 'Proprietăți'} />
+          <SheetHeader onClose={() => setSheet(null)} title={announcing ? 'Anunț nou' : placing ? 'Ce pui pe hartă' : 'Proprietăți'} />
           <h2 className="hidden border-b border-border pb-3 font-bold lg:block">Proprietăți</h2>
+
+          {announcing &&
+            (announcing.position ? (
+              <AnnouncementForm
+                busy={announce.isPending}
+                draft={announcing}
+                error={announceError}
+                festival={festival}
+                maxLength={announcementRules.maxTextLength}
+                nowUtc={serverUtc}
+                onCancel={() => {
+                  setAnnouncing(null)
+                  setSheet(null)
+                }}
+                onChange={(next) => {
+                  setAnnouncing(next)
+                  setAnnounceError(null)
+                }}
+                onSubmit={() => {
+                  if (!announcing.position) return
+                  setAnnounceError(null)
+                  announce.mutate({
+                    text: announcing.text.trim(),
+                    position: announcing.position,
+                    visibleFromUtc: announcing.visibleFromUtc,
+                    visibleUntilUtc: announcing.visibleUntilUtc,
+                  })
+                }}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">Alege pe hartă locul anunțului. Apoi îi scrii textul aici.</p>
+            ))}
 
           {placing && (
             <>
@@ -572,7 +758,7 @@ export default function WorldEditor() {
             </>
           )}
 
-          {!placing && selected && (
+          {!placing && !announcing && selected && (
             <SelectedSpawn
               busy={remove.isPending}
               festival={festival}
@@ -584,8 +770,21 @@ export default function WorldEditor() {
             />
           )}
 
-          {!placing && !selected && (
-            <p className="text-sm text-muted-foreground">Alege o resursă din catalog ca s-o plasezi, sau un marcaj de pe hartă ca să-i vezi detaliile.</p>
+          {!placing && !announcing && !selected && selectedAnnouncement && (
+            <AnnouncementDetails
+              announcement={selectedAnnouncement}
+              busy={unannounce.isPending}
+              festival={festival}
+              nowUtc={serverUtc}
+              onRemove={() => unannounce.mutate(selectedAnnouncement.id)}
+              zoneName={selectedAnnouncement.zoneId ? zoneName(selectedAnnouncement.zoneId) : null}
+            />
+          )}
+
+          {!placing && !announcing && !selected && !selectedAnnouncement && (
+            <p className="text-sm text-muted-foreground">
+              Alege o resursă din catalog ca s-o plasezi, sau un marcaj ori un anunț de pe hartă ca să-i vezi detaliile.
+            </p>
           )}
         </aside>
       </div>
@@ -706,8 +905,11 @@ function Count({ value }: { value: number }) {
  */
 function PlacingBar({
   name,
-  kind,
+  art,
   summary,
+  hint,
+  desktopHint,
+  contentLabel,
   busy,
   here,
   onHere,
@@ -715,12 +917,16 @@ function PlacingBar({
   onCancel,
 }: {
   name: string
-  kind: ResourceKind
+  art: ReactNode
   summary: string
+  /** What to do next, said for a finger and for a mouse. */
+  hint: string
+  desktopHint: string
+  contentLabel: string
   busy: boolean
   here: Here
   onHere: () => void
-  /** Opens what the chest holds; only a chest has something to choose. */
+  /** Opens what is being placed (a chest's content, an announcement's text), when there is something to choose. */
   onContent?: () => void
   onCancel: () => void
 }) {
@@ -728,7 +934,7 @@ function PlacingBar({
   return (
     <div className="bf-we-placing absolute inset-x-3 bottom-3 z-[1000] flex flex-col gap-2.5 rounded-2xl border border-border bg-popover/95 p-3 shadow-2xl lg:inset-x-auto lg:bottom-8 lg:left-1/2 lg:w-max lg:max-w-[min(92%,46rem)] lg:-translate-x-1/2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 lg:rounded-xl lg:px-4 lg:py-2">
       <div className="flex items-center gap-3 lg:hidden">
-        <MarkerArt kind={kind} status="Draft" />
+        {art}
         <span className="min-w-0 flex-1">
           <span className="block truncate font-extrabold">{name}</span>
           <span className="block truncate text-[13px] text-muted-foreground">{summary}</span>
@@ -740,7 +946,7 @@ function PlacingBar({
             type="button"
           >
             <SlidersHorizontal aria-hidden className="size-4" />
-            Conținut
+            {contentLabel}
           </button>
         )}
       </div>
@@ -752,9 +958,9 @@ function PlacingBar({
           'Se citește poziția telefonului…'
         ) : (
           <>
-            <span className="lg:hidden">Atinge harta într-o zonă</span>
+            <span className="lg:hidden">{hint}</span>
             <span className="hidden lg:inline">
-              Click pe hartă pentru a plasa
+              {desktopHint}
               <span className="text-muted-foreground"> · </span>
               <kbd className="rounded border border-input px-1.5 py-0.5 font-mono text-[11px]">Esc</kbd> anulează
             </span>

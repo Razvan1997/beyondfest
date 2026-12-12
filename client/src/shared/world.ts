@@ -8,6 +8,20 @@ export type SpawnStatus = components['schemas']['SpawnStatus']
 export type AdminSpawn = components['schemas']['SpawnView']
 export type CatalogEntry = components['schemas']['CatalogEntryView']
 export type AdminWorld = components['schemas']['AdminWorldResponse']
+export type Announcement = components['schemas']['AnnouncementView']
+
+/** What a map needs to draw one of the organizer's announcements: a short text standing at a point. */
+export type MapAnnouncement = {
+  id: string
+  text: string
+  position: LatLng
+  /** "până la 23:00", "de la 21:30 până la 23:00"…, or null when it is shown without hours. */
+  hours: string | null
+  /** Organizer only: participants do not see it at this moment (it starts later, or it has ended). */
+  hidden?: 'later' | 'ended'
+  /** Organizer only: still being written, not saved yet. */
+  draft?: boolean
+}
 
 /** What a map needs to draw one placed resource. Participants only ever receive published ones. */
 export type MapSpawn = {
@@ -50,6 +64,14 @@ export type WorldMapProps = {
   onSelect?: (spawnId: string) => void
   /** The participant's own position. Only the participant's map draws it. */
   me?: PlayerPosition | null
+  /** The organizer's announcements. The participant's map opens one when it is tapped. */
+  announcements?: MapAnnouncement[]
+  /** Organizer: the announcement whose details are open. */
+  selectedAnnouncementId?: string | null
+  /** Organizer: an announcement was clicked. */
+  onAnnouncement?: (announcementId: string) => void
+  /** Organizer: a place is being picked on the map (for an announcement), so the cursor says so. */
+  pointing?: boolean
   /** Change it to bring the camera back to the participant, or to the whole festival. */
   recenterKey?: number
   /** Called once when this map cannot be shown, so the parent switches to the simple one. */
@@ -129,6 +151,37 @@ export function festivalAt(utc: string, timeZoneId: string, nowUtc: string): str
   const hour = festivalHour(utc, timeZoneId)
   if (festivalDay(utc, timeZoneId) === festivalDay(nowUtc, timeZoneId)) return `la ${hour}`
   return `${inFestivalZone(timeZoneId, 'ro-RO', { weekday: 'long' }).format(new Date(utc))}, la ${hour}`
+}
+
+/**
+ * Between which hours an announcement is shown, as people say it: "de la 21:30 până la 23:00",
+ * "până la 23:00", or null when it has no hours. `nowUtc` is the server's clock.
+ */
+export function announcementHours(
+  announcement: Pick<Announcement, 'visibleFromUtc' | 'visibleUntilUtc'>,
+  timeZoneId: string,
+  nowUtc: string,
+): string | null {
+  const from = announcement.visibleFromUtc ? `de ${festivalAt(announcement.visibleFromUtc, timeZoneId, nowUtc)}` : null
+  const until = announcement.visibleUntilUtc ? `până ${festivalAt(announcement.visibleUntilUtc, timeZoneId, nowUtc)}` : null
+  return from && until ? `${from} ${until}` : (from ?? until)
+}
+
+/** Announcements as the maps draw them. Participants only ever receive the ones shown right now. */
+export function toMapAnnouncements(announcements: Announcement[], timeZoneId: string, nowUtc: string): MapAnnouncement[] {
+  const now = Date.parse(nowUtc)
+  return announcements.map((announcement) => ({
+    id: announcement.id,
+    text: announcement.text,
+    position: announcement.position,
+    hours: announcementHours(announcement, timeZoneId, nowUtc),
+    hidden:
+      announcement.visibleUntilUtc && Date.parse(announcement.visibleUntilUtc) <= now
+        ? 'ended'
+        : announcement.visibleFromUtc && Date.parse(announcement.visibleFromUtc) > now
+          ? 'later'
+          : undefined,
+  }))
 }
 
 /** The calendar days the festival runs on, in its own time zone: "2026-12-12", "2026-12-13"… */
@@ -277,4 +330,40 @@ export function markerHtml(kind: ResourceKind, status: SpawnStatus, selected: bo
     : ''
 
   return `<span style="position:relative;display:inline-flex;width:${MARKER_SIZE}px;height:${MARKER_SIZE}px">${pulse}${disc}${chip}</span>`
+}
+
+const megaphoneIcon =
+  '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#14150f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' +
+  '<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16.5 9a4 4 0 0 1 0 6"/><path d="M19.5 6.5a8 8 0 0 1 0 11"/></svg>'
+
+/**
+ * An announcement on the organizer's maps, as an HTML string so both map libraries draw the same
+ * thing: a speech bubble whose tail ends at the announcement's point. The text is typed by a
+ * person, so it is escaped. `art` is true when the megaphone picture exists (see markerArt.ts).
+ */
+export function announcementHtml(announcement: MapAnnouncement, selected: boolean, art: boolean): string {
+  const edge = selected ? mapColors.selection : '#14150f'
+  const faded = announcement.hidden ? 'opacity:0.66;' : ''
+  const note = announcement.hidden === 'later' ? 'mai târziu' : announcement.hidden === 'ended' ? 'încheiat' : announcement.draft ? 'nesalvat' : null
+  const icon = art
+    ? // Sized in the style: a map library's own stylesheet resets the width of pictures inside markers.
+      '<img src="/models/markers/announcement.png" alt="" style="flex:none;width:28px;height:28px;margin:-6px -2px -6px -4px">'
+    : megaphoneIcon
+  return (
+    `<span style="position:absolute;left:0;bottom:9px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;` +
+    `box-sizing:border-box;max-width:220px;padding:5px 10px 5px 7px;border-radius:13px;background:#f6f7f9;color:#14150f;` +
+    `border:2px ${announcement.draft ? 'dashed' : 'solid'} ${edge};${faded}cursor:pointer;` +
+    `font:700 12px/15px Inter,system-ui,sans-serif;white-space:nowrap;` +
+    `box-shadow:${selected ? `0 0 0 3px ${mapColors.surface},` : ''}0 4px 12px rgb(0 0 0 / 55%)">` +
+    icon +
+    `<span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(announcement.text)}</span>` +
+    (note
+      ? `<span style="flex:none;padding:0 6px;border-radius:999px;background:#14150f;color:#f6f7f9;font-size:10px;line-height:15px">${note}</span>`
+      : '') +
+    `</span>` +
+    `<span style="position:absolute;left:0;bottom:3px;width:10px;height:10px;margin-left:-5px;transform:rotate(45deg);${faded}` +
+    `background:#f6f7f9;border-right:2px solid ${edge};border-bottom:2px solid ${edge};border-radius:0 0 3px 0"></span>` +
+    `<span style="position:absolute;left:0;bottom:0;width:6px;height:6px;margin:0 0 -3px -3px;border-radius:50%;background:${edge};` +
+    `box-shadow:0 0 0 1.5px #f6f7f9"></span>`
+  )
 }

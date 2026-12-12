@@ -9,7 +9,9 @@ import {
   useMap,
 } from '@vis.gl/react-google-maps'
 import { useEffect, useMemo, useState } from 'react'
+import { useMarkerArt } from '@/shared/markerArt'
 import {
+  announcementHtml,
   kindColor,
   mapColors,
   MARKER_SIZE,
@@ -47,7 +49,20 @@ function LoadWatcher({ onUnavailable }: { onUnavailable: () => void }) {
   return null
 }
 
-function Canvas({ festival, zones, spawns, placing, selectedId, onMapClick, onSelect }: WorldMapProps) {
+function Canvas({
+  festival,
+  zones,
+  spawns,
+  placing,
+  pointing,
+  selectedId,
+  announcements = [],
+  selectedAnnouncementId,
+  onAnnouncement,
+  onMapClick,
+  onSelect,
+}: WorldMapProps) {
+  const megaphone = useMarkerArt('announcement')
   const [cursor, setCursor] = useState<LatLng | null>(null)
   const [style, setStyle] = useState<MapStyle>('satellite')
   const selected = spawns.find((spawn) => spawn.id === selectedId)
@@ -70,7 +85,7 @@ function Canvas({ festival, zones, spawns, placing, selectedId, onMapClick, onSe
       colorScheme="DARK"
       defaultBounds={bounds}
       disableDefaultUI
-      draggableCursor={placing ? 'crosshair' : undefined}
+      draggableCursor={placing || pointing ? 'crosshair' : undefined}
       gestureHandling="greedy"
       // Advanced (HTML) markers need a map id; this is Google's documented id for development and demos.
       mapId="DEMO_MAP_ID"
@@ -136,6 +151,23 @@ function Canvas({ festival, zones, spawns, placing, selectedId, onMapClick, onSe
           strokeWeight={1.5}
         />
       )}
+
+      {/* Announcements stand under the resources, so a bubble never hides something that can be taken. */}
+      {announcements.map((announcement) => (
+        <AdvancedMarker
+          key={announcement.id}
+          onClick={() => onAnnouncement?.(announcement.id)}
+          position={announcement.position}
+          title={announcement.text}
+          zIndex={announcement.id === selectedAnnouncementId ? 40 : 5}
+        >
+          {/* A box without a size at the point itself; the bubble is drawn above it. */}
+          <div
+            className="relative size-0"
+            dangerouslySetInnerHTML={{ __html: announcementHtml(announcement, announcement.id === selectedAnnouncementId, megaphone) }}
+          />
+        </AdvancedMarker>
+      ))}
 
       {spawns.map((spawn) => (
         <AdvancedMarker
