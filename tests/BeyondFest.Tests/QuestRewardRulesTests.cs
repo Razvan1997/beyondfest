@@ -254,9 +254,10 @@ public sealed class QuestRewardRulesTests(ServerFactory factory) : IClassFixture
             services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(gate))));
         var admin = await AdminAsync(server);
         await PublishAsync(admin, "npc_explorer", "chill-zone");
-        var draft = await ReadAsync<QuestDraftView>(await WriteAsync(admin, Mission() with { ZoneKey = "discovery-stage" }));
+        // Main Stage: no prepared scenario stands there, so the organizer may switch it off.
+        var draft = await ReadAsync<QuestDraftView>(await WriteAsync(admin, Mission() with { ZoneKey = "main-stage" }));
         Assert.Empty(draft.Problems);
-        var zone = (await AdminWorldAsync(admin)).Zones.Single(z => z.Key == "discovery-stage");
+        var zone = (await AdminWorldAsync(admin)).Zones.Single(z => z.Key == "main-stage");
 
         // The approval has read the festival but not yet taken the lock when the zone is switched off.
         gate.Armed = true;
