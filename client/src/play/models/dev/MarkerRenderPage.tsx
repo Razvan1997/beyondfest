@@ -57,6 +57,10 @@ const MARKERS: Record<string, MarkerSpec> = {
   token: { assetKey: 'token', age: 0, props: { animate: false }, shadowShare: 0, turn: [-0.21, 0.5585], fill: 0.92 },
   // The footprint of the character counts its arms and headphones: its shadow is kept nearer to its feet.
   npc_dj: { assetKey: 'npc_dj', age: 0.5, shadowShare: 0.4 },
+  // The same robot and framing, with the explorer's hat and backpack, and the barista's cap and apron.
+  // Their footprints differ (the brim is wide), so the share is set for the same shadow as the DJ's, 0.38 m.
+  npc_explorer: { assetKey: 'npc_explorer', age: 0.5, shadowShare: 0.32 },
+  npc_barista: { assetKey: 'npc_barista', age: 0.5, shadowShare: 0.42 },
   // Mounted open: the chest of a player who has already collected it.
   chest_starter_open: { assetKey: 'chest_starter', age: 0.5, props: { open: true } },
   // Landmarks: in their rest pose. The stage is wide and low, so its shadow is kept under the deck.
