@@ -24,6 +24,8 @@ import {
   playMapPalette,
   playMapStyle,
   reachData,
+  ROUTE_DASH_STEPS,
+  routeData,
   toLngLat,
   veilData,
   zonesData,
@@ -49,6 +51,15 @@ const SKEW = -14
 const MARKER_ATTRIBUTE = 'data-bf-marker'
 /** How close the small corner map looks at the participant. */
 const MINI_ZOOM = 17
+/** Following the participant: close and tilted, like a navigation app. */
+const FOLLOW_ZOOM = 18.2
+const FOLLOW_PITCH = 58
+/** Where the participant stands while followed: below the middle, so more of what is ahead shows. */
+const FOLLOW_LOW = 0.18
+
+function reducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+}
 
 /** An outline narrower than this on the screen (px) is brought closer before its corners are moved by hand. */
 const HANDLES_ROOM = 200
@@ -119,6 +130,9 @@ export default function PlayMap({
   me,
   meLook,
   recenterKey,
+  camera,
+  onCameraFree,
+  route,
   onMapClick,
   onSelect,
   onAnnouncement,
@@ -146,6 +160,11 @@ export default function PlayMap({
   const meLat = me?.lat
   const meLng = me?.lng
   const meAccuracy = me?.accuracyMeters
+  const meHeading = typeof me?.heading === 'number' ? me.heading : null
+  const routeFromLat = route?.from.lat
+  const routeFromLng = route?.from.lng
+  const routeToLat = route?.to.lat
+  const routeToLng = route?.to.lng
   const overlay: OverlayData = useMemo(
     () => ({
       veil: veilData(festival),
@@ -162,14 +181,19 @@ export default function PlayMap({
           : { lat: meLat, lng: meLng, accuracyMeters: meAccuracy, isDemo: false },
       ),
       outline: outlineData(outlineKey ? (JSON.parse(outlineKey) as { polygon: LatLng[]; forbidden?: boolean }) : null),
+      route: routeData(
+        routeFromLat === undefined || routeFromLng === undefined || routeToLat === undefined || routeToLng === undefined
+          ? null
+          : { from: { lat: routeFromLat, lng: routeFromLng }, to: { lat: routeToLat, lng: routeToLng } },
+      ),
     }),
-    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey],
+    [festival, zones, reachLat, reachLng, reachRadius, meLat, meLng, meAccuracy, outlineKey, routeFromLat, routeFromLng, routeToLat, routeToLng],
   )
 
   // The map is created once per festival; what changes later reaches it through these.
-  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline })
+  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline, camera, onCameraFree })
   useEffect(() => {
-    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline }
+    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline, camera, onCameraFree }
   })
 
   const view = useRef({ bearing: SKEW })
@@ -389,12 +413,120 @@ export default function PlayMap({
     }
   }, [map, drawing])
 
-  // The camera follows what the participant picks.
+  // The camera goes to what the participant picks, unless it is following the participant.
   useEffect(() => {
-    if (map && reachLat !== undefined && reachLng !== undefined) {
+    if (map && reachLat !== undefined && reachLng !== undefined && latest.current.camera?.mode !== 'follow') {
       map.easeTo({ center: toLngLat({ lat: reachLat, lng: reachLng }), zoom: Math.max(map.getZoom(), 17), offset: [0, -40], duration: 600 })
     }
   }, [map, reachLat, reachLng])
+
+  // Participant: the camera follows them (turned to where the phone faces, or north up), or frames
+  // the whole festival. A finger on the map wins: the camera never moves under a gesture.
+  const cameraMode = mini ? undefined : camera?.mode
+  const cameraKey = camera?.key
+  const followZoom = useRef(FOLLOW_ZOOM)
+  const followPitch = useRef(FOLLOW_PITCH)
+  const gesture = useRef(false)
+  const lastMove = useRef<string | null>(null)
+  useEffect(() => {
+    if (!map || !cameraMode) {
+      return
+    }
+    // A new mode, or the same button pressed again, moves slowly; following a step is quick. The
+    // move counts as done only once it is made (following waits for a first position).
+    const moveKey = `${cameraMode}:${cameraKey}`
+    const switched = lastMove.current !== moveKey
+    const quiet = reducedMotion()
+    if (cameraMode === 'overview' && switched) {
+      lastMove.current = moveKey
+      map.fitBounds(frame, {
+        padding: latest.current.framePadding,
+        pitch: PITCH,
+        bearing: view.current.bearing,
+        duration: quiet ? 0 : 1000,
+      })
+      return
+    }
+    if (cameraMode !== 'follow' || meLat === undefined || meLng === undefined || (gesture.current && !switched)) {
+      return
+    }
+    lastMove.current = moveKey
+    map.easeTo({
+      center: toLngLat({ lat: meLat, lng: meLng }),
+      zoom: switched ? Math.max(followZoom.current, 17) : map.getZoom(),
+      pitch: switched ? followPitch.current : map.getPitch(),
+      bearing: meHeading ?? 0,
+      offset: [0, map.getContainer().clientHeight * FOLLOW_LOW],
+      duration: quiet ? 0 : switched ? 1000 : 450,
+      // A step is followed at an even pace, so steps chain smoothly. (An `easing` key left
+      // undefined would replace the library's default with nothing.)
+      ...(switched ? {} : { easing: (t: number) => t }),
+    })
+  }, [map, cameraMode, cameraKey, meLat, meLng, meHeading, frame])
+
+  // While following, the heading turns the map: the fingers only zoom and tilt it. A pan lets it go.
+  useEffect(() => {
+    if (!map || mini || !camera) {
+      return
+    }
+    const following = cameraMode === 'follow'
+    if (following) {
+      map.touchZoomRotate.disableRotation()
+      map.dragRotate.disable()
+    } else {
+      map.touchZoomRotate.enableRotation()
+      map.dragRotate.enable()
+    }
+    type Gesture = { originalEvent?: Event }
+    const fingers = (event: Gesture) => (typeof TouchEvent !== 'undefined' && event.originalEvent instanceof TouchEvent ? event.originalEvent.touches.length : 1)
+    const onDragStart = (event: Gesture) => {
+      // Two fingers zoom: the camera keeps following. One finger (or the mouse) moves the map away.
+      if (event.originalEvent && following && fingers(event) < 2) {
+        latest.current.onCameraFree?.()
+      }
+    }
+    const onMoveStart = (event: Gesture) => {
+      if (event.originalEvent) gesture.current = true
+    }
+    const onMoveEnd = () => {
+      gesture.current = false
+    }
+    const onZoomEnd = (event: Gesture) => {
+      if (event.originalEvent && following) followZoom.current = map.getZoom()
+    }
+    const onPitchEnd = (event: Gesture) => {
+      if (event.originalEvent && following) followPitch.current = map.getPitch()
+    }
+    map.on('dragstart', onDragStart)
+    map.on('movestart', onMoveStart)
+    map.on('moveend', onMoveEnd)
+    map.on('zoomend', onZoomEnd)
+    map.on('pitchend', onPitchEnd)
+    return () => {
+      map.off('dragstart', onDragStart)
+      map.off('movestart', onMoveStart)
+      map.off('moveend', onMoveEnd)
+      map.off('zoomend', onZoomEnd)
+      map.off('pitchend', onPitchEnd)
+    }
+  }, [map, mini, camera, cameraMode])
+
+  // The route's dashes flow towards the target. Changed in place, a few times a second: nothing re-renders.
+  const routeShown = !mini && routeToLat !== undefined
+  useEffect(() => {
+    if (!map || !routeShown || reducedMotion()) {
+      return
+    }
+    let step = 0
+    const timer = window.setInterval(() => {
+      if (document.hidden || !map.getLayer('route-line')) {
+        return
+      }
+      step = (step + 1) % ROUTE_DASH_STEPS.length
+      map.setPaintProperty('route-line', 'line-dasharray', ROUTE_DASH_STEPS[step])
+    }, 80)
+    return () => window.clearInterval(timer)
+  }, [map, routeShown])
 
   // The corner map keeps the participant in the middle; without a position it shows the whole festival.
   useEffect(() => {
@@ -509,6 +641,15 @@ export default function PlayMap({
                 position={corner}
               />
             ))}
+          {/* A ring lying on the ground under the selected resource, pulsing: where to go. */}
+          {!mini && selected && (
+            <MapMarker anchor="center" flat key={`ring-${selected.id}`} layer={2} map={map} position={selected.position}>
+              <span aria-hidden className="bf-target-ring">
+                <span />
+                <span />
+              </span>
+            </MapMarker>
+          )}
           {spawns.map((spawn) => (
             <MapMarker anchor="bottom" key={spawn.id} layer={spawn.id === selectedId ? 4 : 3} map={map} position={spawn.position}>
               {mini ? (
