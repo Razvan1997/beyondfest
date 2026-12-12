@@ -5,6 +5,8 @@ import { DoubleSide, type Group, Matrix4, type MeshBasicMaterial, Ray, Shape, Sp
 import { AssetModel, type AssetSize, COLORS, getAssetInfo, LightBeam, ModelLights, NPC_SIZE } from '@/play/models'
 import type { LatLng } from '@/shared/world'
 import { offsetMeters, VIEW_VERTICAL_DEGREES } from './geo'
+import { DepthOcclusion, sessionInitWithDepth } from './occlusion'
+import { forgetOcclusion, OCCLUSION_WANTED } from './occlusionState'
 import { floorDistance, NEAR_ENTER_METERS, nextNear, nextRevealed, type Reach, REVEAL_METERS, worthTelling } from './reach'
 import { XR_EMULATED } from './useArSupport'
 
@@ -25,11 +27,15 @@ if (XR_EMULATED) Object.defineProperty(navigator, 'xr', { value: undefined, conf
 // The AR session of the floor mode. Real WebXR only: the desktop emulator stays off (except `?xr-emulate`
 // in development, labelled on screen), so a browser without AR is never shown as having it. Same session set-up as the AR test page (hit-test and
 // dom-overlay optional, everything a phone does not have switched off).
-const store = createXRStore({
+// Our own overlay root, so the session request can name it; with occlusion on (see occlusion.tsx) the request
+// also asks for depth, optional: a phone without it starts AR as before.
+const overlayRoot = typeof document === 'undefined' ? undefined : document.createElement('div')
+const xrOptions: NonNullable<Parameters<typeof createXRStore>[0]> = {
+  domOverlay: overlayRoot ?? true,
+  customSessionInit: OCCLUSION_WANTED && !XR_EMULATED && overlayRoot ? sessionInitWithDepth(overlayRoot) : undefined,
   emulate: XR_EMULATED ? { type: 'metaQuest3', inject: true, syntheticEnvironment: 'living_room' } : false,
   offerSession: false,
   hitTest: true,
-  domOverlay: true,
   anchors: false,
   handTracking: false,
   layers: false,
@@ -40,7 +46,22 @@ const store = createXRStore({
   hand: false,
   gaze: false,
   transientPointer: false,
-})
+}
+const store = createXRStore(xrOptions)
+
+/** Starts AR. If the phone refuses the request because of depth, the same AR again without it (and not asked again in this tab). */
+async function enterAr() {
+  try {
+    return await store.enterAR()
+  } catch (reason) {
+    const refusedForDepth = reason instanceof Error && (reason.name === 'TypeError' || reason.name === 'NotSupportedError')
+    if (!xrOptions.customSessionInit || !refusedForDepth) throw reason
+    // The store reads its options when AR starts, so dropping the request here is enough.
+    xrOptions.customSessionInit = undefined
+    forgetOcclusion()
+    return store.enterAR()
+  }
+}
 
 // Development emulator only, never in a build. Its control panel draws with another copy of three.js
 // and throws on every frame before the page's own frame runs, so the panel is left out; a test script
@@ -293,9 +314,10 @@ function FloorArrow({ target, reducedMotion }: { target: Vector3; reducedMotion:
 
   return (
     <group ref={group}>
+      {/* A guide, not a thing in the world: never hidden by the occlusion (no depth test). */}
       <mesh renderOrder={2} rotation-x={-Math.PI / 2}>
         <shapeGeometry args={[ARROW_SHAPE]} />
-        <meshBasicMaterial color={RING_NEAR} depthWrite={false} opacity={0.9} ref={paint} side={DoubleSide} transparent />
+        <meshBasicMaterial color={RING_NEAR} depthTest={false} depthWrite={false} opacity={0.9} ref={paint} side={DoubleSide} transparent />
       </mesh>
     </group>
   )
@@ -362,6 +384,9 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
 
   // What the screen was last told, so React hears only about flips and 0.2 m steps.
   const shown = useRef<Reach | null>(null)
+  // The object's middle while it is drawn, for the occlusion check ("something is in front of it").
+  const middle = useRef<Vector3 | null>(null)
+  const middlePoint = useRef(new Vector3())
 
   const tellReach = useRef(onReach)
   useEffect(() => {
@@ -380,11 +405,15 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
   // foot, on the floor plane. A few multiplications; React is told only when the answer changes.
   useFrame(() => {
     const object = live.current.placed
-    if (!object) return
+    if (!object) {
+      middle.current = null
+      return
+    }
     camera.getWorldPosition(viewerPoint)
     const distance = floorDistance(viewerPoint, object.position)
     const near = nextNear(distance, shown.current?.near ?? false)
     const reach = { distance, near, revealed: nextRevealed(distance, shown.current?.revealed ?? false) }
+    middle.current = reach.revealed ? middlePoint.current.copy(object.position).setY(object.position.y + live.current.size.height / 2) : null
     if (worthTelling(reach, shown.current)) {
       if (reach.revealed !== shown.current?.revealed) setRevealed(reach.revealed)
       if (near !== shown.current?.near) {
@@ -498,6 +527,7 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
         </group>
       )}
       {placed && !revealed && <FloorArrow reducedMotion={reducedMotion} target={placed.position} />}
+      {OCCLUSION_WANTED && <DepthOcclusion target={middle} />}
     </>
   )
 }
@@ -570,7 +600,7 @@ function ObjectStage({
   useEffect(() => {
     if (!onFloorApi) return
     onFloorApi({
-      enter: () => store.enterAR(),
+      enter: () => enterAr(),
       exit: () => void store.getState().session?.end(),
       overlayRoot: store.getState().domOverlayRoot ?? null,
     })

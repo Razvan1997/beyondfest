@@ -28,6 +28,7 @@ import {
 import { bigDistance, useApproachCues, type Cue } from './approach'
 import { AvatarBadge, glass, MiniMapButton, MiniMapSketch, NoteChip, PodiumIcon, RoundButton, TokenBadge } from './Hud'
 import type { FloorApi, FloorPhase, GeoAim } from './ObjectStage'
+import { useOcclusion } from './occlusionState'
 import { formatNear, gateAllows, gateLine, REVEAL_LEAVE_METERS, REVEAL_METERS, revealLimit, type CloseGate, type Reach } from './reach'
 import { useArSupport, XR_EMULATED } from './useArSupport'
 import { useCamera, type CameraState } from './useCamera'
@@ -642,6 +643,7 @@ type FloorHudProps = {
  * because the session is a short moment for one object. Here the object does stay on the floor.
  */
 function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
+  const occlusion = useOcclusion()
   const npc = spawn?.kind === 'Npc'
   // Further than 5 m by GPS: once on the floor it is not drawn yet, an arrow shows the way first.
   const farStart = gpsDistance !== null && gpsDistance > REVEAL_METERS
@@ -672,7 +674,9 @@ function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase
           : `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
         : reach && !reach.revealed
           ? `Urmează săgeata de pe podea: ${formatNear(reach.distance, 'up')}. ${npc ? 'Personajul apare' : 'Obiectul apare'} de la ${REVEAL_METERS} m.`
-          : !reach?.near
+          : reach && occlusion.objectHidden
+            ? `${npc ? 'Personajul e' : 'Obiectul e'} în spatele a ceva real: fă un pas în lateral sau ocolește.`
+            : !reach?.near
             ? `Mergi spre ${npc ? 'personaj' : 'obiect'}${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}. ${npc ? 'Vorbești' : 'Îl deschizi'} de la 2 m.`
             : !gpsInRadius && spawn
               ? `Ai ajuns în AR. GPS-ul te arată la ${gpsDistance === null ? 'distanță' : formatDistance(gpsDistance)}; ${npc ? 'vorbești' : 'se deschide'} în raza de ${spawn.radiusMeters} m.`
@@ -692,6 +696,8 @@ function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase
                   ? 'AR · personajul stă pe podea'
                   : 'AR · obiectul stă pe podea'}
             </NoteChip>
+            {occlusion.status === 'on' && <NoteChip>Ocluzie: lucrurile reale îl pot ascunde</NoteChip>}
+            {occlusion.status === 'unsupported' && <NoteChip>Fără ocluzie pe acest telefon</NoteChip>}
             {auto && <NoteChip>{ahead ? 'Distanța din GPS · pus în fața ta' : 'Loc estimat din GPS + busolă (câțiva metri)'}</NoteChip>}
             {demoOn && <NoteChip>Locație demo</NoteChip>}
             {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
