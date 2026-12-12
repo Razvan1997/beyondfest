@@ -1,0 +1,128 @@
+/* The light beams of the camera screen: a column of light rising from where a target stands. */
+
+.bf-beam {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease-out;
+    will-change: transform, opacity;
+}
+
+/* The column: bright core, soft transparent edges, fading out towards the sky. */
+.bf-beam__column,
+.bf-beam__glow {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 125vh;
+    transform: translateX(-50%);
+    overflow: hidden;
+    mix-blend-mode: screen;
+    mask-image: linear-gradient(0deg, #000 0%, rgb(0 0 0 / 0.75) 35%, transparent 100%);
+}
+
+.bf-beam__column {
+    width: var(--beam-width);
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--beam) 30%, transparent) 26%,
+        color-mix(in srgb, var(--beam) 85%, transparent) 44%,
+        rgb(255 255 255 / 0.95) 50%,
+        color-mix(in srgb, var(--beam) 85%, transparent) 56%,
+        color-mix(in srgb, var(--beam) 30%, transparent) 74%,
+        transparent 100%
+    );
+}
+
+/* The outer glow: three times as wide, faint. */
+.bf-beam__glow {
+    width: calc(var(--beam-width) * 3);
+    background: radial-gradient(ellipse 50% 100% at 50% 100%, color-mix(in srgb, var(--beam) 32%, transparent) 0%, transparent 70%);
+}
+
+/* A slow shimmer rising up the column; moved by transform only, so it costs no repaint. */
+.bf-beam__shimmer {
+    position: absolute;
+    inset: 0 0 -120px;
+    background: repeating-linear-gradient(
+        0deg,
+        rgb(255 255 255 / 0) 0,
+        rgb(255 255 255 / 0) 34px,
+        rgb(255 255 255 / 0.4) 56px,
+        rgb(255 255 255 / 0) 78px,
+        rgb(255 255 255 / 0) 120px
+    );
+    /* Brightest in the core, gone at the edges, like the column itself. */
+    mask-image: linear-gradient(90deg, transparent 15%, #000 45%, #000 55%, transparent 85%);
+    animation: bf-beam-rise 2.6s linear infinite;
+}
+
+@keyframes bf-beam-rise {
+    from {
+        transform: translateY(0);
+    }
+
+    to {
+        transform: translateY(-120px);
+    }
+}
+
+/* The base: a soft ellipse on the ground, breathing. */
+.bf-beam__base {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--beam-width) * 2.4);
+    height: calc(var(--beam-width) * 0.7);
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--beam) 75%, transparent) 0%, color-mix(in srgb, var(--beam) 25%, transparent) 45%, transparent 72%);
+    transform: translate(-50%, -50%);
+    animation: bf-beam-base 1.9s ease-in-out infinite;
+}
+
+@keyframes bf-beam-base {
+    0%,
+    100% {
+        transform: translate(-50%, -50%) scale(0.85);
+        opacity: 0.75;
+    }
+
+    50% {
+        transform: translate(-50%, -50%) scale(1.12);
+        opacity: 1;
+    }
+}
+
+/* The target's picture stands on the base; its name and distance sit just under it. */
+.bf-beam__picture {
+    position: absolute;
+    bottom: 4px;
+    left: 0;
+    transform: translateX(-50%);
+}
+
+.bf-beam__label {
+    position: absolute;
+    top: calc(var(--beam-width) * 0.35 + 6px);
+    left: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bf-beam__shimmer {
+        display: none;
+        animation: none;
+    }
+
+    .bf-beam__base {
+        animation: none;
+    }
+
+    .bf-beam {
+        transition: none;
+    }
+}
