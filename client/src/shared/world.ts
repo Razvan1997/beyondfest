@@ -100,6 +100,17 @@ export type WorldMapProps = {
   framePadding?: { top: number; bottom: number; left: number; right: number }
   /** Change it to bring the camera back to the participant, or to the whole festival. */
   recenterKey?: number
+  /**
+   * Participant: how the camera moves. `follow` keeps the participant in view, turned to where the
+   * phone faces (north up without a compass) and tilted like a navigation app; `overview` frames
+   * the whole festival; `free` leaves the camera where the finger put it. Changing `key` repeats
+   * the move (the same button pressed again). Left out, the map frames the festival once, as before.
+   */
+  camera?: { mode: 'follow' | 'overview' | 'free'; key: number }
+  /** Participant: the finger moved the map while it was following, so it no longer follows. */
+  onCameraFree?: () => void
+  /** Participant: the straight line drawn from the participant to the target they are guided to. */
+  route?: { from: LatLng; to: LatLng } | null
   /** Called once when this map cannot be shown, so the parent switches to the simple one. */
   onUnavailable?: () => void
   /**
