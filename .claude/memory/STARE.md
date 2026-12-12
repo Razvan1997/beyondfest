@@ -64,7 +64,7 @@ Scripturile citesc parola de organizator din user-secrets și nu o afișează. *
 
 ## Decizii în vigoare
 
-- **15:12 (owner, `/motion`, altă sesiune):** un singur film „wow” de maximum 30 s (16:9, 1080p60), scenariul A „Cufărul uitat”, muzică compusă în cod, pe drumul A (motorul RGScreens `world-launch`, în worktree-ul `../RGScreens-beyondfest`, branch `beyondfest-pitch`); sursele se copiază în `pitch/film-source/`. Îl face `bf-motion-designer`.
+- **15:12 (owner, `/motion`, altă sesiune):** un singur film „wow” de maximum 30 s (16:9, 1080p60), scenariul A „Cufărul uitat”, muzică compusă în cod, pe drumul A (motorul RGScreens `world-launch`, în worktree-ul `../RGScreens-beyondfest`, branch `beyondfest-pitch`); sursele se copiază în `pitch/film-source/`. Îl face `bf-motion-designer`. **15:30 (owner):** filmul arată ideea și scopul **din perspectiva festivalierului**: doar ecranele participantului, fără consola organizatorului, Game Master sau metrici. Cufărul uitat e salvat de o misiune primită de festivalier pe telefon. **15:40 (owner):** fără filmare de pe telefon (scrcpy). Momentele AR sunt **animate**: scenă de festival ilustrată + modelele 3D reale ale aplicației + HUD-ul real din capturile `/play`, cu eticheta „Illustration · real app screens & 3D models” pe scenele compuse.
 - **~14:50 (owner): misiunile personajelor dintr-un catalog.** Organizatorul doar alege tipul și parametrii: prezență, pași, colecție, serie de dueluri. **Fiecare misiune are „Câștigători: primii N”** (1–20; N × recompensă ≤ 500), pentru că la un concert sunt mulți oameni și organizatorul nu vrea să dea multe premii.
   - Pașii se estimează pe server din distanța GPS: fără pedometru, fără istoric de poziții.
   - Turul zonelor și Întrebarea personajului au fost propuse, dar nu sunt alese.
@@ -76,7 +76,7 @@ Scripturile citesc parola de organizator din user-secrets și nu o afișează. *
   - Festivalul e la Halo Events Center.
   - Commit-urile se împing pe `main`.
   - Partea de organizator e complet responsive (Android și iPhone 13).
-- **De decis de owner, întrebat de două ori, fără răspuns:** trecem în `CLAUDE.md` (invariantul 9) și în `docs/analiza/10` că obiectele pot fi miză la duel? Codul o face deja; regula scrisă spune încă opusul.
+- **15:40 (owner): premiile pot fi miză la duel.** Trecut în `CLAUDE.md` (invariantul 9), doc 10, doc 03, doc 05 și PLAN (`224ea04`): doar un premiu neridicat și neblocat în alt duel sau la stand; câștigătorul îl primește o singură dată.
 - **11:21 (owner):** parola de organizator e una simplă, de demo (în user-secrets). Înainte de release trebuie una mai lungă.
 - **10:55 (Claude, cu `bf-architect` și `bf-contract-guardian`):** `ApiError {code, message, suggestions}`, rutele întorc 200, fără migrații, mesaje SignalR fără date.
 
