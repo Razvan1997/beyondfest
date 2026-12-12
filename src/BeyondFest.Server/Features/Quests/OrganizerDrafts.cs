@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Ai;
+using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,9 @@ public enum DraftSource
 /// <c>Kind</c> <c>Collect</c>: collect <c>Count</c> of <c>ResourceKey</c> in the zone; where exactly the
 /// objects go is chosen by the server. <c>Attend</c>: stay <c>Count</c> minutes in the zone.
 /// <c>Steps</c>: walk about <c>Count</c> steps in the festival; without a zone, the character's own zone is used.
+/// <c>DuelStreak</c>: win <c>Count</c> duels in a row, against different opponents when
+/// <c>DifferentOpponents</c>, and only against the participants named in <c>OnlyAgainst</c> (nicknames)
+/// when it is not empty; without a zone, the character's own zone is used.
 /// <c>MaxWinners</c>: only the first this many participants who finish it are rewarded.
 /// The window is either given in minutes from now, counted on the server's clock, or as two moments
 /// (<c>StartsUtc</c> and <c>EndsUtc</c>, both or neither), for "between 22:00 and 00:00".
@@ -42,7 +46,9 @@ public sealed record WriteDraftRequest(
     ObjectiveKind Kind = ObjectiveKind.Collect,
     DateTime? StartsUtc = null,
     DateTime? EndsUtc = null,
-    int MaxWinners = DraftReward.DefaultWinners);
+    int MaxWinners = DraftReward.DefaultWinners,
+    bool DifferentOpponents = true,
+    IReadOnlyList<string>? OnlyAgainst = null);
 
 /// <summary>
 /// The second source of quest drafts, next to the prepared scenarios: the organizer's own form.
@@ -109,15 +115,35 @@ public static partial class OrganizerDrafts
         // The keys as they are stored: the zone looked up and the zone written are the same one.
         var npcKey = request.NpcKey?.Trim() ?? string.Empty;
         var zoneKey = request.ZoneKey?.Trim() ?? string.Empty;
-        if (request.Kind == ObjectiveKind.Steps && zoneKey.Length == 0)
+        if (request.Kind is ObjectiveKind.Steps or ObjectiveKind.DuelStreak && zoneKey.Length == 0)
         {
-            // Steps count anywhere in the festival; the quest still belongs to where its character stands.
+            // Steps and duels count anywhere in the festival; the quest still belongs to where its character stands.
             var npcZoneId = await db.Spawns.AsNoTracking()
                 .Where(s => s.FestivalId == festival.Id && s.Status == SpawnStatus.Published && s.ResourceKey == npcKey)
                 .OrderBy(s => s.PublishedUtc).ThenBy(s => s.CreatedUtc)
                 .Select(s => s.ZoneId)
                 .FirstOrDefaultAsync(cancellation);
             zoneKey = festival.Zones.FirstOrDefault(candidate => candidate.Id == npcZoneId)?.Key ?? string.Empty;
+        }
+
+        // The participants a duel streak counts against, named by nickname as the organizer knows them.
+        List<Guid>? onlyAgainst = null;
+        if (request.Kind == ObjectiveKind.DuelStreak && request.OnlyAgainst is { Count: > 0 } nicknames)
+        {
+            var wanted = nicknames.Select(name => name.Trim()).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var normalized = wanted.Select(Nicknames.Normalize).ToList();
+            var found = await db.Players.AsNoTracking()
+                .Where(p => p.FestivalId == festival.Id && normalized.Contains(p.NormalizedNickname))
+                .Select(p => new { p.Id, p.NormalizedNickname })
+                .ToListAsync(cancellation);
+            var missing = wanted.Where(name => found.All(p => p.NormalizedNickname != Nicknames.Normalize(name))).ToList();
+            if (missing.Count > 0)
+            {
+                return TypedResults.UnprocessableEntity(ApiError.Of(
+                    ApiErrorCode.DraftInvalid, $"Nu există la festival: {string.Join(", ", missing)}."));
+            }
+
+            onlyAgainst = found.Select(p => p.Id).ToList();
         }
 
         var zone = festival.Zones.FirstOrDefault(candidate => candidate.Key == zoneKey);
@@ -148,7 +174,9 @@ public static partial class OrganizerDrafts
                 collect ? request.ResourceKey?.Trim() ?? string.Empty : string.Empty,
                 request.Count,
                 zoneKey,
-                positions),
+                positions,
+                request.DifferentOpponents,
+                onlyAgainst),
             new DraftWindow(starts, ends),
             new DraftReward(
                 request.RewardTokens,

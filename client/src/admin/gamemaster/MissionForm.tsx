@@ -76,6 +76,9 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
   const [count, setCount] = useState(2)
   const [minutes, setMinutes] = useState(5)
   const [steps, setSteps] = useState(500)
+  const [streak, setStreak] = useState(3)
+  const [different, setDifferent] = useState(true)
+  const [onlyText, setOnlyText] = useState('')
   const [timing, setTiming] = useState<'soon' | 'hours'>('soon')
   const [startsIn, setStartsIn] = useState(0)
   const [duration, setDuration] = useState(60)
@@ -112,14 +115,20 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
   const windowFrom = timing === 'hours' ? pickedFrom : festivalHour(soonStart, timeZone)
   const windowTo = timing === 'hours' ? pickedTo : festivalHour(soonEnd, timeZone)
 
-  const kindCount = kind === 'Collect' ? count : kind === 'Attend' ? minutes : steps
+  const kindCount = kind === 'Collect' ? count : kind === 'Attend' ? minutes : kind === 'Steps' ? steps : streak
+  // "Ana, Mihai": the only participants whose duels count, by nickname. The server checks they exist.
+  const onlyAgainst = onlyText
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
   const definition = MISSION_KINDS.find((entry) => entry.kind === kind) ?? MISSION_KINDS[0]
   const words = {
-    zone: (kind === 'Steps' ? npcZone?.name : zone?.name) ?? 'festival',
+    zone: (kind === 'Steps' || kind === 'DuelStreak' ? npcZone?.name : zone?.name) ?? 'festival',
     count: kindCount,
     resource: resource?.name ?? 'obiecte',
     from: windowFrom,
     to: windowTo,
+    different,
   }
   // The texts follow the choices until the organizer writes their own.
   const shownTitle = (title ?? definition.title(words)).slice(0, rules.maxTitleLength)
@@ -128,7 +137,7 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
   const changed = () => {
     if (write.isError) write.reset()
   }
-  const needsZone = kind !== 'Steps'
+  const needsZone = kind === 'Collect' || kind === 'Attend'
   const ready =
     shownTitle.trim() !== '' &&
     shownLine.trim() !== '' &&
@@ -158,6 +167,8 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
         rewardPrizeKey: prizeKey || null,
         kind,
         maxWinners: winners,
+        differentOpponents: different,
+        onlyAgainst: kind === 'DuelStreak' && onlyAgainst.length > 0 ? onlyAgainst : null,
       },
       { onSuccess: (draft) => onCreated(draft.id) },
     )
@@ -214,7 +225,7 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
 
       <fieldset className="flex min-w-0 flex-col gap-1.5">
         <legend className={`${eyebrow} mb-1.5`}>Ce trebuie să facă festivalierul</legend>
-        <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2">
           {MISSION_KINDS.map((entry) => (
             <button
               aria-pressed={entry.kind === kind}
@@ -313,6 +324,65 @@ export default function MissionForm({ world, rules, nowUtc, offered, npcKey: fix
             wide
           />
         </Field>
+      )}
+
+      {kind === 'DuelStreak' && (
+        <>
+          <Field
+            hint="Contează doar duelurile terminate după ce acceptă misiunea. Un duel pierdut sau egal o ia de la 0; unul refuzat sau anulat nu schimbă nimic."
+            htmlFor={`${id}-streak`}
+            label="Victorii la rând"
+          >
+            <Stepper
+              id={`${id}-streak`}
+              max={rules.maxStreak}
+              min={rules.minStreak}
+              onChange={(value) => {
+                setStreak(value)
+                changed()
+              }}
+              step={1}
+              unit="victorii"
+              value={streak}
+            />
+          </Field>
+          <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3.5 py-2">
+            <input
+              checked={different}
+              className="size-5 shrink-0 accent-primary"
+              onChange={(event) => {
+                setDifferent(event.target.checked)
+                changed()
+              }}
+              type="checkbox"
+            />
+            <span className="text-[15px] leading-snug">
+              <span className="font-bold">Cu adversari diferiți</span>
+              <span className="block text-[12px] text-muted-foreground">Aceeași persoană învinsă de două ori se numără o dată.</span>
+            </span>
+          </label>
+          <Field hint="Opțional. Pseudonimele, despărțite prin virgulă. Gol: contează duelurile cu oricine." htmlFor={`${id}-only`} label="Doar contra acestor festivalieri">
+            <input
+              autoCapitalize="off"
+              autoComplete="off"
+              className={field}
+              enterKeyHint="done"
+              id={`${id}-only`}
+              onChange={(event) => {
+                setOnlyText(event.target.value)
+                changed()
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  event.currentTarget.blur()
+                }
+              }}
+              placeholder="De exemplu: Ana, Mihai, Ioana"
+              value={onlyText}
+            />
+          </Field>
+        </>
       )}
 
       {needsZone && (

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { AdminSpawn } from '@/shared/world'
+import { festivalHour, type AdminSpawn } from '@/shared/world'
 import { DraftCard } from './GameMasterPanel'
 import { useAdminWorld, useGameMaster, type GameMaster, type PublishedQuest } from './gamemaster'
 import MissionForm from './MissionForm'
@@ -8,8 +8,9 @@ import { objectiveSummary } from './missionKinds'
 
 const eyebrow = 'text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase'
 
-function clock(isoUtc: string): string {
-  return new Date(isoUtc).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
+/** On the festival's clock, the one the organizer picked the hours on. */
+function clock(isoUtc: string, timeZoneId: string): string {
+  return festivalHour(isoUtc, timeZoneId)
 }
 
 /** The quests a character offers now or will offer: published and not over yet. */
@@ -23,6 +24,8 @@ function offeredNow(state: GameMaster): PublishedQuest[] {
  */
 export function NpcMission({ spawn }: { spawn: AdminSpawn }) {
   const state = useGameMaster()
+  const world = useAdminWorld()
+  const zone = world.data?.festival.timeZoneId ?? 'Europe/Bucharest'
   const [open, setOpen] = useState(false)
   if (spawn.kind !== 'Npc') return null
 
@@ -44,9 +47,9 @@ export function NpcMission({ spawn }: { spawn: AdminSpawn }) {
           </p>
           <p className={current.isOpen ? 'text-sm font-semibold text-ok' : 'text-sm font-semibold text-muted-foreground'}>
             {current.isOpen
-              ? `Deschisă până la ${clock(current.endsUtc)}`
+              ? `Deschisă până la ${clock(current.endsUtc, zone)}`
               : Date.parse(current.startsUtc) > now
-                ? `Programată ${clock(current.startsUtc)} – ${clock(current.endsUtc)}`
+                ? `Programată ${clock(current.startsUtc, zone)} – ${clock(current.endsUtc, zone)}`
                 : 'Încheiată'}
           </p>
           <p className="font-mono text-[13px] tabular-nums">

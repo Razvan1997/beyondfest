@@ -52,7 +52,10 @@ public sealed record QuestView(
     DateTime? CompletedUtc,
     IReadOnlyList<Guid> TargetSpawnIds,
     int MaxWinners,
-    int PlacesLeft);
+    int PlacesLeft,
+    bool DifferentOpponents,
+    IReadOnlyList<string> OnlyAgainst,
+    string? ProgressNote);
 
 /// <summary>Whether a participant may collect a placed resource, as far as quests are concerned.</summary>
 public enum QuestGate
@@ -223,6 +226,20 @@ public static class QuestProgress
         var walked = await db.QuestStepCounts.AsNoTracking()
             .Where(c => c.PlayerId == playerId && questIds.Contains(c.QuestId))
             .ToDictionaryAsync(c => c.QuestId, c => c.Meters, cancellation);
+        var streaks = await db.QuestStreaks.AsNoTracking()
+            .Where(s => s.PlayerId == playerId && questIds.Contains(s.QuestId))
+            .ToDictionaryAsync(s => s.QuestId, cancellation);
+
+        // The nicknames a duel streak names: the participants it counts against, and the last opponent.
+        var namedIds = quests.Where(q => q.OnlyAgainstJson != null)
+            .SelectMany(q => JsonSerializer.Deserialize<List<Guid>>(q.OnlyAgainstJson!) ?? [])
+            .Concat(streaks.Values.Where(s => s.LastOpponentId != null).Select(s => s.LastOpponentId!.Value))
+            .Distinct()
+            .ToList();
+        var nicknames = namedIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Players.AsNoTracking().Where(p => namedIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Nickname, cancellation);
+
         var winners = await db.QuestCompletions.AsNoTracking()
             .Where(c => questIds.Contains(c.QuestId))
             .GroupBy(c => c.QuestId)
@@ -248,6 +265,7 @@ public static class QuestProgress
             {
                 ObjectiveKind.Attend => (int)(presence?.Stay(quest.Id, playerId, now).TotalMinutes ?? 0),
                 ObjectiveKind.Steps => StepTracker.StepsFor(walked.GetValueOrDefault(quest.Id)),
+                ObjectiveKind.DuelStreak => streaks.GetValueOrDefault(quest.Id)?.Wins ?? 0,
                 _ => collected.GetValueOrDefault(quest.Id),
             }, quest.TargetCount),
             quest.ZoneId,
@@ -263,7 +281,30 @@ public static class QuestProgress
             completed.TryGetValue(quest.Id, out var completedUtc) ? completedUtc : null,
             targets[quest.Id].ToList(),
             quest.MaxWinners,
-            Math.Max(0, quest.MaxWinners - winners.GetValueOrDefault(quest.Id)))).ToList();
+            Math.Max(0, quest.MaxWinners - winners.GetValueOrDefault(quest.Id)),
+            quest.DifferentOpponents,
+            quest.OnlyAgainstJson is { } only
+                ? (JsonSerializer.Deserialize<List<Guid>>(only) ?? []).Select(id => nicknames.GetValueOrDefault(id) ?? "?").ToList()
+                : [],
+            completed.ContainsKey(quest.Id) ? null : StreakNote(streaks.GetValueOrDefault(quest.Id), nicknames))).ToList();
+    }
+
+    /// <summary>One short line on why a duel streak last went back to zero or did not move, or null.</summary>
+    private static string? StreakNote(QuestStreak? streak, IReadOnlyDictionary<Guid, string> nicknames)
+    {
+        if (streak is null || streak.LastBreak == StreakBreak.None)
+        {
+            return null;
+        }
+
+        var who = streak.LastOpponentId is { } id && nicknames.TryGetValue(id, out var name) ? name : "adversar";
+        return streak.LastBreak switch
+        {
+            StreakBreak.Lost => $"Ai pierdut duelul cu {who}: seria a luat-o de la 0.",
+            StreakBreak.Draw => $"Egal cu {who}: seria a luat-o de la 0.",
+            StreakBreak.SameOpponent => $"Victoria cu {who} nu se mai numără: îți trebuie adversari diferiți.",
+            _ => null,
+        };
     }
 
     public static QuestPrizeView? ToPrizeView(string? prizeKey) =>

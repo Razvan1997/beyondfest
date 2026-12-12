@@ -5,7 +5,7 @@ import type { MapSpawn, PlayerPosition } from '@/shared/world'
 import './quests.css'
 import { QuestKindNote } from './QuestKindNote'
 import { QuestPips, QuestProgress, QuestReward, QuestSeal, TimeLeft } from './QuestParts'
-import { nextTargetId, objectiveText, questBadge, timeLeftText, useQuests, useServerNow, type Quest } from './quests'
+import { nextTargetId, objectiveText, questBadge, timeLeftText, useFestivalTimeZone, useQuests, useServerNow, type Quest } from './quests'
 
 /**
  * The round quest button of the camera screen. Its pill shows how far the running mission is;
@@ -105,6 +105,7 @@ export function QuestSheet({ spawns, position, onGuide, onClose }: QuestSheetPro
 const rowButton = 'flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-bold'
 
 function QuestRow({ quest, next, now, onGo }: { quest: Quest; next: string | null; now: number; onGo: (spawnId: string) => void }) {
+  const zone = useFestivalTimeZone()
   if (quest.state === 'Completed') {
     return (
       <article className="flex items-center gap-3 rounded-2xl border border-wealth/30 bg-surface-2 p-3">
@@ -132,7 +133,7 @@ function QuestRow({ quest, next, now, onGo }: { quest: Quest; next: string | nul
         </p>
         <TimeLeft text={timeLeftText(quest.endsUtc, now)} />
       </div>
-      <p className="text-sm">{objectiveText(quest)}</p>
+      <p className="text-sm">{objectiveText(quest, zone)}</p>
       <QuestKindNote quest={quest} />
       {running ? (
         <div className="flex items-center gap-3">

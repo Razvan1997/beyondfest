@@ -7,7 +7,17 @@ import './quests.css'
 import { QuestKindNote } from './QuestKindNote'
 import { placesGone } from './questKinds'
 import { QuestPips, QuestProgress, QuestReward, QuestSeal, TimeLeft } from './QuestParts'
-import { nextTargetId, objectiveText, questOf, timeLeftText, useAcceptQuest, useQuests, useServerNow, type Quest } from './quests'
+import {
+  nextTargetId,
+  objectiveText,
+  questOf,
+  timeLeftText,
+  useAcceptQuest,
+  useFestivalTimeZone,
+  useQuests,
+  useServerNow,
+  type Quest,
+} from './quests'
 
 /**
  * How long "mission accepted" stays in view before the camera starts guiding to the first object,
@@ -37,6 +47,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
   const quests = useQuests()
   const accept = useAcceptQuest()
   const now = useServerNow()
+  const zone = useFestivalTimeZone()
   const [guideTo, setGuideTo] = useState<string | null>(null)
   const [justAccepted, setJustAccepted] = useState<string | null>(null)
   // The mission whose card the participant asked to see, after reading what the character says.
@@ -109,7 +120,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
             </div>
             {quest.objectiveKind === 'Collect' && <QuestPips collected={quest.collected} targetCount={quest.targetCount} />}
           </div>
-          <p className="text-sm text-muted-foreground">{objectiveText(quest)}</p>
+          <p className="text-sm text-muted-foreground">{objectiveText(quest, zone)}</p>
           <QuestKindNote demoLocation={location.position?.isDemo} quest={quest} />
         </div>
         {next && (
@@ -146,7 +157,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
     return (
       <div className="bf-quest-card flex flex-col gap-1.5">
         <MissionHead label="Misiune" now={now} quest={quest} />
-        <p className="text-sm">{objectiveText(quest)}</p>
+        <p className="text-sm">{objectiveText(quest, zone)}</p>
         <QuestKindNote quest={quest} />
       </div>
     )
@@ -156,7 +167,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
     <div className="flex flex-col gap-2.5">
       <div className="bf-quest-card flex flex-col gap-1.5">
         <MissionHead label="Misiune" now={now} quest={quest} />
-        <p className="text-sm">{objectiveText(quest)}</p>
+        <p className="text-sm">{objectiveText(quest, zone)}</p>
         <QuestKindNote quest={quest} />
         <QuestReward mode="promised" quest={quest} />
       </div>

@@ -1143,7 +1143,7 @@ export interface components {
             message: string;
         };
         /** @enum {unknown} */
-        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock" | "DwellOutOfRange" | "WinnersOutOfRange" | "CostOverBudget" | "StepsOutOfRange";
+        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock" | "DwellOutOfRange" | "WinnersOutOfRange" | "CostOverBudget" | "StepsOutOfRange" | "StreakOutOfRange" | "UnknownOpponent";
         DraftReward: {
             /** Format: int32 */
             tokens: number;
@@ -1671,6 +1671,9 @@ export interface components {
             maxWinners: number;
             /** Format: int32 */
             placesLeft: number;
+            differentOpponents: boolean;
+            onlyAgainst: string[];
+            progressNote: null | string;
         };
         RemoveAnnouncementRequest: {
             /** Format: uuid */
@@ -1854,6 +1857,9 @@ export interface components {
              * @default 10
              */
             maxWinners: number;
+            /** @default true */
+            differentOpponents: boolean;
+            onlyAgainst?: null | string[];
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
