@@ -36,7 +36,7 @@ export default function QuestionsPanel() {
   const tooFew = questions.data !== undefined && questions.data.activeCount < questions.data.minForDuel
 
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 pb-24 md:p-8">
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+6rem)] pl-[max(1rem,env(safe-area-inset-left))] md:p-8">
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-extrabold">Întrebări de duel</h1>
@@ -90,6 +90,7 @@ export default function QuestionsPanel() {
         </div>
         <input
           aria-label="Caută în întrebări"
+          enterKeyHint="search"
           className="h-11 w-full min-w-0 rounded-full border border-border bg-surface-2 px-4 text-[16px] font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary md:flex-1"
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Caută în întrebări"
@@ -209,7 +210,7 @@ function QuestionCard({ question, onEdit }: { question: Question; onEdit: () => 
             </button>
             {question.sourceUrl && (
               <a
-                className="ml-auto flex h-11 min-w-0 items-center rounded-xl px-2 text-sm font-bold text-primary underline-offset-4 hover:underline"
+                className="ml-auto flex h-11 min-w-0 items-center rounded-xl px-2 text-sm font-bold text-primary underline-offset-4 active:underline"
                 href={question.sourceUrl}
                 rel="noopener noreferrer"
                 target="_blank"
