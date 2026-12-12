@@ -618,6 +618,8 @@ export interface components {
             /** Format: date-time */
             grantedUtc: string;
             pickedUp: boolean;
+            assetKey: string;
+            onHold: boolean;
         };
         PlaceSpawnRequest: {
             resourceKey: string;
@@ -665,6 +667,7 @@ export interface components {
             stock: number;
             /** Format: int32 */
             granted: number;
+            assetKey: string;
         };
         QuestDraftContent: {
             title: string;
@@ -699,6 +702,7 @@ export interface components {
             name: string;
             sponsor: string;
             isDemo: boolean;
+            assetKey: string;
         };
         QuestRules: {
             /** Format: int32 */
