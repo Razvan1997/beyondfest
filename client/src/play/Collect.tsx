@@ -84,7 +84,15 @@ export function ClaimAction({ spawn, location, onClaimed, allowed = true, note }
         data-object-action
         disabled={!inReach || !position || !allowed}
         onClick={() => {
-          if (position) claim.mutate({ spawnId: spawn.id, position }, { onSuccess: (result) => onClaimed(result, spawn) })
+          if (!position) return
+          // The answer reaches the screen even when this button is gone by then: a world reload (someone
+          // took the last opening, the organizer changed something) can drop the chest from the list
+          // before the answer arrives, and a callback given to mutate() would then never run. The
+          // participant must still see the lid open and what they received. A refusal shows above.
+          claim.mutateAsync({ spawnId: spawn.id, position }).then(
+            (result) => onClaimed(result, spawn),
+            () => {},
+          )
         }}
         type="button"
       >
