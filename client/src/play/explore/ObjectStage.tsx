@@ -1,11 +1,11 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR } from '@react-three/xr'
 import { memo, type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
-import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } from 'three'
+import { DoubleSide, type Group, Matrix4, type MeshBasicMaterial, Ray, Shape, Sphere, Vector3 } from 'three'
 import { AssetModel, type AssetSize, COLORS, getAssetInfo, LightBeam, ModelLights, NPC_SIZE } from '@/play/models'
 import type { LatLng } from '@/shared/world'
 import { offsetMeters, VIEW_VERTICAL_DEGREES } from './geo'
-import { floorDistance, NEAR_ENTER_METERS, nextNear, type Reach, worthTelling } from './reach'
+import { floorDistance, NEAR_ENTER_METERS, nextNear, nextRevealed, type Reach, worthTelling } from './reach'
 import { XR_EMULATED } from './useArSupport'
 
 /** Height of the phone above the floor, in metres, for a person holding it up to look at the screen. */
@@ -199,6 +199,7 @@ type FloorSceneProps = {
   aim?: GeoAim
   /** How the scene is turned against the compass, kept for the whole session (a new placement keeps it). */
   align: { current: Align | null }
+  reducedMotion: boolean
   children: ReactNode
 }
 
@@ -243,13 +244,69 @@ function ReachRing({ edge }: { edge: Ref<MeshBasicMaterial> }) {
   )
 }
 
+/** A flat arrow, pointing along +Y of its plane (-Z once laid on the floor): 0.6 m long, drawn 1.4 times that. */
+const ARROW_SHAPE = (() => {
+  const shape = new Shape()
+  shape.moveTo(0, 0.34)
+  shape.lineTo(0.24, 0.06)
+  shape.lineTo(0.085, 0.06)
+  shape.lineTo(0.085, -0.26)
+  shape.lineTo(-0.085, -0.26)
+  shape.lineTo(-0.085, 0.06)
+  shape.lineTo(-0.24, 0.06)
+  shape.closePath()
+  return shape
+})()
+const arrowEye = new Vector3()
+const arrowLook = new Vector3()
+
+/**
+ * Further than 5 m in AR the object is not drawn (owner, 12 Dec): only this arrow, on the floor a
+ * little ahead of the phone (where the middle of the screen meets the floor, 1.3-3 m away), turned
+ * toward where the object stands. It shows the way, not the spot.
+ */
+function FloorArrow({ target, reducedMotion }: { target: Vector3; reducedMotion: boolean }) {
+  const group = useRef<Group>(null)
+  const paint = useRef<MeshBasicMaterial>(null)
+  // The last direction the phone faced on the floor: kept while it points straight down.
+  const facing = useRef(new Vector3(0, 0, -1))
+  const camera = useThree((state) => state.camera)
+
+  useFrame(({ clock }) => {
+    const arrow = group.current
+    if (!arrow) return
+    camera.getWorldPosition(arrowEye)
+    camera.getWorldDirection(arrowLook)
+    const flat = Math.hypot(arrowLook.x, arrowLook.z)
+    if (flat > 0.05) facing.current.set(arrowLook.x / flat, 0, arrowLook.z / flat)
+    // Where the middle of the screen meets the floor; looking level or up, 3 m (still in view then).
+    const drop = arrowEye.y - target.y
+    const ahead = arrowLook.y < -0.15 ? (drop / -arrowLook.y) * flat : 3
+    const meters = Math.max(1.3, Math.min(3, ahead))
+    arrow.position.set(arrowEye.x + facing.current.x * meters, target.y + 0.02, arrowEye.z + facing.current.z * meters)
+    arrow.rotation.y = Math.atan2(-(target.x - arrow.position.x), -(target.z - arrow.position.z))
+    if (paint.current) paint.current.opacity = reducedMotion ? 0.9 : 0.78 + 0.2 * Math.sin(clock.elapsedTime * 3)
+  })
+
+  return (
+    <group ref={group} scale={1.4}>
+      <mesh renderOrder={2} rotation-x={-Math.PI / 2}>
+        <shapeGeometry args={[ARROW_SHAPE]} />
+        <meshBasicMaterial color={RING_NEAR} depthWrite={false} opacity={0.9} ref={paint} side={DoubleSide} transparent />
+      </mesh>
+    </group>
+  )
+}
+
 /**
  * The floor mode's scene: a ring follows the floor the phone points at, a tap puts the object
  * there, and from then on a tap on the object asks to open it. The object stays where it was put
  * while the phone moves, because here the browser tracks the room.
  */
-function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align, children }: FloorSceneProps) {
+function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align, reducedMotion, children }: FloorSceneProps) {
   const reticle = useRef<Group>(null)
+  // Placed, but drawn only from 5 m: until then an arrow on the floor shows the way (see FloorArrow).
+  const [revealed, setRevealed] = useState(false)
   const surfaceFound = useRef(false)
   const [hasSurface, setHasSurface] = useState(false)
   const [placed, setPlaced] = useState<{ position: Vector3; turn: number } | null>(null)
@@ -311,6 +368,7 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
   useEffect(() => {
     if (placed) return
     shown.current = null
+    setRevealed(false)
     tellReach.current?.(null)
   }, [placed])
   useEffect(() => () => tellReach.current?.(null), [])
@@ -323,8 +381,9 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
     camera.getWorldPosition(viewerPoint)
     const distance = floorDistance(viewerPoint, object.position)
     const near = nextNear(distance, shown.current?.near ?? false)
-    const reach = { distance, near }
+    const reach = { distance, near, revealed: nextRevealed(distance, shown.current?.revealed ?? false) }
     if (worthTelling(reach, shown.current)) {
+      if (reach.revealed !== shown.current?.revealed) setRevealed(reach.revealed)
       if (near !== shown.current?.near) {
         edgeRing.current?.color.set(near ? RING_NEAR : RING_FAR)
         if (edgeRing.current) edgeRing.current.opacity = near ? 0.75 : 0.3
@@ -398,7 +457,8 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
     (event) => {
       const now = live.current
       if (now.placed) {
-        if (tapHits(event, now.placed.position, now.size)) now.onObjectTap?.()
+        // Not drawn yet (further than 5 m): there is nothing to tap.
+        if (shown.current?.revealed && tapHits(event, now.placed.position, now.size)) now.onObjectTap?.()
         return
       }
       // With a position the object places itself; a tap places it only when there is none.
@@ -424,12 +484,14 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
         </mesh>
       </group>
       {placed && (
-        <group position={placed.position} rotation-y={placed.turn}>
+        // Kept mounted while hidden, so it does not load again or restart when it shows.
+        <group position={placed.position} rotation-y={placed.turn} visible={revealed}>
           <ReachRing edge={edgeRing} />
           {children}
           {beam}
         </group>
       )}
+      {placed && !revealed && <FloorArrow reducedMotion={reducedMotion} target={placed.position} />}
     </>
   )
 }
@@ -571,6 +633,7 @@ function ObjectStage({
             onObjectTap={onObjectTap}
             onPhase={onFloorPhase}
             onReach={onReach}
+            reducedMotion={reducedMotion}
           >
             {model}
           </FloorScene>

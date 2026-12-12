@@ -21,7 +21,6 @@ import {
   defaultTarget,
   formatDistance,
   offsetMeters,
-  tooCloseToPoint,
   turnDegrees,
   turnKind,
   type TurnKind,
@@ -29,11 +28,10 @@ import {
 import { bigDistance, useApproachCues, type Cue } from './approach'
 import { AvatarBadge, glass, MiniMapButton, MiniMapSketch, NoteChip, PodiumIcon, RoundButton, TokenBadge } from './Hud'
 import type { FloorApi, FloorPhase, GeoAim } from './ObjectStage'
-import { formatNear, gateAllows, gateLine, type CloseGate, type Reach } from './reach'
+import { formatNear, gateAllows, gateLine, nextRevealed, REVEAL_METERS, revealLimit, type CloseGate, type Reach } from './reach'
 import { useArSupport, XR_EMULATED } from './useArSupport'
 import { useCamera, type CameraState } from './useCamera'
 import { useCompass } from './useCompass'
-import { LightBeams, type BeamTarget } from './LightBeams'
 
 // three.js and the models are heavy: they load only when something is in reach, after the HUD is on screen.
 const ObjectStage = lazy(() => import('./ObjectStage'))
@@ -77,9 +75,6 @@ function useHeldTrue(value: boolean, afterMs: number): boolean {
   return value && held
 }
 
-/** Other things this close get a faint beam of their own on the camera screen (two at most). */
-const NEARBY_BEAM_METERS = 150
-
 export type ExploreScreenProps = {
   festival: Festival
   zones: Zone[]
@@ -115,17 +110,6 @@ type Opening = { spawn: MapSpawn; result: ClaimResult; stage: 'opening' | 'rewar
 const secondaryButton =
   'flex h-12 items-center justify-center gap-2 rounded-2xl border border-input px-3 text-sm font-bold active:bg-surface-2'
 
-function useScreenAspect(): number {
-  const read = () => window.innerWidth / Math.max(1, window.innerHeight)
-  const [aspect, setAspect] = useState(read)
-  useEffect(() => {
-    const update = () => setAspect(read())
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [])
-  return aspect
-}
-
 /**
  * The participant's main screen: the phone's camera with the game on top of it. It shows who is
  * playing, their tokens, the map in the corner, where the next thing to collect is and which way
@@ -156,7 +140,6 @@ export default function ExploreScreen({
 }: ExploreScreenProps) {
   const camera = useCamera()
   const compass = useCompass()
-  const aspect = useScreenAspect()
   const arSupported = useArSupport()
   const [ownTargetId, setOwnTargetId] = useState<string | null>(null)
   const [opening, setOpening] = useState<Opening | null>(null)
@@ -194,7 +177,14 @@ export default function ExploreScreen({
   const distance = active?.distance ?? null
   // A chest picked on purpose that cannot be opened now: shown with why, and nothing to tap.
   const closedNow = spawn ? closedLine(spawn) : null
-  const inReach = Boolean(held) || (spawn !== null && distance !== null && distance <= spawn.radiusMeters)
+  // The object shows on the camera only from about 5 m (see reach.ts); further away, only the arrows.
+  // It is in reach (drawn, with something to do) when it shows and the server's GPS radius holds too.
+  const accuracy = position?.accuracyMeters ?? 0
+  const revealAt = revealLimit(accuracy, position?.isDemo ?? false)
+  const [revealShown, setRevealShown] = useState(false)
+  const revealNow = spawn !== null && distance !== null && nextRevealed(distance, revealShown, revealAt)
+  if (revealNow !== revealShown) setRevealShown(revealNow)
+  const inReach = Boolean(held) || (revealNow && spawn !== null && distance !== null && distance <= spawn.radiusMeters)
   // Close enough for the AR view (which also measures the walk): further than the reach of the GPS rule.
   // Once offered, it is taken back only a little further out, so GPS jitter at 60 m does not flicker it.
   const [arArmed, setArArmed] = useState(false)
@@ -202,10 +192,10 @@ export default function ExploreScreen({
   const arRange = inReach || (spawn !== null && distance !== null && distance <= arLimit)
   if (arRange !== arArmed) setArArmed(arRange)
 
-  // A few metres away the position is too rough to say which way the thing is: no arrow, only "close".
-  // Only once that has held for a few seconds, and an indoor accuracy of ±40 m does not count as more
-  // than ±25 m: a rough reading now and then must not make the arrows blink in and out.
-  const closeNow = Boolean(position) && !inReach && distance !== null && tooCloseToPoint(distance, Math.min(position?.accuracyMeters ?? 0, CLOSE_ACCURACY_CAP))
+  // The arrows lead all the way to where the object shows. Only a position rougher than that (±15-25 m)
+  // leaves a band where the way cannot be told: no arrow there, only "close". That starts once it has
+  // held for a few seconds, so a rough reading now and then does not make the arrows blink.
+  const closeNow = Boolean(position) && !inReach && distance !== null && distance < Math.max(revealAt, Math.min(accuracy, CLOSE_ACCURACY_CAP))
   const almostThere = useHeldTrue(closeNow, CLOSE_HOLD_MS)
   const bearing = spawn && position && !inReach && !almostThere ? bearingDegrees(position, spawn.position) : null
   const turn = bearing !== null && compass.heading !== null ? turnDegrees(bearing, compass.heading) : null
@@ -214,23 +204,6 @@ export default function ExploreScreen({
   const sign = turn === null ? null : turnKind(turn, shownSign)
   if (sign !== shownSign) setShownSign(sign)
 
-  // The light beams of the walk: the target, bright, and at most two other things close by, faint.
-  // None below the GPS accuracy: that close the bearing is noise and the beam would swing about; the
-  // header says "Ești aproape" instead.
-  const accuracy = position?.accuracyMeters ?? 0
-  const beamTargets: BeamTarget[] =
-    !spawn || !position || inReach || almostThere
-      ? []
-      : [
-          { spawn, bearing: bearingDegrees(position, spawn.position), distance: distanceMeters(position, spawn.position), main: true },
-          ...list
-            .filter((entry) => entry.spawn.id !== spawn.id && !entry.spawn.closed && entry.distance !== null && entry.distance <= NEARBY_BEAM_METERS && entry.distance > entry.spawn.radiusMeters)
-            .slice(0, 2)
-            .map((entry) => ({ spawn: entry.spawn, bearing: bearingDegrees(position, entry.spawn.position), distance: entry.distance ?? 0, main: false })),
-        ]
-  // Whether the target's beam counts as ahead: the same answer as the turn arrows, so they never both show.
-  const beamTurn = beamTargets.length > 0 && compass.heading !== null ? turnDegrees(beamTargets[0].bearing, compass.heading) : null
-  const mainInView = beamTurn !== null && (sign ? sign === 'ahead' : Math.abs(beamTurn) <= 30)
   const cue = useApproachCues(spawn?.id ?? null, position ? distance : null, accuracy, inReach)
 
   const setTarget = (spawnId: string | null) => {
@@ -494,7 +467,7 @@ export default function ExploreScreen({
               Vezi-l în AR de aici
             </PrimaryButton>
           )}
-          <Far compassState={compass.state} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} spawn={spawn} />
+          <Far compassState={compass.state} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} revealAt={revealAt} spawn={spawn} />
         </div>
       )}
     </div>
@@ -550,11 +523,8 @@ export default function ExploreScreen({
         />
       )}
 
-      {/* Mounted for the whole camera screen, so flips in and out of reach only add or drop a beam. */}
-      {!floorActive && <LightBeams aspect={aspect} heading={compass.heading} mainInView={mainInView} targets={beamTargets} />}
-
-      {/* Ahead, the beam shows the way; otherwise a big arrow on the side to turn to. */}
-      {spawn && !inReach && turn !== null && sign !== null && sign !== 'ahead' && distance !== null && (
+      {/* Until it shows (5 m), only arrows: which way to go, never where it stands on the picture. */}
+      {spawn && !inReach && !floorActive && turn !== null && sign !== null && distance !== null && (
         <DirectionSign distance={distance} kind={sign} spawn={spawn} turn={turn} />
       )}
 
@@ -573,7 +543,7 @@ export default function ExploreScreen({
             {/* Honesty labels: what on this screen is limited or simulated. */}
             <NoteChip>Cameră · fără tracking spațial</NoteChip>
             {location.demoOn && <NoteChip>Locație demo</NoteChip>}
-            {beamTargets.length > 0 && compass.heading !== null && <NoteChip>Direcție aproximativă (busolă + GPS)</NoteChip>}
+            {turn !== null && !inReach && <NoteChip>Direcție aproximativă (busolă + GPS)</NoteChip>}
             {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
           </div>
           <MiniMapButton onOpen={onOpenMap}>
@@ -683,20 +653,28 @@ function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase
         ? auto
           ? `${npc ? 'Personajul apare' : 'Obiectul apare'} acum…`
           : `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
-        : !reach?.near
-          ? `Mergi spre ${npc ? 'personaj' : 'obiect'}${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}. ${npc ? 'Vorbești' : 'Îl deschizi'} de la 2 m.`
-          : !gpsInRadius && spawn
-            ? `Ai ajuns în AR. GPS-ul te arată la ${gpsDistance === null ? 'distanță' : formatDistance(gpsDistance)}; ${npc ? 'vorbești' : 'se deschide'} în raza de ${spawn.radiusMeters} m.`
-            : npc
-              ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
-              : 'Atinge obiectul ca să-l deschizi.'
+        : reach && !reach.revealed
+          ? `Urmează săgeata de pe podea: ${formatNear(reach.distance, 'up')}. ${npc ? 'Personajul apare' : 'Obiectul apare'} de la ${REVEAL_METERS} m.`
+          : !reach?.near
+            ? `Mergi spre ${npc ? 'personaj' : 'obiect'}${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}. ${npc ? 'Vorbești' : 'Îl deschizi'} de la 2 m.`
+            : !gpsInRadius && spawn
+              ? `Ai ajuns în AR. GPS-ul te arată la ${gpsDistance === null ? 'distanță' : formatDistance(gpsDistance)}; ${npc ? 'vorbești' : 'se deschide'} în raza de ${spawn.radiusMeters} m.`
+              : npc
+                ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
+                : 'Atinge obiectul ca să-l deschizi.'
 
   return (
     <div className="pointer-events-none fixed inset-0 flex flex-col justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground select-none">
       <div className="flex flex-col items-center gap-2">
         <div className="pointer-events-auto flex w-full items-start justify-between gap-2" ref={blockSceneTap}>
           <div className="flex flex-col items-start gap-2">
-            <NoteChip>{npc ? 'AR · personajul stă pe podea' : 'AR · obiectul stă pe podea'}</NoteChip>
+            <NoteChip>
+              {reach && !reach.revealed
+                ? `AR · ${npc ? 'personajul' : 'obiectul'} apare de la ${REVEAL_METERS} m`
+                : npc
+                  ? 'AR · personajul stă pe podea'
+                  : 'AR · obiectul stă pe podea'}
+            </NoteChip>
             {auto && <NoteChip>{ahead ? 'Distanța din GPS · pus în fața ta' : 'Loc estimat din GPS + busolă (câțiva metri)'}</NoteChip>}
             {demoOn && <NoteChip>Locație demo</NoteChip>}
             {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
@@ -936,17 +914,17 @@ function NoPosition({ spawn, location, onOpenMap }: GuideProps) {
   )
 }
 
-type FarProps = GuideProps & { compassState: ReturnType<typeof useCompass>['state']; onEnableCompass: () => void }
+type FarProps = GuideProps & { compassState: ReturnType<typeof useCompass>['state']; onEnableCompass: () => void; revealAt: number }
 
 /** The target is known but not in reach: how to get to it. */
-function Far({ spawn, location, onOpenMap, compassState, onEnableCompass }: FarProps) {
+function Far({ spawn, location, onOpenMap, compassState, onEnableCompass, revealAt }: FarProps) {
   const outside = !location.position?.isDemo && location.gpsOutside
   return (
     <div className="flex flex-col gap-2.5">
       <p className="text-sm text-muted-foreground">
         {outside
           ? 'GPS-ul te arată în afara festivalului demo. Poți folosi locația demo.'
-          : `Apropie-te la ${spawn.radiusMeters} m ca să ajungi la ${spawn.kind === 'Npc' ? 'personaj' : 'obiect'}.`}
+          : `Urmează săgețile: ${spawn.kind === 'Npc' ? 'personajul apare' : 'obiectul apare'} pe cameră când ajungi la ${Math.round(revealAt)} m de el.`}
         {compassState === 'unavailable' && ' Busola nu e disponibilă aici: îți arătăm doar distanța.'}
       </p>
       {compassState === 'needs-permission' && (
@@ -967,7 +945,14 @@ function Far({ spawn, location, onOpenMap, compassState, onEnableCompass }: FarP
   )
 }
 
-function Arrow({ kind }: { kind: 'left' | 'right' | 'behind' }) {
+function Arrow({ kind }: { kind: 'left' | 'right' | 'behind' | 'ahead' }) {
+  if (kind === 'ahead') {
+    return (
+      <svg aria-hidden fill="none" height="44" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.8" viewBox="0 0 24 24" width="44">
+        <path d="M12 20V5M5 11l7-7 7 7" />
+      </svg>
+    )
+  }
   if (kind === 'behind') {
     return (
       <svg aria-hidden fill="none" height="44" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.6" viewBox="0 0 24 24" width="44">
@@ -983,14 +968,32 @@ function Arrow({ kind }: { kind: 'left' | 'right' | 'behind' }) {
   )
 }
 
-type DirectionSignProps = { spawn: MapSpawn; kind: Exclude<TurnKind, 'ahead'>; turn: number; distance: number }
+type DirectionSignProps = { spawn: MapSpawn; kind: TurnKind; turn: number; distance: number }
 
 /**
- * Where to turn, while the target is outside the camera's view: a big arrow on that side, with the
- * target's picture and distance (ahead, its light beam shows it instead). It follows the phone's compass, which is rough
- * (about 10-15 degrees): it shows the way, not the exact spot.
+ * Which way to go until the object shows (5 m): ahead, a big arrow up in the middle; otherwise a big
+ * arrow on the side to turn to, with the target's picture and distance. Never a mark on the spot
+ * itself (owner, 12 Dec). It follows the phone's compass, which is rough (about 10-15 degrees).
  */
 function DirectionSign({ spawn, kind, turn, distance }: DirectionSignProps) {
+  if (kind === 'ahead') {
+    return (
+      <div
+        aria-label={`${spawn.name}: drept înainte, ${formatDistance(distance)}`}
+        className="pointer-events-none absolute top-[44%] left-1/2 z-[5] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2"
+        role="img"
+      >
+        <span className="bf-nudge-up flex size-[84px] items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl">
+          <Arrow kind="ahead" />
+        </span>
+        <span className={`rounded-2xl px-3 py-1.5 text-center ${glass}`}>
+          <span className="block text-[11px] leading-tight font-bold tracking-[0.08em] text-white/70 uppercase">Drept înainte</span>
+          <span className="block font-mono text-lg leading-tight font-bold text-wealth tabular-nums">{formatDistance(distance)}</span>
+          <span className="block text-[11px] leading-tight text-white/70">apare de la {REVEAL_METERS} m</span>
+        </span>
+      </div>
+    )
+  }
   const beacon = (
     <span className="bf-beacon-ring flex size-[76px] shrink-0 items-center justify-center rounded-full border-[3px] border-wealth bg-[rgb(12_13_17/0.62)]">
       <SpawnArt assetKey={spawn.assetKey} kind={spawn.kind} size={52} />
