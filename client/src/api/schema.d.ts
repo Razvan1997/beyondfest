@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/quests/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReportQuestPosition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/duels/current": {
         parameters: {
             query?: never;
@@ -953,6 +969,9 @@ export interface components {
             /** Format: int32 */
             completed: number;
             source: components["schemas"]["DraftSource"];
+            objectiveKind: components["schemas"]["ObjectiveKind"];
+            /** Format: int32 */
+            maxWinners: number;
         };
         AdminWorldResponse: {
             festival: components["schemas"]["FestivalView"];
@@ -1121,11 +1140,16 @@ export interface components {
             message: string;
         };
         /** @enum {unknown} */
-        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock";
+        DraftProblemCode: "TextMissing" | "UnknownNpc" | "NpcNotOnMap" | "ObjectiveNotSupported" | "UnknownResource" | "CountOutOfRange" | "UnknownZone" | "ZoneNotAuthorized" | "PositionOutsideZone" | "WindowInvalid" | "WindowTooLong" | "RewardTooSmall" | "RewardOverBudget" | "UnknownPrize" | "PrizeOutOfStock" | "DwellOutOfRange" | "WinnersOutOfRange" | "CostOverBudget" | "StepsOutOfRange";
         DraftReward: {
             /** Format: int32 */
             tokens: number;
             prizeKey?: null | string;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            maxWinners: number;
         };
         /** @enum {unknown} */
         DraftSource: "Scenario" | "Organizer";
@@ -1438,7 +1462,7 @@ export interface components {
             position: components["schemas"]["LatLng"];
         };
         /** @enum {unknown} */
-        ObjectiveKind: "Collect" | "Attend";
+        ObjectiveKind: "Collect" | "Attend" | "Steps";
         OfferRequest: {
             /** Format: uuid */
             offerId: string;
@@ -1560,6 +1584,9 @@ export interface components {
         };
         /** @enum {unknown} */
         QuestPlayerState: "Offered" | "Accepted" | "Completed";
+        QuestPositionRequest: {
+            position: components["schemas"]["PositionSample"];
+        };
         QuestPrizeView: {
             key: string;
             name: string;
@@ -1580,6 +1607,12 @@ export interface components {
             maxTitleLength: number;
             /** Format: int32 */
             maxDialogueLength: number;
+            /** Format: int32 */
+            maxDwellMinutes: number;
+            /** Format: int32 */
+            maxWinners: number;
+            /** Format: int32 */
+            maxQuestCost: number;
         };
         QuestScenario: {
             id: string;
@@ -1621,6 +1654,10 @@ export interface components {
             /** Format: date-time */
             completedUtc: null | string;
             targetSpawnIds: string[];
+            /** Format: int32 */
+            maxWinners: number;
+            /** Format: int32 */
+            placesLeft: number;
         };
         RemoveAnnouncementRequest: {
             /** Format: uuid */
@@ -1794,6 +1831,16 @@ export interface components {
             /** Format: int32 */
             rewardTokens: number;
             rewardPrizeKey?: null | string;
+            kind?: components["schemas"]["ObjectiveKind"];
+            /** Format: date-time */
+            startsUtc?: null | string;
+            /** Format: date-time */
+            endsUtc?: null | string;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            maxWinners: number;
         };
         /** @enum {unknown} */
         ZoneKind: "Authorized" | "Stage" | "Forbidden";
@@ -2215,6 +2262,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReportQuestPosition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestPositionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestsResponse"];
                 };
             };
             /** @description Unprocessable Entity */
