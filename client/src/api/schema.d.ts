@@ -1025,6 +1025,7 @@ export interface components {
             state: components["schemas"]["QuestPlayerState"];
             /** Format: date-time */
             completedUtc: null | string;
+            targetSpawnIds: string[];
         };
         RemoveSpawnRequest: {
             /** Format: uuid */

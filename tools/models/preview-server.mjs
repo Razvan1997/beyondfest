@@ -2,7 +2,7 @@
 //   node tools/models/preview-server.mjs      ->  http://127.0.0.1:5199/__models?key=chest_starter
 //
 // It reuses client/vite.config.ts (aliases, plugins) but has its own port and its own dependency cache,
-// so it never touches the team's dev server on 5173 or its node_modules/.vite cache.
+// so it never touches the team's dev server (5174; 5173 serves the demo build) or its node_modules/.vite cache.
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 

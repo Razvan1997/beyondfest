@@ -5,9 +5,12 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DoubleSide,
+  ExtrudeGeometry,
   type Group,
   type Material,
   MeshBasicMaterial,
+  Shape,
+  TorusGeometry,
 } from 'three'
 import { BlobShadow } from './BlobShadow'
 import { box, chamferBox, hull, MAX_FRAME_SECONDS, mergeParts, prismHull } from './geometry'
@@ -21,6 +24,8 @@ import { COLORS, MATERIALS } from './palette'
  *
  *   stage           a deck under a sloping roof on truss towers, speaker stacks, a screen; accent lime
  *   sponsor_stand   a market tent with a pointed roof, a counter and a blank board; accent violet
+ *   prize_stand     an open counter with a wrapped gift, a dark backdrop in a gold arch, a star on top; accent gold
+ *   announcement    a megaphone on a short leg, with three arcs of sound in front of it; accent lime
  *
  * No logo, no text, no real brand: the board of the stand is empty on purpose.
  * Origin on the floor, in the centre; the front faces +Z. Sizes in sizes.ts.
@@ -29,7 +34,7 @@ import { COLORS, MATERIALS } from './palette'
  */
 export interface LandmarkProps {
   kind: LandmarkKind
-  /** The slow motion of the piece: stage lights that pulse, a pennant that sways. Default true. */
+  /** The slow motion of the piece: lights that pulse, a pennant or a star that sways, sound that spreads. Default true. */
   animate?: boolean
   shadow?: boolean
 }
@@ -249,7 +254,153 @@ function buildSponsorStand(): Look {
   }
 }
 
-const BUILDERS: Record<LandmarkKind, () => Look> = { stage: buildStage, sponsor_stand: buildSponsorStand }
+// ---- Prize stand ----
+
+function buildPrizeStand(): Look {
+  const { add, pieces } = kit()
+  const { graphite, graphiteLight, graphiteDark, gold, goldDeep, warmWhite } = MATERIALS
+
+  // An open counter: no roof, so it is never taken for the sponsor's tent.
+  const top = 0.324
+  add(graphite, chamferBox(0.72, 0.3, 0.3, 0.012).translate(0, 0.15, 0.05))
+  add(graphiteLight, box(0.78, 0.024, 0.34).translate(0, top - 0.012, 0.055))
+  add(gold, box(0.6, 0.06, 0.006).translate(0, 0.17, 0.202))
+
+  // The wrapped gift, large enough to be the first thing seen on a map pin: a white box, a gold ribbon
+  // around it both ways, a bow of two loops.
+  const gift: [number, number, number] = [-0.1, top + 0.1, 0.06]
+  add(warmWhite, box(0.24, 0.2, 0.24).translate(...gift))
+  add(gold, box(0.246, 0.206, 0.06).translate(...gift), box(0.06, 0.206, 0.246).translate(...gift))
+  for (const side of [-1, 1]) {
+    add(
+      gold,
+      chamferBox(0.11, 0.05, 0.06, 0.01)
+        .rotateZ(side * 0.55)
+        .translate(gift[0] + side * 0.046, gift[1] + 0.128, gift[2]),
+    )
+  }
+  // A second, smaller parcel.
+  const parcel = (geometry: BufferGeometry): BufferGeometry => geometry.rotateY(0.4).translate(0.21, top + 0.055, 0.08)
+  add(goldDeep, parcel(box(0.13, 0.11, 0.13)))
+  add(warmWhite, parcel(box(0.134, 0.114, 0.034)))
+
+  // Behind the counter: a dark backdrop with a round top, so the white gift stands out on any map, two
+  // posts and a thick gold arch around it. The star on its top is the part that moves.
+  const back = -0.13
+  const span = 0.33
+  const spring = 0.5
+  const rim = 0.028
+  for (const side of [-1, 1]) add(graphiteLight, box(0.044, spring, 0.044).translate(side * span, spring / 2, back))
+  add(graphiteDark, box(span * 2, spring, 0.02).translate(0, spring / 2, back))
+  add(
+    graphiteDark,
+    new CylinderGeometry(span, span, 0.02, 12, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, spring, back),
+  )
+  add(gold, new TorusGeometry(span, rim, 4, 12, Math.PI).translate(0, spring, back))
+  const apex = spring + span + rim
+  add(graphiteLight, box(0.02, 0.07, 0.02).translate(0, apex + 0.02, back))
+
+  const outline = new Shape()
+  for (let point = 0; point < 10; point += 1) {
+    const radius = point % 2 === 0 ? 0.135 : 0.058
+    const angle = Math.PI / 2 + (point * Math.PI) / 5
+    if (point === 0) outline.moveTo(Math.cos(angle) * radius, Math.sin(angle) * radius)
+    else outline.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius)
+  }
+  outline.closePath()
+  const star = new ExtrudeGeometry(outline, { depth: 0.044, bevelEnabled: false }).translate(0, 0, -0.022)
+
+  return {
+    fixed: pieces(),
+    moving: [{ position: [0, apex + 0.11, back], rotation: [0, 0, 0, 'YXZ'], pieces: [{ geometry: star, material: gold }] }],
+    shadow: { radius: 0.5, depth: 0.62 },
+    pose(parts, seconds) {
+      const starGroup = parts[0]
+      if (!starGroup) return
+      // The star turns from side to side and swells a little; at rest it faces the front.
+      starGroup.rotation.y = seconds === null ? 0 : Math.sin(seconds * 1.3) * 0.75
+      starGroup.scale.setScalar(seconds === null ? 1 : 1 + 0.08 * Math.sin(seconds * 2.6))
+    },
+  }
+}
+
+// ---- Announcement ----
+
+/** The megaphone is seen from its side: it points to the right (+X) and this much upwards, in radians. */
+const HORN_TILT = 0.35
+/** Where the megaphone tips: the top of its leg. [x, y] in the model. */
+const HORN_PIVOT: [number, number] = [-0.16, 0.244]
+/** The middle of the horn's mouth, from the pivot, in the megaphone's own frame (x along the horn). */
+const HORN_MOUTH: [number, number] = [0.245, 0.085]
+const SOUND_RADII = [0.075, 0.125, 0.175]
+
+/** Where the sound starts and which way it goes, for a megaphone tipped by `tilt` radians. */
+function soundOrigin(tilt: number): [number, number, number] {
+  return [
+    HORN_PIVOT[0] + HORN_MOUTH[0] * Math.cos(tilt) - HORN_MOUTH[1] * Math.sin(tilt),
+    HORN_PIVOT[1] + HORN_MOUTH[0] * Math.sin(tilt) + HORN_MOUTH[1] * Math.cos(tilt),
+    0,
+  ]
+}
+
+function buildAnnouncement(): Look {
+  const { add, pieces } = kit()
+  const { graphite, graphiteLight, graphiteDark, lime, warmWhite } = MATERIALS
+
+  // A round foot and a short leg.
+  add(graphiteDark, new CylinderGeometry(0.085, 0.1, 0.024, 12).translate(HORN_PIVOT[0], 0.012, 0))
+  add(graphiteLight, new CylinderGeometry(0.014, 0.014, HORN_PIVOT[1] - 0.024, 6).translate(HORN_PIVOT[0], (HORN_PIVOT[1] + 0.024) / 2, 0))
+
+  // The megaphone, built around its pivot and pointing along +X: grip, body, horn, the dark of its mouth.
+  const head = kit()
+  const alongX = (geometry: BufferGeometry): BufferGeometry => geometry.rotateZ(-Math.PI / 2)
+  head.add(graphiteDark, box(0.036, 0.09, 0.036).translate(0, 0.04, 0))
+  head.add(graphite, alongX(new CylinderGeometry(0.042, 0.036, 0.1, 8)).translate(-0.02, HORN_MOUTH[1], 0))
+  head.add(warmWhite, alongX(new CylinderGeometry(0.11, 0.04, 0.21, 12)).translate(0.135, HORN_MOUTH[1], 0))
+  head.add(graphiteDark, alongX(new CylinderGeometry(0.094, 0.094, 0.006, 12)).translate(0.24, HORN_MOUTH[1], 0))
+
+  // Three arcs of sound, the one lime detail: solid, so they also show on the map pin.
+  const arcs = SOUND_RADII.map((radius) => new TorusGeometry(radius, 0.012, 4, 8, 1.3).rotateZ(-0.65).scale(1, 1, 2.4))
+
+  return {
+    fixed: pieces(),
+    moving: [
+      { position: [HORN_PIVOT[0], HORN_PIVOT[1], 0], rotation: [0, 0, HORN_TILT, 'YXZ'], pieces: head.pieces() },
+      ...arcs.map(
+        (geometry): MovingPart => ({
+          position: soundOrigin(HORN_TILT),
+          rotation: [0, 0, HORN_TILT, 'YXZ'],
+          pieces: [{ geometry, material: lime }],
+        }),
+      ),
+    ],
+    shadow: { radius: 0.27, depth: 0.6 },
+    pose(parts, seconds) {
+      // The megaphone nods; the arcs follow its mouth and swell one after the other, from the inside out.
+      // At rest it is still and the three arcs are at their own size.
+      const tilt = HORN_TILT + (seconds === null ? 0 : 0.08 * Math.sin(seconds * 3))
+      const [megaphone, ...sound] = parts
+      if (megaphone) megaphone.rotation.z = tilt
+      const [x, y] = soundOrigin(tilt)
+      sound.forEach((arc, index) => {
+        if (!arc) return
+        const swell = seconds === null ? 0 : Math.sin(seconds * 3 - 0.5 - index * 0.9)
+        // Along the horn's axis, away from the mouth.
+        const out = 0.018 * swell
+        arc.position.set(x + Math.cos(tilt) * out, y + Math.sin(tilt) * out, 0)
+        arc.rotation.z = tilt
+        arc.scale.setScalar(1 + 0.14 * swell)
+      })
+    },
+  }
+}
+
+const BUILDERS: Record<LandmarkKind, () => Look> = {
+  stage: buildStage,
+  sponsor_stand: buildSponsorStand,
+  prize_stand: buildPrizeStand,
+  announcement: buildAnnouncement,
+}
 const looks = new Map<LandmarkKind, Look>()
 
 /** Geometry is built once per kind, at first use, and shared by every instance. */
