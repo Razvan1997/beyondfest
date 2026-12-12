@@ -122,6 +122,87 @@ public sealed class DemoAccountsTests
         Assert.Equal(0, await InDatabaseAsync(server, db => db.Players.CountAsync()));
     }
 
+    private static async Task<SpawnView> PublishAsync(ServerFactory server, HttpClient admin, string resourceKey, string zoneKey)
+    {
+        var world = (await admin.GetFromJsonAsync<AdminWorldResponse>("/api/admin/world", ServerFactory.Json))!;
+        var polygon = world.Zones.Single(zone => zone.Key == zoneKey).Polygon;
+        var middle = new LatLng(polygon.Average(point => point.Lat), polygon.Average(point => point.Lng));
+        var spawn = await ReadAsync<SpawnView>(await admin.PostAsJsonAsync("/api/admin/spawns", new PlaceSpawnRequest(resourceKey, middle)));
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+        return spawn;
+    }
+
+    [Fact]
+    public async Task A_kit_prize_does_not_keep_the_same_prize_from_a_chest()
+    {
+        using var server = NewServer();
+        var admin = server.CreateClientWithToken(await server.AdminTokenAsync());
+        var ana = await EnterAsync(server, "ana");
+        var partner = await PublishAsync(server, admin, "chest_sponsor", "sponsor-corner");
+        var http = server.CreateClientWithToken(ana.Token);
+
+        var claimed = await http.PostAsJsonAsync("/api/claims", new ClaimRequest(partner.Id, new PositionSample(partner.Position.Lat, partner.Position.Lng, 5, false)));
+
+        Assert.Equal(HttpStatusCode.OK, claimed.StatusCode);
+        var inventory = (await http.GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!;
+        // The kit's voucher and the partner chest's voucher.
+        Assert.Equal(2, inventory.Prizes.Count(prize => prize.PrizeKey == "coffee_voucher"));
+    }
+
+    [Fact]
+    public async Task The_organizer_resets_the_demo_accounts_to_fresh_kits_and_the_used_ones_step_aside()
+    {
+        using var server = NewServer();
+        var admin = server.CreateClientWithToken(await server.AdminTokenAsync());
+        var used = await EnterAsync(server, "ana");
+        var chest = await PublishAsync(server, admin, "chest_starter", "chill-zone");
+        await server.CreateClientWithToken(used.Token)
+            .PostAsJsonAsync("/api/claims", new ClaimRequest(chest.Id, new PositionSample(chest.Position.Lat, chest.Position.Lng, 5, false)));
+
+        var player = await EnterAsync(server, "radu");
+        var refused = await server.CreateClientWithToken(player.Token).PostAsync("/api/admin/demo-accounts/reset", null);
+        var reset = await ReadAsync<DemoAccountsResetResponse>(await admin.PostAsync("/api/admin/demo-accounts/reset", null));
+
+        Assert.Contains(refused.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+        Assert.Equal(2, reset.SetAside);
+        var fresh = await EnterAsync(server, "ana");
+        Assert.NotEqual(used.Player.Id, fresh.Player.Id);
+        Assert.Equal(150, (await server.CreateClientWithToken(fresh.Token).GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!.Wealth);
+        // The used account keeps what it holds, under another name; nothing was deleted.
+        var old = (await server.CreateClientWithToken(used.Token).GetFromJsonAsync<PlayerProfile>("/api/me", ServerFactory.Json))!;
+        Assert.Equal("Ana_Demo-r1", old.Nickname);
+        Assert.True((await server.CreateClientWithToken(used.Token).GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!.Wealth > 150);
+
+        var again = await ReadAsync<DemoAccountsResetResponse>(await admin.PostAsync("/api/admin/demo-accounts/reset", null));
+        Assert.Equal(2, again.SetAside);
+        Assert.Equal(1, await InDatabaseAsync(server, db => db.Players.CountAsync(p => p.Nickname == "Ana_Demo-r2")));
+    }
+
+    [Theory]
+    [InlineData("Ana.Demo")]
+    [InlineData("ana-demo2")]
+    [InlineData("AnaDemo")]
+    [InlineData("Radu_Demo-r1")]
+    public async Task A_lookalike_of_a_demo_nickname_is_refused(string nickname)
+    {
+        using var server = NewServer();
+
+        var taken = await server.CreateClient().PostAsJsonAsync("/api/join", new JoinRequest(ServerFactory.EventCode, nickname));
+
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+        Assert.Equal(ApiErrorCode.NicknameTaken, (await taken.Content.ReadFromJsonAsync<ApiError>(ServerFactory.Json))!.Code);
+    }
+
+    [Fact]
+    public async Task A_name_that_only_starts_like_one_is_free()
+    {
+        using var server = NewServer();
+
+        var joined = await server.CreateClient().PostAsJsonAsync("/api/join", new JoinRequest(ServerFactory.EventCode, "Ana"));
+
+        Assert.Equal(HttpStatusCode.OK, joined.StatusCode);
+    }
+
     [Fact]
     public async Task Ana_challenges_Radu_with_what_they_hold_and_Radu_accepts()
     {

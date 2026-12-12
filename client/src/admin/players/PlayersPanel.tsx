@@ -1,6 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { describeError } from '@/api/client'
+import { apiPost, describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
 import { PlayerInventoryView } from '@/admin/players/PlayerInventoryView'
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/admin/players/players'
 import { cn } from '@/lib/utils'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
+import { withSession } from '@/shared/session'
 import '@/admin/players/players.css'
 
 /**
@@ -58,10 +59,12 @@ export default function PlayersPanel() {
           <h1 className="text-2xl font-extrabold">Festivalieri</h1>
           <LiveBadge state={live} />
         </div>
-        <p className="text-sm text-muted-foreground">Clasamentul festivalului și ce are fiecare. Doar citire: de aici nu se dă și nu se ia nimic.</p>
+        <p className="text-sm text-muted-foreground">Clasamentul festivalului și ce are fiecare. Doar citire: de aici nu se dă și nu se ia nimic unui festivalier (doar conturile demo se pot reseta).</p>
       </header>
 
       <Totals totals={players.data?.totals} />
+
+      <DemoAccountsCard onReset={refresh} />
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-3">
@@ -194,6 +197,72 @@ function Chip({ children, warn }: { children: ReactNode; warn?: boolean }) {
     >
       {children}
     </li>
+  )
+}
+
+/**
+ * The two prepared demo accounts for showing a duel (Ana_Demo, Radu_Demo), and a reset for before the
+ * jury: rehearsals, or anybody with the link, may have used their kits. The used accounts are renamed
+ * out of the way with what they hold (nothing is deleted) and the two are made again with fresh kits.
+ */
+function DemoAccountsCard({ onReset }: { onReset: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const reset = useMutation({
+    mutationFn: () => withSession('admin', (token) => apiPost('/api/admin/demo-accounts/reset', undefined, token)),
+    onSuccess: () => {
+      setAsking(false)
+      onReset()
+    },
+  })
+  const done = reset.data
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-warn/50 bg-card p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-bold">Conturi demo pentru duel</p>
+          <p className="text-sm text-muted-foreground">
+            Ana_Demo și Radu_Demo, cu jetoane și premii fictive pregătite. Pe telefoane: codul BF-DEMO, apoi „Intră ca …”.
+          </p>
+        </div>
+        {!asking && (
+          <button className="h-11 shrink-0 rounded-xl border border-input px-4 text-sm font-bold hover:bg-secondary" onClick={() => setAsking(true)} type="button">
+            Resetează conturile demo
+          </button>
+        )}
+      </div>
+      {asking && (
+        <div className="flex flex-col gap-3 rounded-xl bg-background p-3" role="alertdialog">
+          <p className="text-sm leading-snug">
+            Conturile folosite se mută deoparte (de exemplu „Ana_Demo-r1”), cu tot ce au; nu se șterge nimic. Ana_Demo și Radu_Demo se fac din nou, cu câte 150 de
+            jetoane și 2 premii fictive. Telefoanele intrate pe ele ies din cont și intră din nou.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="h-11 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-60"
+              disabled={reset.isPending}
+              onClick={() => reset.mutate()}
+              type="button"
+            >
+              {reset.isPending ? 'Se resetează…' : 'Resetează acum'}
+            </button>
+            <button className="h-11 rounded-xl border border-input px-4 text-sm font-bold" disabled={reset.isPending} onClick={() => setAsking(false)} type="button">
+              Renunță
+            </button>
+          </div>
+        </div>
+      )}
+      {reset.isError && (
+        <p className="text-sm font-semibold text-destructive" role="alert">
+          {describeError(reset.error)}
+        </p>
+      )}
+      {done && !asking && (
+        <p className="text-sm font-semibold text-ok" role="status">
+          Gata: {done.accounts.map((account) => account.nickname).join(' și ')} au din nou trusa întreagă
+          {done.setAside > 0 ? ` (${done.setAside === 1 ? 'un cont folosit mutat' : `${done.setAside} conturi folosite mutate`} deoparte)` : ''}. Pe telefoane: ieși din cont și intră din nou.
+        </p>
+      )}
+    </div>
   )
 }
 

@@ -172,7 +172,10 @@ public static class Rewards
     {
         // A chest or a quest gives one piece of each prize per participant, so one person cannot empty
         // a sponsor's stock; checked before the stock is touched, inside the caller's transaction.
-        if (await db.PrizeGrants.AnyAsync(grant => grant.PlayerId == playerId && grant.PrizeKey == prize.Key, cancellation))
+        // A demo account's prepared kit (no claim, no quest) is not a chest's or a quest's piece and does not count.
+        if (await db.PrizeGrants.AnyAsync(
+                grant => grant.PlayerId == playerId && grant.PrizeKey == prize.Key && (grant.ClaimId != null || grant.QuestId != null),
+                cancellation))
         {
             return false;
         }

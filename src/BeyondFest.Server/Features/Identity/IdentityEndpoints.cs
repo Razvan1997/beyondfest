@@ -71,10 +71,16 @@ public static class IdentityEndpoints
             CreatedUtc = time.GetUtcNow().UtcDateTime,
         };
 
-        // The demo accounts' nicknames are theirs even before anybody entered as them: nobody can take one
-        // here and then be handed its session.
+        // The demo accounts' nicknames (and lookalikes) are theirs even before anybody entered as them:
+        // nobody can take one here and then be handed its session, or pass for it in a duel.
+        if (DemoAccounts.IsReserved(festival.EventCode, normalized))
+        {
+            return TypedResults.Conflict(ApiError.Of(
+                ApiErrorCode.NicknameTaken, "Nickname-ul e rezervat pentru conturile demo. Alege altul."));
+        }
+
         // The UNIQUE index decides, not this check: two requests can pass it at the same time.
-        var taken = DemoAccounts.IsReserved(festival.EventCode, normalized) || await db.Players.AnyAsync(
+        var taken = await db.Players.AnyAsync(
             p => p.FestivalId == festival.Id && p.NormalizedNickname == normalized, cancellation);
         if (!taken)
         {

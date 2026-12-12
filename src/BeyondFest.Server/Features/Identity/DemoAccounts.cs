@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.World;
@@ -17,6 +18,12 @@ public sealed record DemoAccountsRequest(string EventCode);
 
 /// <summary>Entering the demo festival as one of its prepared accounts.</summary>
 public sealed record DemoJoinRequest(string EventCode, string Account);
+
+/// <summary>
+/// After a reset: the accounts as they are now (fresh kits). <c>SetAside</c> is how many used accounts were
+/// renamed out of the way ("Ana_Demo-r1"); they keep what they hold, and a phone still in one must enter again.
+/// </summary>
+public sealed record DemoAccountsResetResponse(int SetAside, IReadOnlyList<DemoAccountView> Accounts);
 
 /// <summary>
 /// Two prepared accounts of the demo festival, so a duel between two phones can be shown at once
@@ -42,15 +49,81 @@ public static class DemoAccounts
     {
         app.MapPost("/api/demo-accounts", List).WithName("GetDemoAccounts");
         app.MapPost("/api/join/demo", Join).WithName("JoinDemoAccount");
+        app.MapGroup("/api/admin").RequireAuthorization(AuthNames.AdminPolicy)
+            .MapPost("/demo-accounts/reset", Reset).WithName("ResetDemoAccounts");
+    }
+
+    /// <summary>
+    /// Fresh demo accounts before the jury, after rehearsals (or anybody with the link) used them: the used
+    /// accounts are renamed out of the way, with whatever they hold (nothing is deleted from a ledger), and
+    /// the two accounts are made again with their kits. Only the organizer, only in the demo festival.
+    /// </summary>
+    private static async Task<Results<Ok<DemoAccountsResetResponse>, NotFound<ApiError>, UnauthorizedHttpResult>> Reset(
+        ClaimsPrincipal user, AppDbContext db, TimeProvider time, WorldNotifier notifier, CancellationToken cancellation)
+    {
+        var festival = await WorldEndpoints.LoadFestivalAsync(user, db, cancellation);
+        if (festival is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!IsDemoFestival(festival.EventCode))
+        {
+            return TypedResults.NotFound(ApiError.Of(ApiErrorCode.EventNotFound, "Conturile demo există doar în festivalul demo."));
+        }
+
+        var setAside = 0;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellation))
+        {
+            var names = await db.Players.Where(p => p.FestivalId == festival.Id).Select(p => p.NormalizedNickname).ToListAsync(cancellation);
+            var used = names.ToHashSet();
+            foreach (var account in All)
+            {
+                Nicknames.TryNormalize(account.Nickname, out _, out var normalized);
+                var player = await db.Players.SingleOrDefaultAsync(p => p.FestivalId == festival.Id && p.NormalizedNickname == normalized, cancellation);
+                if (player is null)
+                {
+                    continue;
+                }
+
+                for (var round = 1; ; round++)
+                {
+                    if (Nicknames.TryNormalize($"{account.Nickname}-r{round}", out var renamed, out var renamedNormalized) && used.Add(renamedNormalized))
+                    {
+                        player.Nickname = renamed;
+                        player.NormalizedNickname = renamedNormalized;
+                        setAside++;
+                        break;
+                    }
+                }
+            }
+
+            await db.SaveChangesAsync(cancellation);
+            await transaction.CommitAsync(cancellation);
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        foreach (var account in All)
+        {
+            Nicknames.TryNormalize(account.Nickname, out var nickname, out var normalized);
+            await CreateAsync(db, festival.Id, account, nickname, normalized, now, cancellation);
+        }
+
+        await notifier.LeaderboardChangedAsync(festival.Id);
+        return TypedResults.Ok(new DemoAccountsResetResponse(setAside, List(new DemoAccountsRequest(festival.EventCode)).Value!));
     }
 
     private static bool IsDemoFestival(string? eventCode) =>
         string.Equals(eventCode?.Trim(), FestivalSeed.EventCode, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>True for a demo account's nickname (normalized) in the demo festival: the normal join refuses it.</summary>
+    /// <summary>
+    /// True for a demo account's nickname or a lookalike of it ("Ana.Demo", "ana-demo2": same letters at the
+    /// start) in the demo festival: the normal join refuses it.
+    /// </summary>
     public static bool IsReserved(string eventCode, string normalized) =>
-        IsDemoFestival(eventCode) && All.Any(account =>
-            Nicknames.TryNormalize(account.Nickname, out _, out var reserved) && reserved == normalized);
+        IsDemoFestival(eventCode) && All.Any(account => Letters(normalized).StartsWith(Letters(account.Nickname), StringComparison.Ordinal));
+
+    private static string Letters(string nickname) => new string([.. nickname.Where(char.IsLetter)]).ToLowerInvariant();
 
     /// <summary>The prepared accounts of this festival: none outside the demo festival.</summary>
     private static Ok<IReadOnlyList<DemoAccountView>> List(DemoAccountsRequest request) =>
