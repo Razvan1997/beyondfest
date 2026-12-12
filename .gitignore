@@ -42,3 +42,6 @@ tools/models/out/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Hand-in folder: local only (form texts with the demo password, the film, the PDF)
+submit/
