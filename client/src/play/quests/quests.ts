@@ -5,7 +5,7 @@ import type { components } from '@/api/schema'
 import { questsKey, worldKey } from '@/play/game'
 import { distanceMeters } from '@/play/position'
 import { withSession } from '@/shared/session'
-import { formatTokens, type MapSpawn, type PlayerPosition } from '@/shared/world'
+import { festivalHour, formatTokens, type MapSpawn, type PlayerPosition } from '@/shared/world'
 
 /** Query key of the participant's quests; refreshed when the server sends QuestsChanged and after a claim. */
 export { questsKey }
@@ -61,28 +61,35 @@ export function questOf(quests: Quest[] | undefined, npcSpawnId: string): Quest 
   return theirs[0] ?? null
 }
 
-/** "22:00": a moment on the phone's clock, which at the festival is the festival's. */
-function clockText(utc: string): string {
+/** "22:00" on the festival's clock, the one the organizer picked the hours on; the phone's own without it. */
+function clockText(utc: string, timeZoneId: string | undefined): string {
   const moment = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(utc) ? utc : `${utc}Z`)
+  if (timeZoneId) return festivalHour(moment, timeZoneId)
   return moment.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
+/** The festival's time zone, from the world the game screen has already read. */
+export function useFestivalTimeZone(): string | undefined {
+  const queryClient = useQueryClient()
+  return queryClient.getQueryData<{ festival: { timeZoneId: string } }>(worldKey)?.festival.timeZoneId
+}
+
 /** What has to be done, in one sentence: "Adună 2 × Teanc de jetoane în zona Discovery Stage". */
-export function objectiveText(quest: Quest): string {
+export function objectiveText(quest: Quest, timeZoneId?: string): string {
   const where = quest.zoneName ? ` în zona ${quest.zoneName}` : ''
   switch (quest.objectiveKind) {
     case 'Collect':
       return `Adună ${quest.targetCount} × ${quest.resourceName}${where}`
     case 'Attend': {
       const minutes = quest.targetCount === 1 ? 'un minut' : `${quest.targetCount}${quest.targetCount >= 20 ? ' de' : ''} minute`
-      return `Fii la ${quest.zoneName} între ${clockText(quest.startsUtc)} și ${clockText(quest.endsUtc)}, cel puțin ${minutes} fără să ieși din zonă`
+      return `Fii la ${quest.zoneName} între ${clockText(quest.startsUtc, timeZoneId)} și ${clockText(quest.endsUtc, timeZoneId)}, cel puțin ${minutes} fără să ieși din zonă`
     }
     case 'Steps':
-      return `Fă ~${quest.targetCount} de pași prin festival până la ${clockText(quest.endsUtc)}`
+      return `Fă ~${quest.targetCount} de pași prin festival până la ${clockText(quest.endsUtc, timeZoneId)}`
     case 'DuelStreak': {
       const different = quest.differentOpponents ? ', cu adversari diferiți' : ''
       const only = quest.onlyAgainst.length > 0 ? `, doar cu ${quest.onlyAgainst.join(', ')}` : ''
-      return `Câștigă ${quest.targetCount} dueluri la rând${different}${only}, până la ${clockText(quest.endsUtc)}`
+      return `Câștigă ${quest.targetCount} dueluri la rând${different}${only}, până la ${clockText(quest.endsUtc, timeZoneId)}`
     }
     default:
       return `Fii prezent${where}`

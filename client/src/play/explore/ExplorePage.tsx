@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { apiGet, describeError } from '@/api/client'
-import { useWorldChanged } from '@/api/hub'
+import { useGameHub } from '@/api/hub'
 import JoinPage from '@/play/JoinPage'
-import { worldKey } from '@/play/game'
+import { questsKey, worldKey } from '@/play/game'
 import MiniMap from '@/play/map/MiniMap'
 import { toMapSpawns } from '@/play/map/spawns'
 import { PocketSheet, type PocketTab } from '@/play/Pockets'
@@ -33,7 +33,9 @@ function Explore() {
     queryFn: () => withSession('player', (token) => apiGet('/api/world', token)),
   })
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: worldKey }), [queryClient])
-  const live = useWorldChanged('player', refresh)
+  // Quests too: "the places are gone" must show live in the character's panel.
+  const refreshQuests = useCallback(() => void queryClient.invalidateQueries({ queryKey: questsKey }), [queryClient])
+  const live = useGameHub('player', { worldChanged: refresh, questsChanged: refreshQuests })
   const location = usePlayerLocation(world.data?.festival)
   // Presence and steps quests move only with the positions the server receives while this screen is open.
   useQuestPositionReporter(location)

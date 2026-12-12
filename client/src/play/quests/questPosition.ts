@@ -17,9 +17,9 @@ const MIN_GAP_MS = 3_000
 const TICK_MS = 1_000
 const refusalKey = ['quests', 'position-refusal'] as const
 
-/** A quest whose progress the server counts from the positions the phone sends. */
+/** A quest whose progress the server counts from the positions the phone sends, while a reward is still possible. */
 export function countsPositions(quest: Quest): boolean {
-  return quest.state === 'Accepted' && (quest.objectiveKind === 'Attend' || quest.objectiveKind === 'Steps')
+  return quest.state === 'Accepted' && quest.placesLeft > 0 && (quest.objectiveKind === 'Attend' || quest.objectiveKind === 'Steps')
 }
 
 /** Why the server did not take the last position (weak signal, demo location off), or null. */
