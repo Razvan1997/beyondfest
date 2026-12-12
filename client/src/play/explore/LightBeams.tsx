@@ -1,9 +1,8 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import type { MapSpawn } from '@/shared/world'
-import { beamWidth, bigDistance, groundY } from './approach'
+import { beamWidth, bigDistance, cameraElevation, groundY } from './approach'
 import { halfHorizontalView, turnDegrees } from './geo'
-import { glass } from './Hud'
 import { cameraHeading } from './useCompass'
 import './beams.css'
 
@@ -32,10 +31,11 @@ type LightBeamsProps = {
   heading: number | null
   /** Whether the current target is ahead (the turn arrows show it otherwise). */
   mainInView: boolean
-  /** Below the GPS accuracy: the beam stays, the metres give way to "Ești aproape". */
-  roughlyHere: boolean
   aspect: number
 }
+
+/** What a beam's element last got, so the frame loop writes the style only when it changes. */
+type Written = { transform: string; opacity: string }
 
 /**
  * Columns of light rising from where the targets stand, over the camera picture, so a chest on the
@@ -43,9 +43,11 @@ type LightBeamsProps = {
  * the screen says so. The columns move on every frame through their style, straight from the
  * orientation sensor: React draws them only when the targets change.
  */
-export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }: LightBeamsProps) {
+export function LightBeams({ targets, heading, mainInView, aspect }: LightBeamsProps) {
   const root = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<string, HTMLDivElement>())
+  // Kept per element (a new element starts blank), so a re-render does not cost a write.
+  const written = useRef(new WeakMap<HTMLDivElement, Written>())
   // What the frame loop reads: the latest props and the smoothed sensor readings.
   const live = useRef({ targets, heading, mainInView, aspect })
   useEffect(() => {
@@ -53,9 +55,9 @@ export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }
   })
 
   useEffect(() => {
-    const sensor = { east: 0, north: 0, started: false, absoluteSeen: false, beta: null as number | null }
+    const sensor = { east: 0, north: 0, started: false, absoluteSeen: false, elevation: null as number | null }
 
-    const take = (raw: number, beta: number | null) => {
+    const take = (raw: number, event: DeviceOrientationEvent) => {
       const angle = (raw * Math.PI) / 180
       if (!sensor.started) {
         sensor.east = Math.sin(angle)
@@ -65,18 +67,36 @@ export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }
         sensor.east += (Math.sin(angle) - sensor.east) * SMOOTHING
         sensor.north += (Math.cos(angle) - sensor.north) * SMOOTHING
       }
-      if (beta !== null) sensor.beta = sensor.beta === null ? beta : sensor.beta + (beta - sensor.beta) * SMOOTHING
+      if (event.beta === null) return
+      const elevation = cameraElevation(event.beta, event.gamma ?? 0)
+      sensor.elevation = sensor.elevation === null ? elevation : sensor.elevation + (elevation - sensor.elevation) * SMOOTHING
     }
     const onAbsolute = (event: DeviceOrientationEvent) => {
       if (event.alpha === null) return
       sensor.absoluteSeen = true
-      take(cameraHeading(event.alpha, event.beta, event.gamma), event.beta)
+      take(cameraHeading(event.alpha, event.beta, event.gamma), event)
     }
     const onOrientation = (event: DeviceOrientationEvent & { webkitCompassHeading?: number }) => {
       if (typeof event.webkitCompassHeading === 'number') {
-        if (event.webkitCompassHeading >= 0) take(event.webkitCompassHeading, event.beta)
+        if (event.webkitCompassHeading >= 0) take(event.webkitCompassHeading, event)
       } else if (!sensor.absoluteSeen && event.absolute && event.alpha !== null) {
-        take(cameraHeading(event.alpha, event.beta, event.gamma), event.beta)
+        take(cameraHeading(event.alpha, event.beta, event.gamma), event)
+      }
+    }
+    // Writes a style only when it differs from the last one: the phone redraws up to 120 times a second.
+    const write = (element: HTMLDivElement, transform: string | null, opacity: string) => {
+      let last = written.current.get(element)
+      if (!last) {
+        last = { transform: '', opacity: '' }
+        written.current.set(element, last)
+      }
+      if (transform !== null && transform !== last.transform) {
+        element.style.transform = transform
+        last.transform = transform
+      }
+      if (opacity !== last.opacity) {
+        element.style.opacity = opacity
+        last.opacity = opacity
       }
     }
     window.addEventListener('deviceorientationabsolute', onAbsolute as EventListener)
@@ -86,6 +106,7 @@ export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }
     const draw = () => {
       frame = requestAnimationFrame(draw)
       const now = live.current
+      if (now.targets.length === 0) return
       const heading = sensor.started ? ((Math.atan2(sensor.east, sensor.north) * 180) / Math.PI + 360) % 360 : now.heading
       const width = root.current?.clientWidth ?? window.innerWidth
       const height = root.current?.clientHeight ?? window.innerHeight
@@ -94,7 +115,7 @@ export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }
         const element = elements.current.get(target.spawn.id)
         if (!element) continue
         if (heading === null) {
-          element.style.opacity = '0'
+          write(element, null, '0')
           continue
         }
         const turn = turnDegrees(target.bearing, heading)
@@ -103,9 +124,8 @@ export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }
         const limited = Math.max(-80, Math.min(80, turn))
         const share = 0.5 + (0.5 * Math.tan((limited * Math.PI) / 180)) / Math.tan((halfView * Math.PI) / 180)
         const x = Math.max(0.1, Math.min(0.9, share)) * width
-        const y = groundY(sensor.beta, target.distance, VERTICAL_VIEW_DEGREES / 2) * height
-        element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
-        element.style.opacity = inView ? (target.main ? '1' : '0.45') : '0'
+        const y = groundY(sensor.elevation, target.distance, VERTICAL_VIEW_DEGREES / 2) * height
+        write(element, `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`, inView ? (target.main ? '1' : '0.45') : '0')
       }
     }
     frame = requestAnimationFrame(draw)
@@ -144,12 +164,13 @@ export function LightBeams({ targets, heading, mainInView, roughlyHere, aspect }
                 <span className="bf-beam__picture flex items-center justify-center" style={{ width: art, height: art }}>
                   <SpawnArt assetKey={target.spawn.assetKey} kind={target.spawn.kind} size={art} />
                 </span>
-                <span className={`bf-beam__label rounded-2xl px-3 py-1.5 text-center ${glass}`}>
+                {/* No backdrop blur: this label moves every frame, and blurring the video under it is costly. */}
+                <span className="bf-beam__label rounded-2xl border border-white/15 bg-[rgb(12_13_17/0.8)] px-3 py-1.5 text-center text-white">
                   <span className="block max-w-[11rem] truncate text-[11px] leading-tight font-bold tracking-[0.06em] text-white/80 uppercase">
                     {target.spawn.name}
                   </span>
                   <span className="block font-mono text-lg leading-tight font-bold text-wealth tabular-nums">
-                    {roughlyHere ? 'Ești aproape' : bigDistance(target.distance)}
+                    {bigDistance(target.distance)}
                   </span>
                 </span>
               </>
