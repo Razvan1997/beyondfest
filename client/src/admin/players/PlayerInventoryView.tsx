@@ -163,6 +163,7 @@ const sourceLabel: Record<LedgerEntry['source'], (value: number) => string> = {
   Quest: () => 'Recompensă de misiune',
   Duel: (value) => (value >= 0 ? 'Duel câștigat' : 'Duel pierdut'),
   Exchange: () => 'Schimb pe premii la stand',
+  Prepared: () => 'Pregătite cu contul demo',
 }
 
 /** One line of the token ledger: where the tokens came from or went, when, and how many. */

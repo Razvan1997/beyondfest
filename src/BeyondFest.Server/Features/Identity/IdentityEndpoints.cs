@@ -29,6 +29,7 @@ public static class IdentityEndpoints
     public static void MapIdentity(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/join", Join).WithName("Join");
+        app.MapDemoAccounts();
 
         // "Is my saved session still good?" — asked by the client when it loads.
         app.MapGet("/api/me", Me).WithName("GetMe").RequireAuthorization(AuthNames.PlayerPolicy);
@@ -70,8 +71,10 @@ public static class IdentityEndpoints
             CreatedUtc = time.GetUtcNow().UtcDateTime,
         };
 
+        // The demo accounts' nicknames are theirs even before anybody entered as them: nobody can take one
+        // here and then be handed its session.
         // The UNIQUE index decides, not this check: two requests can pass it at the same time.
-        var taken = await db.Players.AnyAsync(
+        var taken = DemoAccounts.IsReserved(festival.EventCode, normalized) || await db.Players.AnyAsync(
             p => p.FestivalId == festival.Id && p.NormalizedNickname == normalized, cancellation);
         if (!taken)
         {
@@ -169,5 +172,5 @@ public static class IdentityEndpoints
         return candidates.Where(candidate => !used.Contains(Nicknames.Normalize(candidate))).Take(2).ToList();
     }
 
-    private static PlayerProfile ToProfile(Player player) => new(player.Id, player.Nickname, player.CreatedUtc, player.Look());
+    internal static PlayerProfile ToProfile(Player player) => new(player.Id, player.Nickname, player.CreatedUtc, player.Look());
 }

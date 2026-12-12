@@ -149,7 +149,9 @@ function origins(items: OwnedItem[]): string {
   const won = of((item) => item.source === 'Duel' && item.value > 0)
   const lost = of((item) => item.source === 'Duel' && item.value < 0)
   const exchanges = of((item) => item.source === 'Exchange')
+  const prepared = of((item) => item.source === 'Prepared')
   const words = [
+    prepared > 0 && 'jetoane demo pregătite',
     chests > 0 && (chests === 1 ? 'dintr-o colectare' : `din ${count(chests, 'colectare', 'colectări')}`),
     quests > 0 && count(quests, 'misiune', 'misiuni'),
     won > 0 && count(won, 'duel câștigat', 'dueluri câștigate'),

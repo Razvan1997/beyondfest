@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GetDemoAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/join/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JoinDemoAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -1224,6 +1256,21 @@ export interface components {
         CurrentDuelResponse: {
             duel: null | components["schemas"]["DuelView"];
         };
+        DemoAccountsRequest: {
+            eventCode: string;
+        };
+        DemoAccountView: {
+            key: string;
+            nickname: string;
+            avatar: components["schemas"]["AvatarLook"];
+            /** Format: int32 */
+            tokens: number;
+            prizes: string[];
+        };
+        DemoJoinRequest: {
+            eventCode: string;
+            account: string;
+        };
         DraftDecisionRequest: {
             /** Format: uuid */
             draftId: string;
@@ -1923,7 +1970,7 @@ export interface components {
             waveId: string;
         };
         /** @enum {unknown} */
-        TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";
+        TokenSource: "Chest" | "Quest" | "Duel" | "Exchange" | "Prepared";
         UpdateQuestionRequest: {
             /** Format: uuid */
             questionId: string;
@@ -2123,6 +2170,63 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    GetDemoAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoAccountsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoAccountView"][];
+                };
+            };
+        };
+    };
+    JoinDemoAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

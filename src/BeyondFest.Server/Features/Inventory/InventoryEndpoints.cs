@@ -16,6 +16,9 @@ public enum TokenSource
 
     /// <summary>Tokens exchanged for prizes at the organizer's stand.</summary>
     Exchange,
+
+    /// <summary>Prepared with a demo account (not collected): its kit, given once when the account was made.</summary>
+    Prepared,
 }
 
 /// <summary>
@@ -200,7 +203,8 @@ public static class InventoryEndpoints
             item.DuelId is not null ? TokenSource.Duel
                 : item.RedemptionId is not null ? TokenSource.Exchange
                 : item.QuestId is not null ? TokenSource.Quest
-                : TokenSource.Chest);
+                : item.ClaimId is not null ? TokenSource.Chest
+                : TokenSource.Prepared);
     }
 
     /// <summary>Null when the prize is no longer in the catalog: such a row is simply not shown.</summary>
