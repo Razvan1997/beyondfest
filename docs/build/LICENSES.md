@@ -30,7 +30,7 @@
 | `openapi-typescript` (run through `npx`) | 7.13.0 | MIT | generates `client/src/api/schema.d.ts`; not shipped |
 | `@types/*` (node, react, react-dom, three, leaflet) | see `client/package.json` | MIT | type definitions, not shipped |
 | `puppeteer-core`, `esbuild` (pitch/) | _(exact version)_ | Apache-2.0 / MIT | pitch video rendering only, not shipped in the product |
-| `@gltf-transform/cli` (tool) | _(exact version)_ | MIT | compressing the `.glb` models; not shipped |
+| `@gltf-transform/cli` (tool, run through `npx`) | 4.5.1 | MIT | compressing the `.glb` models (`optimize --compress meshopt`); not shipped |
 | ffmpeg (tool) | _(version)_ | LGPL/GPL (build dependent) | encoding the pitch videos; not distributed |
 | Music and sound effects of the pitch films | _(source URL or "composed in code")_ | _(e.g. Pixabay Content License)_ | pitch videos only |
 
@@ -38,8 +38,8 @@
 
 | Asset | Author / source (URL) | License | Attribution required | Used as |
 |---|---|---|---|---|
-| Procedural models (chest, coins, gems, markers) | written by the team with Claude Code during the event (`client/src/play/models/`) | project license | no | AR objects |
-| _(only if the organizer approved question 10)_ NPC character | _(e.g. Quaternius, exact model URL)_ | CC0 1.0 | no | NPC `npc_dj`, recolored and compressed |
+| Procedural models (chest, coin bundle, fallback object, the NPC's headphones) | written by the team with Claude Code during the event (`client/src/play/models/`) | project license | no | AR objects |
+| NPC character "RobotExpressive" (organizer approved question 10 on 12 Dec) | Tomás Laulhé (Quaternius), modifications by Don McCurdy — https://github.com/mrdoob/three.js/tree/r187/examples/models/gltf/RobotExpressive (license read in that folder's README on 12 Dec) | CC0 1.0 | no | NPC `npc_dj`: `client/public/models/npc_dj.glb`, compressed with meshopt, recolored at load time, headphones added in code |
 | | | | | |
 
 ## Data

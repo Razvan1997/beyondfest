@@ -1,0 +1,141 @@
+/**
+ * AR models — the interface between the 3D assets and the AR screen (role B).
+ * PROPOSED on 12 Dec, to be confirmed with role B. Do not change it without telling the main assistant.
+ *
+ * 1. Ask for a model by the asset key that comes from the server catalog:
+ *
+ *      import { AssetModel, ModelLights } from '@/play/models'
+ *
+ *      <ModelLights />                                  // once per scene: the two lights the models are tuned for
+ *      <group position={pointOnTheFloor}>               // metres, Y up; the model's origin is its base, centre;
+ *        <AssetModel assetKey="chest_starter"           // its front faces +Z (turn the group to aim it)
+ *                    open={claimConfirmed} onOpened={showReward} />
+ *      </group>
+ *
+ *    An unknown key, a key whose model is not built yet, or a model file that fails to load
+ *    shows the fallback object. `AssetModel` never throws and never blanks the rest of the scene.
+ *
+ * 2. Props (all optional except `assetKey`; a model ignores the props that are not its own):
+ *
+ *      assetKey   string                 key from the catalog
+ *      open       boolean                chests. false = closed (twitches every 3 s). false -> true plays the
+ *                                        opening (CHEST_OPEN_SECONDS = 1.25 s) and then stays open.
+ *                                        Mounted with open = true: appears open, no animation, no event.
+ *                                        true -> false closes at once (a demo reset).
+ *      onOpened   () => void             chests. Called once, when the opening animation has finished.
+ *      children   ReactNode              chests. The reward; it rises out of the chest once the lid is open
+ *                                        (e.g. <AssetModel assetKey="coin_bundle" shadow={false} />).
+ *      state      'idle' | 'talk' | 'wave' | 'cheer'   NPCs. Loops while it stays set; 0.25 s cross-fade.
+ *      lookAt     [x, y, z] | 'camera'   NPCs. World position to face, or the player. Turns around Y only.
+ *      shadow     boolean (default true) contact shadow disc on the floor.
+ *
+ *    The models hold no game state and listen to no taps. `open` and `state` must come from the server's
+ *    answer (invariant 1): the lid opens after the claim is confirmed, not when the screen is touched.
+ *    Hit areas for taps belong to the AR screen; `getAssetInfo(key).size` gives the box to use.
+ *
+ * 3. Real sizes, in metres (width x height x depth, height from the floor) — see sizes.ts:
+ *
+ *      fallback        0.25 x 0.40 x 0.25   cube of 0.25 floating 0.15 above the floor
+ *      chest_starter   0.50 x 0.38 x 0.34   closed; about 0.57 high with the lid open
+ *      chest_rare      same as chest_starter (P1 recolour; it renders the starter look until then)
+ *      coin_bundle     0.21 x 0.29 x 0.15   floating 0.12 above the floor, bobbing by 0.03
+ *      npc_dj          0.95 x 1.36 x 0.80   idle, headphones included; loads /models/npc_dj.glb (183 KB),
+ *                                           call preloadNpc() early to avoid the wait
+ *
+ * 4. Keys with no model yet (emerald, diamond, crown, zone_marker, guide_arrow, npc_explorer, npc_barista)
+ *    resolve to the fallback object; `getAssetInfo(key).known` is false for them. ASSET_KEYS lists what exists.
+ *
+ * 5. The materials are not tone mapped and carry part of their colour as emission, so they look the same
+ *    whatever tone mapping the canvas uses and never turn black under weak lights. No environment map,
+ *    no shadow maps, no scene background are needed (and a background would hide the camera in AR).
+ */
+import type { ReactNode } from 'react'
+import { Chest } from './Chest'
+import { Collectible } from './Collectible'
+import { Fallback } from './Fallback'
+import { Npc, type NpcLookAt, type NpcState } from './Npc'
+import { type AssetSize, CHEST_SIZE, COIN_BUNDLE_SIZE, FALLBACK_SIZE, NPC_SIZE } from './sizes'
+
+export type AssetKind = 'fallback' | 'chest' | 'collectible' | 'npc'
+
+export interface AssetModelProps {
+  assetKey: string
+  open?: boolean
+  onOpened?: () => void
+  state?: NpcState
+  lookAt?: NpcLookAt
+  shadow?: boolean
+  children?: ReactNode
+}
+
+export interface AssetInfo {
+  /** The key that is actually rendered: `fallback` when the requested key is unknown. */
+  key: string
+  /** False when the requested key has no model and the fallback object is shown instead. */
+  known: boolean
+  kind: AssetKind
+  /** Bounding box in metres; the origin is on the floor, in the centre. */
+  size: AssetSize
+}
+
+export interface AssetEntry {
+  kind: AssetKind
+  size: AssetSize
+  /** True when the model loads a file: it then gets its own Suspense and error boundary. */
+  loadsFile?: boolean
+  render: (props: AssetModelProps) => ReactNode
+}
+
+const FALLBACK_KEY = 'fallback'
+
+const chest = (variant: 'starter' | 'rare'): AssetEntry => ({
+  kind: 'chest',
+  size: CHEST_SIZE,
+  render: (props) => (
+    <Chest variant={variant} open={props.open ?? false} onOpened={props.onOpened} shadow={props.shadow}>
+      {props.children}
+    </Chest>
+  ),
+})
+
+// A Map, not an object: a key such as "constructor" must resolve to the fallback, not to a prototype member.
+const REGISTRY = new Map<string, AssetEntry>([
+  [FALLBACK_KEY, { kind: 'fallback', size: FALLBACK_SIZE, render: (props) => <Fallback shadow={props.shadow} /> }],
+  ['chest_starter', chest('starter')],
+  ['chest_rare', chest('rare')],
+  [
+    'coin_bundle',
+    {
+      kind: 'collectible',
+      size: COIN_BUNDLE_SIZE,
+      render: (props) => <Collectible kind="coin_bundle" shadow={props.shadow} />,
+    },
+  ],
+  [
+    'npc_dj',
+    {
+      kind: 'npc',
+      size: NPC_SIZE,
+      loadsFile: true,
+      render: (props) => (
+        <Npc state={props.state} lookAt={props.lookAt} accessory="headphones" shadow={props.shadow} />
+      ),
+    },
+  ],
+])
+
+/** The asset keys that have a model today. */
+export const ASSET_KEYS: readonly string[] = [...REGISTRY.keys()]
+
+/** The registry entry for a key; an unknown key gets the entry of the fallback object. */
+export function resolveAsset(assetKey: string): { key: string; known: boolean; entry: AssetEntry } {
+  const entry = REGISTRY.get(assetKey)
+  if (entry) return { key: assetKey, known: true, entry }
+  return { key: FALLBACK_KEY, known: false, entry: REGISTRY.get(FALLBACK_KEY)! }
+}
+
+/** Kind and real size of the model that `assetKey` resolves to (for hit areas, labels, layout). */
+export function getAssetInfo(assetKey: string): AssetInfo {
+  const { key, known, entry } = resolveAsset(assetKey)
+  return { key, known, kind: entry.kind, size: entry.size }
+}

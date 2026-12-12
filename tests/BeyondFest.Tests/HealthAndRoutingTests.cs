@@ -36,6 +36,8 @@ public sealed class ServerFactory : WebApplicationFactory<Program>
         var webRoot = Path.Combine(_root, "wwwroot");
         Directory.CreateDirectory(webRoot);
         File.WriteAllText(Path.Combine(webRoot, "index.html"), $"<!doctype html><title>{SpaMarker}</title>");
+        Directory.CreateDirectory(Path.Combine(webRoot, "models"));
+        File.WriteAllBytes(Path.Combine(webRoot, "models", "test.glb"), "glTF"u8.ToArray());
 
         // The app shell is a marker file, so the tests do not depend on a client build being present.
         builder.ConfigureServices(services => services.PostConfigure<StaticFileOptions>(
@@ -123,6 +125,15 @@ public sealed class HealthAndRoutingTests(ServerFactory factory) : IClassFixture
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.DoesNotContain(ServerFactory.SpaMarker, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Model_files_are_served_as_models_not_as_the_app_shell()
+    {
+        var response = await factory.CreateClient().GetAsync("/models/test.glb");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("model/gltf-binary", response.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]

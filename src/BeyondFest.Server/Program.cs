@@ -6,6 +6,7 @@ using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Metrics;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +39,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
+});
+
+// The AR models are .glb files, a type the static file server does not serve by default.
+builder.Services.Configure<StaticFileOptions>(options =>
+{
+    var contentTypes = new FileExtensionContentTypeProvider();
+    contentTypes.Mappings[".glb"] = "model/gltf-binary";
+    options.ContentTypeProvider = contentTypes;
 });
 
 var app = builder.Build();
