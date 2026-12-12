@@ -14,7 +14,7 @@ export type LedgerEntry = components['schemas']['OwnedItemView']
 export const adminPlayersKey = ['admin', 'players'] as const
 
 /** A slow poll under the live notices: somebody joining sends no notice, and a missed one heals by itself. */
-const SAFETY_POLL_MS = 15_000
+const SAFETY_POLL_MS = 20_000
 
 /** The festival's totals and every participant, richest first. Read-only. */
 export function useAdminPlayers() {
@@ -23,6 +23,18 @@ export function useAdminPlayers() {
     queryFn: () => withSession('admin', (token) => apiGet('/api/admin/players', token)),
     refetchInterval: SAFETY_POLL_MS,
   })
+}
+
+/**
+ * The festival's time zone, for the hours shown here. It reads the organizer's world under the key
+ * the map editor uses, so the copy already loaded by the map is shared and nothing is asked twice.
+ */
+export function useFestivalTimeZone(): string | undefined {
+  return useQuery({
+    queryKey: ['admin', 'world'] as const,
+    queryFn: () => withSession('admin', (token) => apiGet('/api/admin/world', token)),
+    staleTime: 60_000,
+  }).data?.festival.timeZoneId
 }
 
 /** What one participant owns: the token ledger and the prizes. Read only while somebody is selected. */

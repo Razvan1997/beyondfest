@@ -2,9 +2,17 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
-import { useAdminWorld } from '@/admin/gamemaster/gamemaster'
 import { PlayerInventoryView } from '@/admin/players/PlayerInventoryView'
-import { adminPlayersKey, plain, summary, useAdminPlayers, useIsWide, type AdminPlayer, type FestivalTotals } from '@/admin/players/players'
+import {
+  adminPlayersKey,
+  plain,
+  summary,
+  useAdminPlayers,
+  useFestivalTimeZone,
+  useIsWide,
+  type AdminPlayer,
+  type FestivalTotals,
+} from '@/admin/players/players'
 import { cn } from '@/lib/utils'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
 import '@/admin/players/players.css'
@@ -17,7 +25,7 @@ import '@/admin/players/players.css'
 export default function PlayersPanel() {
   const queryClient = useQueryClient()
   const players = useAdminPlayers()
-  const timeZone = useAdminWorld().data?.festival.timeZoneId
+  const timeZone = useFestivalTimeZone()
   const wide = useIsWide()
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
