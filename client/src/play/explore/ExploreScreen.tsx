@@ -931,7 +931,7 @@ function Far({ spawn, location, onOpenMap, compassState, onEnableCompass, reveal
       <p className="text-sm text-muted-foreground">
         {outside
           ? 'GPS-ul te arată în afara festivalului demo. Poți folosi locația demo.'
-          : `Urmează săgețile: ${spawn.kind === 'Npc' ? 'personajul apare' : 'obiectul apare'} pe cameră când ajungi la ${Math.round(revealAt)} m de el.`}
+          : `${compassState === 'on' ? 'Urmează săgețile' : 'Mergi după distanță și direcția de sus'}: ${spawn.kind === 'Npc' ? 'personajul apare' : 'obiectul apare'} pe cameră când ajungi la ${Math.round(revealAt)} m de el.`}
         {compassState === 'unavailable' && ' Busola nu e disponibilă aici: îți arătăm doar distanța.'}
       </p>
       {compassState === 'needs-permission' && (
