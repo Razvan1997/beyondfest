@@ -3,7 +3,8 @@ import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR
 import { memo, type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } from 'three'
 import { AssetModel, type AssetSize, COLORS, getAssetInfo, LightBeam, ModelLights, NPC_SIZE } from '@/play/models'
-import { VIEW_VERTICAL_DEGREES } from './geo'
+import type { LatLng } from '@/shared/world'
+import { offsetMeters, VIEW_VERTICAL_DEGREES } from './geo'
 import { floorDistance, NEAR_ENTER_METERS, nextNear, type Reach, worthTelling } from './reach'
 import { XR_EMULATED } from './useArSupport'
 
@@ -83,10 +84,15 @@ export type FloorPhase = 'searching' | 'ready' | 'placed'
 export type GeoAim = {
   /** Where the object lies from the participant now, in metres east and north (GPS); null without a position. */
   offset: { east: number; north: number } | null
-  /** The compass direction the camera faced when AR was started; null without a compass (then: straight ahead). */
-  startHeading: number | null
-  /** Changes when the organizer moves the object: it is then put again at its new place. */
-  targetKey: string
+  /**
+   * True when the direction cannot be trusted (demo location, rough GPS, no compass, or the participant
+   * asked for it): the object goes straight ahead of the phone, at the GPS distance.
+   */
+  ahead: boolean
+  /** The compass heading now, read in the same frame as the phone's direction in the scene (null: no compass). */
+  heading: { current: number | null }
+  /** The object's place on the map: when the organizer moves it, it moves by as much in AR. */
+  target: LatLng
 }
 
 /** The object is put at least this far, so there is a walk to see, and at most this far, so it stays in view. */
@@ -95,6 +101,9 @@ export const AUTO_PLACE_MAX_METERS = 60
 
 /** How the AR scene is turned against the compass: the camera's direction in the scene at a known compass heading. */
 type Align = { sceneDegrees: number; heading: number }
+
+/** A floor hit counts only facing up and at least this far below the phone: not a table, a stage edge or a wall. */
+const FLOOR_BELOW_PHONE_METERS = 0.85
 
 const toDegrees = (radians: number) => (radians * 180) / Math.PI
 /** A direction on the floor of the AR scene, as a compass would read it: 0 = the scene's -Z, 90 = +X. */
@@ -195,6 +204,10 @@ type FloorSceneProps = {
 
 const posePoint = new Matrix4()
 const poseForward = new Vector3()
+const hitUp = new Vector3()
+const lookDirection = new Vector3()
+
+const bearingOf = (offset: { east: number; north: number }) => toDegrees(Math.atan2(offset.east, offset.north))
 
 /**
  * Where the object goes in the AR scene: from the phone's place now, along the compass direction of
@@ -249,11 +262,12 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
     live.current = { placed, camera, size, onObjectTap, aim }
   })
 
-  // On the first frame with the phone's pose: the direction the camera faces in the scene, paired with
-  // the compass heading taken when AR was started (without a compass: the object's own direction, so
-  // it shows straight ahead). Kept for the session, so later placements agree with the first.
+  // With a compass: on the first frame with the phone's pose, the direction the camera faces in the
+  // scene, paired with the compass heading of that same moment. Kept for the session, so later
+  // placements agree with the first. (Straight-ahead placements set it when they place.)
   useFrame((_state, _delta, frame?: XRFrame) => {
-    if (align.current || !frame) return
+    const now = live.current.aim
+    if (align.current || !frame || !now || now.ahead || now.heading.current === null) return
     const space = store.getState().originReferenceSpace
     const pose = space ? frame.getViewerPose(space) : undefined
     if (!pose) return
@@ -261,25 +275,30 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
     poseForward.set(0, 0, -1).transformDirection(posePoint)
     // Pointed straight at the floor or the sky, the phone's direction on the floor is unclear: wait.
     if (Math.hypot(poseForward.x, poseForward.z) < 0.25) return
-    const now = live.current.aim
-    const heading = now?.startHeading ?? (now?.offset ? toDegrees(Math.atan2(now.offset.east, now.offset.north)) : null)
-    if (heading === null) return
-    align.current = { sceneDegrees: sceneAngle(poseForward.x, poseForward.z), heading }
+    align.current = { sceneDegrees: sceneAngle(poseForward.x, poseForward.z), heading: now.heading.current }
   })
 
-  // The organizer moved the object while it stands here: it moves to its new place, on the same floor.
-  const targetKey = aim?.targetKey
-  const lastKey = useRef(targetKey)
+  // The organizer moved the object while it stands here: it moves in AR by as much as it moved on the
+  // map, in the same direction (not by a fresh GPS reading, which would add the participant's GPS error).
+  const targetLat = aim?.target.lat
+  const targetLng = aim?.target.lng
+  const lastTarget = useRef(aim?.target ?? null)
   useEffect(() => {
-    if (lastKey.current === targetKey) return
-    lastKey.current = targetKey
+    const previous = lastTarget.current
+    const next = live.current.aim?.target ?? null
+    lastTarget.current = next
     const now = live.current
-    if (!now.placed || !now.aim || !align.current) return
-    const next = placeByGps(now.aim, align.current, now.camera, now.placed.position.y)
-    if (!next) return
-    live.current = { ...now, placed: next }
-    setPlaced(next)
-  }, [targetKey, align])
+    if (!previous || !next || !now.placed || !align.current) return
+    if (previous.lat === next.lat && previous.lng === next.lng) return
+    const { east, north } = offsetMeters(previous, next)
+    const meters = Math.hypot(east, north)
+    const angle = toRadians(toDegrees(Math.atan2(east, north)) - align.current.heading + align.current.sceneDegrees)
+    const position = now.placed.position.clone().add(new Vector3(meters * Math.sin(angle), 0, -meters * Math.cos(angle)))
+    camera.getWorldPosition(cameraPoint)
+    const moved = { position, turn: Math.atan2(cameraPoint.x - position.x, cameraPoint.z - position.z) }
+    live.current = { ...now, placed: moved }
+    setPlaced(moved)
+  }, [targetLat, targetLng, align, camera])
 
   // What the screen was last told, so React hears only about flips and 0.2 m steps.
   const shown = useRef<Reach | null>(null)
@@ -332,7 +351,12 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
         surfaceFound.current = found
         setHasSurface(found)
       }
-      if (found) placeByItself(group.position.y)
+      if (found) {
+        // Only the real floor places the object: a surface facing up, well below the phone.
+        live.current.camera.getWorldPosition(cameraPoint)
+        const facesUp = hitUp.set(0, 1, 0).applyQuaternion(group.quaternion).y > 0.9
+        if (facesUp && cameraPoint.y - group.position.y >= FLOOR_BELOW_PHONE_METERS) placeByItself(group.position.y)
+      }
     },
     'viewer',
     'plane',
@@ -342,7 +366,14 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
   // height comes from the hit; the place comes from the map.
   const placeByItself = (floorY: number) => {
     const now = live.current
-    if (now.placed || !now.aim || !align.current) return
+    if (now.placed || !now.aim?.offset) return
+    if (now.aim.ahead || now.aim.heading.current === null) {
+      // Straight ahead of where the phone looks now, at the GPS distance.
+      now.camera.getWorldDirection(lookDirection)
+      if (Math.hypot(lookDirection.x, lookDirection.z) < 0.25) return
+      align.current = { sceneDegrees: sceneAngle(lookDirection.x, lookDirection.z), heading: bearingOf(now.aim.offset) }
+    }
+    if (!align.current) return
     const next = placeByGps(now.aim, align.current, now.camera, floorY)
     if (!next) return
     live.current = { ...now, placed: next }
@@ -512,8 +543,9 @@ function ObjectStage({
 
   return (
     <Canvas
-      // Far enough for an object placed up to 60 m away in AR (the browser takes the depth range from here).
       camera={{ fov: VIEW_VERTICAL_DEGREES, near: 0.05, far: 150 }}
+      // Nothing to draw outside AR while the object is not in reach: no frames then (AR frames still run).
+      frameloop={showFixed ? 'always' : 'demand'}
       dpr={[1, 1.5]}
       // Transparent, so the camera picture underneath stays visible. No background is ever set.
       gl={{ alpha: true, antialias: true }}

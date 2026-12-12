@@ -55,6 +55,8 @@ const STAGE_READY_MS = 8000
  * small in the distance, and grows as the participant walks up. The 3D part is loaded from here too.
  */
 const AR_FROM_METERS = 60
+/** GPS rougher than this cannot give a direction to trust over a few metres: the AR object goes straight ahead. */
+const ROUGH_GPS_METERS = 20
 /** Other things this close get a faint beam of their own on the camera screen (two at most). */
 const NEARBY_BEAM_METERS = 150
 
@@ -147,8 +149,8 @@ export default function ExploreScreen({
   // The session ended after looking for the floor without finding it.
   const [floorNotFound, setFloorNotFound] = useState(false)
   const [placement, setPlacement] = useState(0)
-  // The compass heading when AR was started: it turns the AR scene to the map.
-  const [floorHeading, setFloorHeading] = useState<number | null>(null)
+  // The participant asked for the object straight ahead (a wrong compass): kept until the AR session ends.
+  const [forceAhead, setForceAhead] = useState(false)
   // How far the phone is from the object standing on the floor, measured by the AR session.
   const [reach, setReach] = useState<Reach | null>(null)
   // The spawn whose 3D part failed or never got ready: for it, the GPS rule decides.
@@ -174,7 +176,11 @@ export default function ExploreScreen({
   const closedNow = spawn ? closedLine(spawn) : null
   const inReach = Boolean(held) || (spawn !== null && distance !== null && distance <= spawn.radiusMeters)
   // Close enough for the AR view (which also measures the walk): further than the reach of the GPS rule.
-  const arRange = inReach || (spawn !== null && distance !== null && distance <= AR_FROM_METERS)
+  // Once offered, it is taken back only a little further out, so GPS jitter at 60 m does not flicker it.
+  const [arArmed, setArArmed] = useState(false)
+  const arLimit = arArmed ? AR_FROM_METERS + Math.max(10, position?.accuracyMeters ?? 0) : AR_FROM_METERS
+  const arRange = inReach || (spawn !== null && distance !== null && distance <= arLimit)
+  if (arRange !== arArmed) setArArmed(arRange)
 
   // A few metres away the position is too rough to say which way the thing is: no arrow, only "close".
   const almostThere = Boolean(position) && !inReach && distance !== null && tooCloseToPoint(distance, position?.accuracyMeters ?? 0)
@@ -276,6 +282,7 @@ export default function ExploreScreen({
       }
       if (!session.current.sawFloor) setFloorNotFound(true)
       setReach(null)
+      setForceAhead(false)
       // However the session ended (the button, the phone's back gesture, an error), the camera comes back.
       setFloorSpawn(null)
       releaseCamera(false)
@@ -287,7 +294,6 @@ export default function ExploreScreen({
     if (!floor || !spawn) return
     setFloorError(false)
     setFloorSpawn(spawn)
-    setFloorHeading(compass.heading)
     setFloorPhase('searching')
     setPlacement((current) => current + 1)
     // In this same tap, before the session is asked for: the camera and AR cannot hold the camera together.
@@ -349,17 +355,34 @@ export default function ExploreScreen({
       navigator.vibrate?.([15, 60, 15])
       return
     }
-    claimArea.current?.querySelector<HTMLButtonElement>('button[data-object-action]:not(:disabled)')?.click()
+    const action = claimArea.current?.querySelector<HTMLButtonElement>('button[data-object-action]:not(:disabled)')
+    if (action) action.click()
+    // Close in AR but not yet inside the GPS radius the server checks: the same "not yet" buzz.
+    else navigator.vibrate?.([15, 60, 15])
   }, [])
 
-  // Where the object is from here, for the AR scene to put it there by itself (see ObjectStage).
-  const aim: GeoAim | undefined = spawn
-    ? {
-        offset: position ? offsetMeters(position, spawn.position) : null,
-        startHeading: floorHeading,
-        targetKey: `${spawn.position.lat},${spawn.position.lng}`,
-      }
-    : undefined
+  // Where the object is from here, for the AR scene to put it there by itself (see ObjectStage). The
+  // direction is trusted only from real, fine GPS and a compass; otherwise it goes straight ahead.
+  const headingNow = useRef(compass.heading)
+  headingNow.current = compass.heading
+  const roughDirection = !position || position.isDemo || position.accuracyMeters > ROUGH_GPS_METERS || compass.heading === null
+  const ahead = forceAhead || roughDirection
+  const targetLat = spawn?.position.lat
+  const targetLng = spawn?.position.lng
+  const aim = useMemo<GeoAim | undefined>(
+    () =>
+      targetLat === undefined || targetLng === undefined
+        ? undefined
+        : {
+            offset: position ? offsetMeters(position, { lat: targetLat, lng: targetLng }) : null,
+            ahead,
+            heading: headingNow,
+            target: { lat: targetLat, lng: targetLng },
+          },
+    [targetLat, targetLng, position, ahead],
+  )
+  // In AR the object is "reached" at 2 m, but the server still opens it only inside the GPS radius.
+  const gpsInRadius = spawn !== null && distance !== null && distance <= spawn.radiusMeters
   const placedInAr = floorActive && floorPhase === 'placed'
 
   // What can be done with the target. It is drawn in one place only: on the camera screen, or over the AR session.
@@ -552,8 +575,15 @@ export default function ExploreScreen({
       {overFloor
         ? createPortal(
             <FloorHud
+              ahead={ahead}
               auto={Boolean(aim?.offset)}
               demoOn={location.demoOn}
+              gpsDistance={distance}
+              gpsInRadius={gpsInRadius}
+              onAhead={() => {
+                setForceAhead(true)
+                setPlacement((current) => current + 1)
+              }}
               reach={reach}
               onExit={() => floor?.exit()}
               onReplace={opening ? undefined : () => setPlacement((current) => current + 1)}
@@ -582,6 +612,13 @@ type FloorHudProps = {
   spawn: MapSpawn | null
   /** The object places itself where GPS and the compass say (a position is known); otherwise a tap places it. */
   auto: boolean
+  /** It goes straight ahead, at the GPS distance (the direction is not trusted). */
+  ahead: boolean
+  /** Puts it again straight ahead of the phone. */
+  onAhead: () => void
+  /** The server opens it only inside its GPS radius: the GPS distance and whether it is inside. */
+  gpsDistance: number | null
+  gpsInRadius: boolean
   phase: FloorPhase
   /** The measured distance to the placed object; null until it stands on the floor. */
   reach: Reach | null
@@ -597,7 +634,7 @@ type FloorHudProps = {
  * What is shown over the camera during the AR session: fewer things than on the camera screen,
  * because the session is a short moment for one object. Here the object does stay on the floor.
  */
-function FloorHud({ spawn, auto, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
+function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
   const npc = spawn?.kind === 'Npc'
   // Still no floor after a while: say how to get out, where leaving gives the GPS rule.
   const [slowFloor, setSlowFloor] = useState(false)
@@ -622,9 +659,11 @@ function FloorHud({ spawn, auto, phase, reach, demoOn, onExit, onReplace, reward
           : `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
         : !reach?.near
           ? `Mergi spre ${npc ? 'personaj' : 'obiect'}${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}. ${npc ? 'Vorbești' : 'Îl deschizi'} de la 2 m.`
-          : npc
-            ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
-            : 'Atinge obiectul ca să-l deschizi.'
+          : !gpsInRadius && spawn
+            ? `Ai ajuns în AR. GPS-ul te arată la ${gpsDistance === null ? 'distanță' : formatDistance(gpsDistance)}; ${npc ? 'vorbești' : 'se deschide'} în raza de ${spawn.radiusMeters} m.`
+            : npc
+              ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
+              : 'Atinge obiectul ca să-l deschizi.'
 
   return (
     <div className="pointer-events-none fixed inset-0 flex flex-col justify-between gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground select-none">
@@ -632,7 +671,7 @@ function FloorHud({ spawn, auto, phase, reach, demoOn, onExit, onReplace, reward
         <div className="pointer-events-auto flex w-full items-start justify-between gap-2" ref={blockSceneTap}>
           <div className="flex flex-col items-start gap-2">
             <NoteChip>{npc ? 'AR · personajul stă pe podea' : 'AR · obiectul stă pe podea'}</NoteChip>
-            {auto && <NoteChip>Loc estimat din GPS + busolă (câțiva metri)</NoteChip>}
+            {auto && <NoteChip>{ahead ? 'Distanța din GPS · pus în fața ta' : 'Loc estimat din GPS + busolă (câțiva metri)'}</NoteChip>}
             {demoOn && <NoteChip>Locație demo</NoteChip>}
             {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
           </div>
@@ -647,9 +686,19 @@ function FloorHud({ spawn, auto, phase, reach, demoOn, onExit, onReplace, reward
 
       <div className="pointer-events-auto mx-auto flex w-full max-w-md flex-col gap-2" ref={blockSceneTap}>
         {phase === 'placed' && onReplace && (
-          <button className={`mx-auto flex h-11 items-center rounded-full px-4 text-sm font-bold ${glass}`} onClick={onReplace} type="button">
-            {auto ? 'Pune-l din nou după GPS' : 'Așază din nou'}
-          </button>
+          <div className="mx-auto flex flex-wrap justify-center gap-2">
+            {auto && (
+              // A wrong compass or GPS puts it off to a side: this brings it in front of the phone.
+              <button className={`flex h-11 items-center rounded-full px-4 text-sm font-bold ${glass}`} onClick={onAhead} type="button">
+                Pune-l în fața mea
+              </button>
+            )}
+            {(!auto || !ahead) && (
+              <button className={`flex h-11 items-center rounded-full px-4 text-sm font-bold ${glass}`} onClick={onReplace} type="button">
+                {auto ? 'Pune-l din nou după GPS' : 'Așază din nou'}
+              </button>
+            )}
+          </div>
         )}
         <section aria-label="Ținta ta" className="rounded-3xl border border-white/12 bg-card/92 p-3 shadow-2xl backdrop-blur-md">
           {children}
