@@ -9,17 +9,18 @@ export function counted(value: number, noun: string): string {
   return `${value} ${value !== 0 && (tail === 0 || tail >= 20) ? 'de ' : ''}${noun}`
 }
 
-/** What a mission's progress counts. `collected` means each of these, by kind. */
-export function progressUnit(quest: Quest): string {
+/** What a mission's progress counts, for this many: `collected` means each of these, by kind. */
+export function progressUnit(quest: Quest, count = quest.targetCount): string {
+  const one = count === 1
   switch (quest.objectiveKind) {
     case 'Attend':
-      return 'minute'
+      return one ? 'minut' : 'minute'
     case 'Steps':
-      return 'pași'
+      return one ? 'pas' : 'pași'
     case 'DuelStreak':
-      return 'victorii la rând'
+      return one ? 'victorie la rând' : 'victorii la rând'
     default:
-      return 'obiecte'
+      return one ? 'obiect' : 'obiecte'
   }
 }
 
