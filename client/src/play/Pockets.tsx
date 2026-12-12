@@ -3,7 +3,7 @@ import { describeError } from '@/api/client'
 import { AvatarPortrait } from '@/play/avatar/AvatarPortrait'
 import { ChallengeButton } from '@/play/duel/ChallengeButton'
 import { PrizeRow } from '@/play/Collect'
-import { useInventory, useLeaderboard, usePlayerInventory, type Leaderboard, type OwnedPrize } from '@/play/game'
+import { useInventory, useLeaderboard, usePlayerInventory, type Leaderboard, type OwnedItem, type OwnedPrize } from '@/play/game'
 import { formatTokens } from '@/shared/world'
 
 export type PocketTab = 'inventory' | 'leaderboard'
@@ -137,6 +137,9 @@ function InventoryBody({ wealth, chests, prizes, emptyText }: { wealth: number; 
   )
 }
 
+/** How many times tokens were collected from the map: entries from quests, duels and exchanges are not collections. */
+const collected = (items: OwnedItem[]) => items.filter((item) => item.source === 'Chest').length
+
 function MyInventory() {
   const inventory = useInventory()
   if (inventory.isPending) return <p className="py-6 text-sm text-muted-foreground">Se încarcă inventarul…</p>
@@ -149,7 +152,7 @@ function MyInventory() {
   }
 
   const { items, prizes, wealth } = inventory.data
-  return <InventoryBody chests={items.length} emptyText="Încă nimic. Găsește un cufăr și deschide-l." prizes={prizes} wealth={wealth} />
+  return <InventoryBody chests={collected(items)} emptyText="Încă nimic. Găsește un cufăr și deschide-l." prizes={prizes} wealth={wealth} />
 }
 
 function OtherInventory({ playerId, onBack }: { playerId: string; onBack: () => void }) {
@@ -176,7 +179,7 @@ function OtherInventory({ playerId, onBack }: { playerId: string; onBack: () => 
           </div>
           <ChallengeButton nickname={inventory.data.nickname} playerId={playerId} />
           <InventoryBody
-            chests={inventory.data.items.length}
+            chests={collected(inventory.data.items)}
             emptyText="Nu a strâns încă nimic."
             prizes={inventory.data.prizes}
             wealth={inventory.data.wealth}

@@ -34,6 +34,16 @@ public enum ApiErrorCode
     AnnouncementInvalid,
     AnnouncementOutsideFestival,
     AnnouncementNotFound,
+    OfferNotFound,
+    OfferInvalid,
+    OfferOutOfStock,
+    ExchangeEmpty,
+    ExchangeInvalid,
+    ExchangePending,
+    ExchangeNotEnoughTokens,
+    ExchangePrizeUnavailable,
+    ExchangeNotFound,
+    ExchangeAlreadyDecided,
 }
 
 /// <summary>

@@ -94,6 +94,7 @@ app.MapClaims();
 app.MapInventory();
 app.MapQuests();
 app.MapAdminQuests();
+app.MapExchange();
 app.MapClientLog();
 
 app.MapHub<GameHub>("/hubs/game");
