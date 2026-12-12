@@ -85,12 +85,13 @@ export function DrawBar({ zoneName, drawn, moving, busy, onToggleMove, onDetails
             <>
               <span className="lg:hidden">Trage cu degetul conturul {zoneName ? `nou pentru ${zoneName}` : 'zonei'}, de jur împrejur.</span>
               <span className="hidden lg:inline">Ține apăsat și trage conturul {zoneName ? `nou pentru ${zoneName}` : 'zonei'}, de jur împrejur.</span>
-              <span className="font-normal text-muted-foreground"> Cu două degete apropii harta.</span>
+              <span className="font-normal text-muted-foreground lg:hidden"> Cu două degete apropii harta.</span>
+              <span className="hidden font-normal text-muted-foreground lg:inline"> Cu rotița apropii harta.</span>
             </>
           )}
         </span>
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 lg:shrink-0">
         {drawn ? (
           <>
             <button
@@ -100,7 +101,7 @@ export function DrawBar({ zoneName, drawn, moving, busy, onToggleMove, onDetails
               type="button"
             >
               {!zoneName && <SlidersHorizontal aria-hidden className="size-4 shrink-0" />}
-              <span className="truncate">{zoneName ? (busy ? 'Se salvează…' : 'Salvează conturul') : 'Nume și fel'}</span>
+              <span className="truncate">{zoneName ? (busy ? 'Se salvează…' : 'Salvează') : 'Nume și fel'}</span>
             </button>
             <button className="h-11 shrink-0 rounded-xl border border-input px-3 text-sm font-bold hover:bg-secondary lg:h-9" onClick={onAgain} type="button">
               <span className="lg:hidden">Din nou</span>

@@ -200,7 +200,10 @@ export function shapeFromStroke(
   const loop = closeLoop(stroke.map((point) => toLocal(origin, point)))
 
   const target = Math.min(TARGET_CORNERS, rules.maxPoints)
-  let tolerance = 1.5
+  // How much wobble goes follows the size of the drawing: a small zone and a large one both end
+  // with a handful of corners, far enough apart for a finger to take each one. Measured from the
+  // ground covered, not from the length, so a long narrow zone keeps its width.
+  let tolerance = Math.max(1.5, Math.sqrt(area(loop)) * 0.08)
   let ring = simplify(loop, tolerance)
   while (ring.length > target && tolerance < 60) {
     tolerance *= 1.35

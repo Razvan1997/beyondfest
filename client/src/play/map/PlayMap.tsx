@@ -50,6 +50,9 @@ const MARKER_ATTRIBUTE = 'data-bf-marker'
 /** How close the small corner map looks at the participant. */
 const MINI_ZOOM = 17
 
+/** An outline narrower than this on the screen (px) is brought closer before its corners are moved by hand. */
+const HANDLES_ROOM = 200
+
 function festivalBounds(perimeter: LatLng[]): LngLatBounds {
   return perimeter.reduce((bounds, point) => bounds.extend(toLngLat(point)), new LngLatBounds())
 }
@@ -164,9 +167,9 @@ export default function PlayMap({
   )
 
   // The map is created once per festival; what changes later reaches it through these.
-  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones })
+  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline })
   useEffect(() => {
-    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones }
+    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding, drawing, onDrawn, onZone, zones, outline }
   })
 
   const view = useRef({ bearing: SKEW })
@@ -404,6 +407,31 @@ export default function PlayMap({
       map.fitBounds(frame, { padding: 10, duration: 0 })
     }
   }, [map, mini, meLat, meLng, frame])
+
+  // Organizer: when the corners of an outline become handles and the outline is small on the screen,
+  // the map comes closer, so every handle has room for a finger.
+  const handles = !mini && !drawing && Boolean(outline && onOutlineChange)
+  useEffect(() => {
+    const ring = latest.current.outline?.polygon
+    if (!map || !handles || !ring || ring.length < 3) {
+      return
+    }
+    const on = ring.map((corner) => map.project(toLngLat(corner)))
+    const wide = Math.max(...on.map((point) => point.x)) - Math.min(...on.map((point) => point.x))
+    const tall = Math.max(...on.map((point) => point.y)) - Math.min(...on.map((point) => point.y))
+    if (Math.max(wide, tall) >= HANDLES_ROOM) {
+      return
+    }
+    const bounds = ring.reduce((box, corner) => box.extend(toLngLat(corner)), new LngLatBounds())
+    const padding = latest.current.framePadding
+    map.fitBounds(bounds, {
+      padding: { top: padding.top + 40, bottom: padding.bottom + 150, left: padding.left + 40, right: padding.right + 40 },
+      pitch: map.getPitch(),
+      bearing: map.getBearing(),
+      maxZoom: 19.5,
+      duration: 600,
+    })
+  }, [map, handles])
 
   useEffect(() => {
     if (!map || recenterKey === undefined || recenterKey === 0) {
