@@ -17,7 +17,7 @@ Presupuneri, de confirmat: stack-ul web din doc 02, un singur telefon Android cu
 | P1 | **Ridicarea premiilor:** codul arătat în zona „Punct de premii”, butonul „Ridicat” în admin, stocul, cifrele „Premii acordate” și „Premii ridicate”; împreună cu intrarea în zonă (vizitatori unici pe zonă) | **Primul lucru după M3, înaintea duelului** (decizie owner, 9 dec). 1–1,5 ore. Doc 10 |
 | P1 | Quest de **prezență** (scenariul S1b: zonă + fereastră, mod demo de 30–60 s etichetat) | Include intrarea în zonă, înregistrată o dată per jucător, și notificarea din HUD (D20). Jumătatea asta dă metrica pe zone chiar dacă quest-ul se taie |
 | P1 | Dezactivarea unei zone din admin; desenarea și editarea zonelor pe hartă | Doar după M3 și doar dacă duelul nu e în pericol. Rezerva pentru desenare: cercul |
-| P1 | Duel trivia: telefon vs. `/play` în browser, 3 întrebări, miză blocată, transfer atomic | Doar dacă rămâne timp după ridicarea premiilor. Premiile reale nu pot fi miză |
+| P1 | Duel trivia: telefon vs. `/play` în browser, 3 întrebări, miză blocată, transfer atomic | Doar dacă rămâne timp după ridicarea premiilor. Premiile reale pot fi miză (decizie owner, 12 dec, 15:40) |
 | Amânat | Cufere create de jucători, NPC care se mișcă, chat liber cu NPC, voce, mai multe festivaluri | Conform doc 01 |
 
 ## Timeline (echipă de 2)
@@ -70,5 +70,5 @@ Desenarea zonelor pe hartă nu e în listă pentru că nu e în plan decât ca b
 - Mostră de poziție cu precizie slabă sau din afara perimetrului: nu deblochează nimic și nu avansează niciun progres.
 - (Prezență) Intrarea în zonă se înregistrează o singură dată per jucător și zonă; timpul din afara zonei și pauzele de semnal nu se numără.
 - Draft (scenariu) cu ID inexistent, recompensă prea mare sau fereastră imposibilă: respins vizibil.
-- (Duel) Itemul blocat nu poate fi pus din nou ca miză; la egalitate, ambele mize se deblochează. Un premiu real nu poate fi miză.
+- (Duel) Itemul blocat nu poate fi pus din nou ca miză; la egalitate, ambele mize se deblochează. Un premiu real poate fi miză doar dacă e neridicat și neblocat (decizie owner, 12 dec, 15:40).
 - (Premii) Un premiu nu se acordă peste stoc, nici la cereri simultane; un cod de ridicare se validează o singură dată.
