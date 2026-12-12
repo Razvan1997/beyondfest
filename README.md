@@ -18,7 +18,7 @@ At a festival the crowd moves as one. Everyone piles up at the main stage at the
 ## How it works
 
 1. **The organizer places a reward** on the live map: a chest with festival tokens and, optionally, a prize from a partner, or a character with a mission. One tap publishes it.
-2. **Every phone gets it instantly.** The festival-goer sees it on a navigation-style map and through the camera, where a light beam shows the approximate direction and the distance counts down.
+2. **Every phone gets it instantly.** The festival-goer sees it on a navigation-style map and through the camera, where arrows show the approximate direction and the distance counts down; the chest itself appears only within 5 m.
 3. **Up close (1–2 m), the chest opens in AR.** The server decides: one opening per person, a prize only while stock lasts.
 4. **Tokens and prizes are exchanged at the prize stand** with a QR code. Staff scan it, and the server accepts each code once.
 5. **The organizer watches the totals move live** and decides where the next reward goes.
@@ -42,8 +42,8 @@ At a festival the crowd moves as one. Everyone piles up at the main stage at the
 | Step | What happens |
 |---|---|
 | Join | Event code + nickname. No account, no personal data. An optional 3D avatar |
-| Find | The camera is the main screen: light beam, metres to the target, vibration as you get closer. The map guides you in follow mode and tells you when you have arrived |
-| Open | AR in Chrome on Android (WebXR, ARCore), from up to 60 m away: the chest appears by itself on the floor where the organizer placed it (estimated from GPS + compass), grows as you walk up, and opens from 1–2 m once the server confirms. Phones without AR get a camera mode, labelled "no spatial tracking" |
+| Find | The camera is the main screen: arrows (ahead, left, right, behind) and the metres to the target, never where it stands; the chest appears only within 5 m (on rough GPS within the reading's accuracy, at most 15 m), with a buzz. The map guides you in follow mode and tells you when you have arrived |
+| Open | AR in Chrome on Android (WebXR, ARCore), from up to 60 m away: the chest places itself on the floor where the organizer put it (estimated from GPS + compass), an arrow on the floor leads to it, it is drawn only within 5 m (measured by the AR tracking), and it opens from 1–2 m once the server confirms. Phones without AR get a camera mode, labelled "no spatial tracking" |
 | Missions | Characters (DJ Vortex, Mira, Leo) offer missions tied to the festival, for example "Discover Nova Echo" at the Discovery Stage |
 | Compete | One leaderboard; anyone's inventory can be viewed; quiz duels with stakes in tokens or items, locked by the server and paid once |
 | Collect | Real prizes at the stand, for tokens, with a QR code |
@@ -109,7 +109,7 @@ We state only what was checked. The build log, with times, is in [`docs/build/PL
 | Status | What |
 |---|---|
 | **Confirmed on the Android demo phone, through the public URL** | **M0** (10:34): a WebXR AR session starts and an object is placed on the floor · **M1** (11:35): what the organizer publishes appears live on the phone · **M2** (16:45): a chest opens once, inventory and wealth update · **M3** (16:45): Game Master scenario S1 → validated draft → approval → the character offers the mission → completed → reward → real totals · **AR placement** (17:47): the chest appears by itself in AR, where the organizer put it, with no tap to place it, and grows as you walk up while the distance counts down · **"Trimite publicul aici"** (20:57): the organizer starts a wave from the console, the phone shows the announcement banner and vibrates |
-| **Built and covered by automated tests, checked in desktop Chrome at phone width, not yet confirmed on a phone** | the navigation map and guidance; the camera approach (light beam, distance, vibration); the 1–2 m AR reach rule; quiz duels with token and item stakes; the prize ladder and QR exchange at the stand; finger-drawn zones; presence, steps and duel-streak missions; "first N" winners; moving a resource by hold and drag; the camera mode for phones without AR |
+| **Built and covered by automated tests, checked in desktop Chrome at phone width, not yet confirmed on a phone** | the navigation map and guidance; the camera approach (arrows, distance, the chest only within 5 m, vibration); the 1–2 m AR reach rule; quiz duels with token and item stakes; the prize ladder and QR exchange at the stand; finger-drawn zones; presence, steps and duel-streak missions; "first N" winners; moving a resource by hold and drag; the camera mode for phones without AR |
 | **Simulated, and labelled in the interface** | The **AI Game Master runs in demo mode with prepared scenarios**: no AI model runs inside the product ("Mod demo — scenarii pregătite"). The demo location ("Locație demo") places you next to an object when you are not at the venue. The camera view without spatial tracking says so ("Cameră · fără tracking spațial"). The light beam shows an approximate direction (compass + GPS). In AR, the object's spot is an estimate from GPS + compass, a few metres off ("Loc estimat din GPS + busolă") |
 | **Fictional** | All demo data: artists, partners, prizes and participants. No real money anywhere |
 | **Not built yet** | A real language model behind the Game Master (it would replace one component, `IQuestGenerator`). Reports for partners. A control-zone comparison that would show how much of a crowd move a wave causes (the card shows only what happened after it) |
