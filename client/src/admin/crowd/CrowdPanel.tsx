@@ -250,15 +250,15 @@ function WaveCard({ wave, timeZoneId, busy, onStop }: { wave: WaveView; timeZone
         {wave.chests} {wave.chests === 1 ? 'cufăr' : 'cufere'} × {wave.tokens} jetoane · până la {wave.claimsPerChest} deschideri fiecare
       </p>
       <div className="grid grid-cols-3 gap-1.5 text-center">
-        <Stat label="deschideri" value={wave.opened} />
-        <Stat label="festivalieri" value={wave.players} />
+        <Stat label="deschideri" value={wave.opened ?? '<prag'} />
+        <Stat label="festivalieri" value={wave.players ?? '<prag'} />
         <Stat label="primul după" value={wave.firstOpenSeconds === null || wave.firstOpenSeconds === undefined ? '–' : shortDuration(wave.firstOpenSeconds)} />
       </div>
       <p className="text-xs">
         În zonă: <span className="font-mono font-bold">{wave.activeBefore ?? '<prag'}</span> la pornire →{' '}
         <span className="font-mono font-bold text-primary">{wave.activeNow ?? '<prag'}</span> acum
       </p>
-      {wave.openedViaDemo > 0 && <p className="text-[11px] text-warn">{wave.openedViaDemo} din deschideri cu locație demo</p>}
+      {(wave.openedViaDemo ?? 0) > 0 && <p className="text-[11px] text-warn">{wave.openedViaDemo} din deschideri cu locație demo</p>}
       <p className="text-[10px] text-muted-foreground">Cifre măsurate pe server după val; nu spun singure că valul le-a adus.</p>
       {wave.running && (
         <button

@@ -29,6 +29,33 @@ public sealed class WaveLog
     public const int Kept = 12;
 
     private readonly ConcurrentDictionary<Guid, Wave> _waves = new();
+    private readonly ConcurrentDictionary<(Guid FestivalId, Guid ZoneId), DateTime> _starts = new();
+
+    /// <summary>A second wave in the same zone this soon after one (a double tap) is not started.</summary>
+    public static readonly TimeSpan RepeatGap = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Takes the zone for a new wave, unless one was started there less than <see cref="RepeatGap"/> ago.
+    /// Atomic, so two requests at once start one wave. <see cref="Release"/> gives the zone back when the wave fails.
+    /// </summary>
+    public bool TryBegin(Guid festivalId, Guid zoneId, DateTime now)
+    {
+        var key = (festivalId, zoneId);
+        while (true)
+        {
+            if (_starts.TryGetValue(key, out var last))
+            {
+                if (now - last < RepeatGap && now >= last) return false;
+                if (_starts.TryUpdate(key, now, last)) return true;
+            }
+            else if (_starts.TryAdd(key, now))
+            {
+                return true;
+            }
+        }
+    }
+
+    public void Release(Guid festivalId, Guid zoneId) => _starts.TryRemove((festivalId, zoneId), out _);
 
     public void Add(Wave wave)
     {
@@ -42,7 +69,10 @@ public sealed class WaveLog
     public Wave? Find(Guid festivalId, Guid waveId) =>
         _waves.TryGetValue(waveId, out var wave) && wave.FestivalId == festivalId ? wave : null;
 
-    /// <summary>Marks the wave stopped; returns false when it was stopped already (or is unknown).</summary>
+    /// <summary>
+    /// Marks the wave stopped, after its chests were taken off in the database; returns false when it was
+    /// stopped already (or is unknown).
+    /// </summary>
     public bool Stop(Guid waveId, DateTime now)
     {
         while (_waves.TryGetValue(waveId, out var wave))

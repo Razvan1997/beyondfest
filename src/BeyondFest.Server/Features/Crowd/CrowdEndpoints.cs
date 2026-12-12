@@ -22,6 +22,8 @@ public sealed record ZoneCrowdView(Guid ZoneId, int? Active, int Demo);
 /// The organizer's card of one wave. Only what happened after it, measured on the server: chests
 /// opened (claims), by how many participants, how many of those on a demo location, how long until
 /// the first one, and the zone's count when it started and now. It never claims the wave caused it.
+/// While fewer participants than the anonymity threshold opened its chests, those four are null:
+/// with the leaderboard next to it, "1 opened, at 0:38" would say who was there.
 /// </summary>
 public sealed record WaveView(
     Guid Id,
@@ -31,9 +33,9 @@ public sealed record WaveView(
     int Chests,
     int Tokens,
     int ClaimsPerChest,
-    int Opened,
-    int Players,
-    int OpenedViaDemo,
+    int? Opened,
+    int? Players,
+    int? OpenedViaDemo,
     int? FirstOpenSeconds,
     int? ActiveBefore,
     int? ActiveNow,
@@ -186,6 +188,7 @@ public static class CrowdEndpoints
         }
 
         var resource = Catalog.FindResource(WaveChestKey)!;
+        var started = time.GetUtcNow().UtcDateTime;
 
         // One transaction from reading the zones to saving, as for a placement by hand.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
@@ -207,10 +210,17 @@ public static class CrowdEndpoints
                 ApiErrorCode.PlacementForbidden, $"În {zone.Name} nu se trimite public: e o zonă interzisă."));
         }
 
+        // A double tap: the wave just started in this zone is the answer, not a second one.
+        if (!waves.TryBegin(festival.Id, zone.Id, started))
+        {
+            return TypedResults.Ok(await ViewAsync(festival, db, time, settings.Value, crowd, waves, cancellation));
+        }
+
         // All of the wave or none of it: a zone with no room for every chest (and the announcement) is refused.
         var spots = FreeSpots(zone, festival.Zones, request.Chests + 1);
         if (spots.Count < request.Chests + 1)
         {
+            waves.Release(festival.Id, zone.Id);
             return TypedResults.UnprocessableEntity(ApiError.Of(
                 ApiErrorCode.PlacementOutsideZones, $"În {zone.Name} nu e loc pentru {request.Chests} cufere (zona e prea mică sau acoperită de altă zonă). Încearcă mai puține."));
         }
@@ -280,17 +290,25 @@ public static class CrowdEndpoints
         var wave = waves.Find(festival.Id, request.WaveId);
         if (wave is null)
         {
-            return TypedResults.NotFound(ApiError.Of(ApiErrorCode.WaveNotFound, "Valul nu mai e în listă."));
+            return TypedResults.NotFound(ApiError.Of(
+                ApiErrorCode.WaveNotFound, "Valul nu mai e în listă (serverul a repornit). Cuferele lui se scot de pe hartă ca orice cufăr."));
         }
 
+        // The database first, in one transaction and not cut short by a closed request; the card says
+        // "stopped" only once the chests are off. A repeated stop finds nothing left and changes nothing.
         var now = time.GetUtcNow().UtcDateTime;
-        if (waves.Stop(wave.Id, now))
+        await using (var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
-            await db.Spawns
+            var disabled = await db.Spawns
                 .Where(spawn => wave.SpawnIds.Contains(spawn.Id) && spawn.Status == SpawnStatus.Published)
-                .ExecuteUpdateAsync(set => set.SetProperty(spawn => spawn.Status, SpawnStatus.Disabled), cancellation);
-            await db.Announcements.Where(a => a.Id == wave.AnnouncementId).ExecuteDeleteAsync(cancellation);
-            await notifier.WorldChangedAsync(festival.Id);
+                .ExecuteUpdateAsync(set => set.SetProperty(spawn => spawn.Status, SpawnStatus.Disabled), CancellationToken.None);
+            var removed = await db.Announcements.Where(a => a.Id == wave.AnnouncementId).ExecuteDeleteAsync(CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+            waves.Stop(wave.Id, now);
+            if (disabled + removed > 0)
+            {
+                await notifier.WorldChangedAsync(festival.Id);
+            }
         }
 
         return TypedResults.Ok(await ViewAsync(festival, db, time, settings.Value, crowd, waves, cancellation));
@@ -371,6 +389,8 @@ public static class CrowdEndpoints
             var mine = claims.Where(claim => wave.SpawnIds.Contains(claim.SpawnId)).ToList();
             var first = mine.Count == 0 ? (DateTime?)null : mine.Min(claim => claim.ClaimedUtc);
             var placesLeft = wave.SpawnIds.Any(id => open.Contains(id) && mine.Count(claim => claim.SpawnId == id) < wave.ClaimsPerChest);
+            var players = mine.Select(claim => claim.PlayerId).Distinct().Count();
+            var shown = players == 0 || players >= threshold;
             return new WaveView(
                 wave.Id,
                 wave.ZoneId,
@@ -379,10 +399,10 @@ public static class CrowdEndpoints
                 wave.SpawnIds.Count,
                 wave.Tokens,
                 wave.ClaimsPerChest,
-                mine.Count,
-                mine.Select(claim => claim.PlayerId).Distinct().Count(),
-                mine.Count(claim => claim.ViaDemoLocation),
-                first is { } at ? (int)Math.Max(0, Math.Round((at - wave.StartedUtc).TotalSeconds)) : null,
+                shown ? mine.Count : null,
+                shown ? players : null,
+                shown ? mine.Count(claim => claim.ViaDemoLocation) : null,
+                shown && first is { } at ? (int)Math.Max(0, Math.Round((at - wave.StartedUtc).TotalSeconds)) : null,
                 Shown(wave.ActiveBefore),
                 Shown(counts.ByZone.GetValueOrDefault(wave.ZoneId).All),
                 wave.StoppedUtc is null && placesLeft,

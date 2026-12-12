@@ -1957,11 +1957,11 @@ export interface components {
             /** Format: int32 */
             claimsPerChest: number;
             /** Format: int32 */
-            opened: number;
+            opened: null | number;
             /** Format: int32 */
-            players: number;
+            players: null | number;
             /** Format: int32 */
-            openedViaDemo: number;
+            openedViaDemo: null | number;
             /** Format: int32 */
             firstOpenSeconds: null | number;
             /** Format: int32 */

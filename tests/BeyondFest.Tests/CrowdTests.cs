@@ -9,6 +9,7 @@ using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BeyondFest.Tests;
@@ -224,6 +225,99 @@ public sealed class CrowdTests
         Assert.DoesNotContain(world.Announcements, announcement => announcement.ZoneId == wave.ZoneId);
     }
 
+    private static async Task<WaveView> StartAsync(Stage stage, string zoneKey, int chests = 2, int claimsPerChest = 3)
+    {
+        var response = await stage.Admin.PostAsJsonAsync("/api/admin/crowd/waves", new StartWaveRequest(stage.Zone(zoneKey).Id, chests, 10, claimsPerChest));
+        response.EnsureSuccessStatusCode();
+        return (await ReadAsync<CrowdView>(response)).Waves.First(wave => wave.ZoneId == stage.Zone(zoneKey).Id);
+    }
+
+    private static async Task<List<Guid>> PublishedChestsAsync(Stage stage, Guid zoneId)
+    {
+        using var scope = stage.Server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Spawns.Where(spawn => spawn.ZoneId == zoneId && spawn.Status == SpawnStatus.Published).Select(spawn => spawn.Id).ToListAsync();
+    }
+
+    [Fact]
+    public async Task A_stop_that_fails_in_the_database_leaves_the_wave_running_and_a_retry_takes_the_chests_off()
+    {
+        using var stage = await StageAsync();
+        var wave = await StartAsync(stage, "prize-point");
+        using (var scope = stage.Server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER block_spawn_update BEFORE UPDATE ON Spawns BEGIN SELECT RAISE(ABORT, 'blocked'); END;");
+        }
+
+        var failed = await stage.Admin.PostAsJsonAsync("/api/admin/crowd/waves/stop", new StopWaveRequest(wave.Id));
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.True(Assert.Single((await CrowdAsync(stage)).Waves).Running);
+        Assert.Equal(2, (await PublishedChestsAsync(stage, wave.ZoneId)).Count);
+
+        using (var scope = stage.Server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync("DROP TRIGGER block_spawn_update;");
+        }
+
+        var retried = await stage.Admin.PostAsJsonAsync("/api/admin/crowd/waves/stop", new StopWaveRequest(wave.Id));
+        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
+        Assert.False(Assert.Single((await ReadAsync<CrowdView>(retried)).Waves).Running);
+        Assert.Empty(await PublishedChestsAsync(stage, wave.ZoneId));
+    }
+
+    [Fact]
+    public async Task A_double_tap_starts_one_wave()
+    {
+        using var stage = await StageAsync();
+        var zone = stage.Zone("chill-zone");
+        var request = new StartWaveRequest(zone.Id, 3, 10, 3);
+
+        var answers = await Task.WhenAll(
+            stage.Admin.PostAsJsonAsync("/api/admin/crowd/waves", request),
+            stage.Admin.PostAsJsonAsync("/api/admin/crowd/waves", request));
+
+        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.OK, answer.StatusCode));
+        Assert.Single((await CrowdAsync(stage)).Waves);
+        Assert.Equal(3, (await PublishedChestsAsync(stage, zone.Id)).Count);
+    }
+
+    [Fact]
+    public async Task A_wave_chest_never_opens_for_more_participants_than_its_places()
+    {
+        using var stage = await StageAsync();
+        await StartAsync(stage, "discovery-stage", chests: 1, claimsPerChest: 2);
+        var players = new List<Session>();
+        for (var i = 0; i < 6; i++) players.Add(await JoinAsync(stage));
+        var chest = (await players[0].Http.GetFromJsonAsync<WorldResponse>("/api/world", ServerFactory.Json))!.Spawns
+            .Single(spawn => spawn.ZoneId == stage.Zone("discovery-stage").Id);
+
+        var answers = await Task.WhenAll(players.Select(player => player.Http.PostAsJsonAsync("/api/claims", new ClaimRequest(chest.Id, At(chest.Position)))));
+
+        Assert.Equal(2, answers.Count(answer => answer.StatusCode == HttpStatusCode.OK));
+        using var scope = stage.Server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(2, db.Claims.Count(claim => claim.SpawnId == chest.Id));
+        Assert.Equal(2, db.InventoryItems.Count(item => item.ClaimId != null && db.Claims.Any(claim => claim.Id == item.ClaimId && claim.SpawnId == chest.Id)));
+    }
+
+    [Fact]
+    public async Task Under_the_anonymity_threshold_a_wave_card_does_not_say_how_many_opened_or_when()
+    {
+        using var stage = await StageAsync(threshold: 3);
+        var wave = await StartAsync(stage, "discovery-stage");
+        var player = await JoinAsync(stage);
+        var chest = (await player.Http.GetFromJsonAsync<WorldResponse>("/api/world", ServerFactory.Json))!.Spawns.First(spawn => spawn.ZoneId == wave.ZoneId);
+        (await player.Http.PostAsJsonAsync("/api/claims", new ClaimRequest(chest.Id, At(chest.Position)))).EnsureSuccessStatusCode();
+
+        var card = Assert.Single((await CrowdAsync(stage)).Waves);
+
+        Assert.Null(card.Opened);
+        Assert.Null(card.Players);
+        Assert.Null(card.FirstOpenSeconds);
+        Assert.Null(card.OpenedViaDemo);
+    }
+
     [Fact]
     public async Task Only_the_organizer_sees_the_crowd_or_starts_a_wave()
     {
@@ -234,6 +328,12 @@ public sealed class CrowdTests
         Assert.Equal(
             HttpStatusCode.Forbidden,
             (await player.Http.PostAsJsonAsync("/api/admin/crowd/waves", new StartWaveRequest(stage.Zone("main-stage").Id))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await player.Http.PostAsJsonAsync("/api/admin/crowd/waves/stop", new StopWaveRequest(Guid.NewGuid()))).StatusCode);
+        Assert.NotEqual(
+            HttpStatusCode.NoContent,
+            (await stage.Admin.PostAsJsonAsync("/api/crowd/here", new CrowdSampleRequest(At(stage.MiddleOf("main-stage"))))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await stage.Server.CreateClient().PostAsJsonAsync(
             "/api/crowd/here", new CrowdSampleRequest(At(stage.MiddleOf("main-stage"))))).StatusCode);
     }
