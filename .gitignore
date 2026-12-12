@@ -1,0 +1,43 @@
+# Secrets (never commit)
+.env
+.env.*
+**/appsettings.*.local.json
+**/secrets.json
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Node
+node_modules/
+client/dist/
+
+# Built SPA served by ASP.NET (produced by `npm run build`)
+src/BeyondFest.Server/wwwroot/
+
+# SQLite data
+*.db
+*.db-shm
+*.db-wal
+
+# Release packages
+artifacts/
+
+# Pitch (motion design films): renders, frames and large recordings stay out of git
+pitch/out/
+pitch/dist/
+pitch/public/captures/*.mp4
+
+# 3D model previews (contact sheets of the AR models)
+tools/models/out/
+
+# Local Claude Code settings (personal)
+.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
