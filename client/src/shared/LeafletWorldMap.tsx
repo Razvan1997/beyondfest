@@ -25,7 +25,7 @@ function ClickLayer({ onMapClick }: { onMapClick: (position: LatLng) => void }) 
 
 /**
  * The festival on OpenStreetMap tiles: the participant's map, and the organizer's map when
- * Google Maps is not configured. Read-only unless click handlers are given.
+ * the festival's own map cannot start (no WebGL, no tiles). Read-only unless click handlers are given.
  */
 export default function LeafletWorldMap({
   festival,

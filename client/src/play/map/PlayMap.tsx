@@ -56,9 +56,15 @@ function framingBearing(frame: LngLatBounds, screen: HTMLElement): number {
 }
 
 /**
- * The participant's map: a bright, tilted street map with the festival drawn on it and every
- * resource shown as the object it is. Tap a resource to select it; tap the map to tell the parent
- * where. When it cannot be shown (no WebGL, no tiles, too slow) it calls `onUnavailable` once.
+ * The festival's map, the same one for the participant and for the organizer: a bright, tilted
+ * street map with the festival drawn on it and every resource shown as the object it is. Tap a
+ * resource to select it; tap the map to tell the parent where. When it cannot be shown (no WebGL,
+ * no tiles, too slow) it calls `onUnavailable` once.
+ *
+ * The organizer's extras are all optional and change nothing when left out: drafts and switched-off
+ * resources look their state (`status`), a place being picked changes the cursor (`placing`,
+ * `pointing`), and an announcement tells the parent it was tapped (`onAnnouncement`) instead of
+ * opening on the map.
  */
 export default function PlayMap({
   festival,
@@ -66,10 +72,15 @@ export default function PlayMap({
   spawns,
   announcements = [],
   selectedId,
+  selectedAnnouncementId,
+  placing,
+  pointing,
+  framePadding = FRAME_PADDING,
   me,
   recenterKey,
   onMapClick,
   onSelect,
+  onAnnouncement,
   onUnavailable,
   variant = 'full',
 }: WorldMapProps) {
@@ -107,9 +118,9 @@ export default function PlayMap({
   )
 
   // The map is created once per festival; what changes later reaches it through these.
-  const latest = useRef({ overlay, me, onMapClick, onUnavailable })
+  const latest = useRef({ overlay, me, onMapClick, onUnavailable, framePadding })
   useEffect(() => {
-    latest.current = { overlay, me, onMapClick, onUnavailable }
+    latest.current = { overlay, me, onMapClick, onUnavailable, framePadding }
   })
 
   const view = useRef({ bearing: SKEW })
@@ -143,7 +154,7 @@ export default function PlayMap({
         container: element,
         style: playMapStyle(latest.current.overlay, mini),
         bounds: frame,
-        fitBoundsOptions: { padding: mini ? 10 : FRAME_PADDING, bearing, pitch },
+        fitBoundsOptions: { padding: mini ? 10 : latest.current.framePadding, bearing, pitch },
         pitch,
         bearing,
         maxPitch: 62,
@@ -255,13 +266,13 @@ export default function PlayMap({
     if (position) {
       map.easeTo({ center: toLngLat(position), zoom: Math.max(map.getZoom(), 17.5), pitch: PITCH, duration: 700 })
     } else {
-      map.fitBounds(frame, { padding: FRAME_PADDING, pitch: PITCH, bearing: view.current.bearing, duration: 700 })
+      map.fitBounds(frame, { padding: latest.current.framePadding, pitch: PITCH, bearing: view.current.bearing, duration: 700 })
     }
   }, [map, recenterKey, frame])
 
   return (
     <div
-      className={cn('bf-play-map h-full w-full', mini && 'bf-play-map-mini pointer-events-none')}
+      className={cn('bf-play-map h-full w-full', mini && 'bf-play-map-mini pointer-events-none', (placing || pointing) && 'bf-org-picking')}
       ref={container}
       style={{ background: playMapPalette.land }}
     >
@@ -275,14 +286,26 @@ export default function PlayMap({
               <MapMarker
                 anchor="bottom"
                 key={announcement.id}
-                layer={announcement.id === openAnnouncementId ? 6 : 1}
+                layer={announcement.id === openAnnouncementId || announcement.id === selectedAnnouncementId ? 6 : 1}
                 map={map}
                 position={announcement.position}
               >
                 <AnnouncementPin
                   announcement={announcement}
-                  onToggle={() => setOpenAnnouncementId((open) => (open === announcement.id ? null : announcement.id))}
+                  // The organizer's tap goes to the parent, which shows the details; a participant's opens the text here.
+                  onToggle={() => {
+                    if (onAnnouncement) {
+                      onAnnouncement(announcement.id)
+                      return
+                    }
+                    if (announcement.id !== openAnnouncementId) {
+                      // The open bubble is wide: the map brings it to the middle, so none of it is cut by the screen's edge.
+                      map.easeTo({ center: toLngLat(announcement.position), offset: [0, 70], duration: 500 })
+                    }
+                    setOpenAnnouncementId((open) => (open === announcement.id ? null : announcement.id))
+                  }}
                   open={announcement.id === openAnnouncementId}
+                  selected={announcement.id === selectedAnnouncementId}
                 />
               </MapMarker>
             ))}
@@ -377,6 +400,9 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
         spawn.claimed && 'bf-pin-claimed',
         greyed && 'bf-pin-greyed',
         spawn.closed && 'bf-rule-closed',
+        // Organizer only (participants receive published resources): not published yet, or taken off the map.
+        spawn.status === 'Draft' && 'bf-org-draft',
+        spawn.status === 'Disabled' && 'bf-org-off',
       )}
       onClick={() => onSelect?.(spawn.id)}
       style={{ '--bf-kind': kindColor[spawn.kind] } as CSSProperties}
@@ -415,13 +441,32 @@ function SpawnPin({ spawn, selected, onSelect }: SpawnPinProps) {
  * One of the organizer's announcements: a speech bubble standing at its point. Folded, it is one
  * line; a tap opens the whole text with the hours it is shown between.
  */
-function AnnouncementPin({ announcement, open, onToggle }: { announcement: MapAnnouncement; open: boolean; onToggle: () => void }) {
+function AnnouncementPin({
+  announcement,
+  open,
+  selected = false,
+  onToggle,
+}: {
+  announcement: MapAnnouncement
+  open: boolean
+  /** Organizer: its details are open next to the map. */
+  selected?: boolean
+  onToggle: () => void
+}) {
   const art = useMarkerArt('announcement')
+  // Organizer only: why participants do not see it right now.
+  const tag = announcement.draft ? 'nesalvat' : announcement.hidden === 'later' ? 'mai târziu' : announcement.hidden === 'ended' ? 'încheiat' : null
   return (
     <button
       aria-expanded={open}
-      aria-label={`Anunț de la organizator: ${announcement.text}${announcement.hours ? `, ${announcement.hours}` : ''}`}
-      className={cn('bf-ann', open && 'bf-ann-open')}
+      aria-label={`Anunț de la organizator: ${announcement.text}${announcement.hours ? `, ${announcement.hours}` : ''}${tag ? `, ${tag}` : ''}`}
+      className={cn(
+        'bf-ann',
+        open && 'bf-ann-open',
+        selected && 'bf-ann-selected',
+        announcement.hidden && 'bf-ann-dim',
+        announcement.draft && 'bf-ann-draft',
+      )}
       onClick={onToggle}
       type="button"
     >
@@ -440,6 +485,7 @@ function AnnouncementPin({ announcement, open, onToggle }: { announcement: MapAn
           <span className="bf-ann-text">{announcement.text}</span>
           {open && announcement.hours && <span className="bf-ann-hours">Se vede {announcement.hours}</span>}
         </span>
+        {tag && <span className="bf-ann-tag">{tag}</span>}
       </span>
       <span aria-hidden className="bf-ann-tail" />
     </button>

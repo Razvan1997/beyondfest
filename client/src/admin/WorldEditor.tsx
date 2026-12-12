@@ -15,6 +15,7 @@ import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
 import { MoveFestival } from '@/admin/MoveFestival'
 import { accuracyLabel, LOOSE_ACCURACY_METERS, PhonePositionError, readPhonePosition } from '@/admin/phonePosition'
 import '@/admin/worldEditor.css'
+import { SpawnArt } from '@/play/map/SpawnArt'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
 import { clearSession, withSession } from '@/shared/session'
 import { Wordmark } from '@/shared/ui'
@@ -23,7 +24,6 @@ import {
   formatOpenings,
   festivalHour,
   formatTokens,
-  markerHtml,
   organizerNote,
   resourceKindLabel,
   spawnStatusLabel,
@@ -33,15 +33,18 @@ import {
   type CatalogEntry,
   type Festival,
   type LatLng,
+  type PlayerPosition,
   type ResourceKind,
   type SpawnStatus,
 } from '@/shared/world'
 
-// Loaded only when a key is configured, so the Google Maps code stays out of the way otherwise.
-const GoogleWorldMap = lazy(() => import('@/admin/GoogleWorldMap'))
+// The participant's map, the very same component: the organizer sees the festival as the public does.
+// The map library is heavy, so it loads when the map is shown.
+const PlayMap = lazy(() => import('@/play/map/PlayMap'))
 
 const WORLD_KEY = ['admin', 'world'] as const
-const googleMapsKey = (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined)?.trim() || null
+/** Room kept free around the festival when the map frames it: the counters above, the hint below. */
+const FRAME_PADDING = { top: 72, bottom: 64, left: 28, right: 28 }
 const kinds: ResourceKind[] = ['Chest', 'Collectible', 'Npc']
 
 type Notice = { tone: 'error' | 'ok'; text: string }
@@ -106,8 +109,14 @@ export default function WorldEditor() {
   const [content, setContent] = useState<ChestContent>({ tokens: 5, prizeKey: null, availableFromUtc: null, maxClaims: null })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [googleFailed, setGoogleFailed] = useState(false)
-  const onGoogleUnavailable = useCallback(() => setGoogleFailed(true), [])
+  // The tilted map needs WebGL and its tiles; when it cannot start, the simple map takes over, as on the participant's screen.
+  const [simpleMap, setSimpleMap] = useState(false)
+  const useSimpleMap = useCallback(() => setSimpleMap(true), [])
+  // Where the organizer's phone was at its last reading, for drawing it on this map only. It lives in
+  // this page's memory until the page is left: never stored, never sent anywhere but in the request it was read for.
+  const [phone, setPhone] = useState<PlayerPosition | null>(null)
+  const [recenterKey, setRecenterKey] = useState(0)
+  const [locating, setLocating] = useState(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   // What the left panel shows as a sheet. Kept while it slides away, so it does not change on the way down.
   const [leftView, setLeftView] = useState<'catalog' | 'more'>('catalog')
@@ -125,20 +134,6 @@ export default function WorldEditor() {
     announcingNow.current = isAnnouncing
     setHere(IDLE)
   }, [placingKey, isAnnouncing])
-
-  // Google reports a key it does not accept for this address by calling this global function.
-  useEffect(() => {
-    if (!googleMapsKey) return
-    const globals = window as unknown as { gm_authFailure?: () => void }
-    const previous = globals.gm_authFailure
-    globals.gm_authFailure = () => {
-      previous?.()
-      setGoogleFailed(true)
-    }
-    return () => {
-      globals.gm_authFailure = previous
-    }
-  }, [])
 
   useEffect(() => {
     if (!notice) return
@@ -248,7 +243,6 @@ export default function WorldEditor() {
   const placing = catalog.find((entry) => entry.key === placingKey) ?? null
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
   const zoneName = (zoneId: string) => zones.find((zone) => zone.id === zoneId)?.name ?? '—'
-  const useGoogle = googleMapsKey !== null && !googleFailed
   const leftOpen = sheet === 'catalog' || sheet === 'more'
   // A map frames the festival once, when it is created. When the festival is moved, the map is made again around it.
   const placeKey = `${festival.center.lat.toFixed(6)},${festival.center.lng.toFixed(6)}`
@@ -292,6 +286,7 @@ export default function WorldEditor() {
       const fix = await readPhonePosition()
       if (!announcingNow.current) return
       setHere(IDLE)
+      setPhone({ ...fix.position, accuracyMeters: fix.accuracyMeters, isDemo: false })
       announceAt(fix.position)
     } catch (error) {
       if (!announcingNow.current) return
@@ -300,6 +295,30 @@ export default function WorldEditor() {
         text: error instanceof PhonePositionError ? error.message : 'Poziția telefonului nu a putut fi citită. Încearcă din nou.',
         accuracyMeters: null,
       })
+    }
+  }
+  /** "Unde sunt": one reading of the phone's position, drawn on the map and brought to the middle. */
+  const locate = async () => {
+    if (locating) return
+    setLocating(true)
+    try {
+      const fix = await readPhonePosition()
+      setPhone({ ...fix.position, accuracyMeters: fix.accuracyMeters, isDemo: false })
+      setRecenterKey((key) => key + 1)
+      const away = metersBetween(fix.position, festival.center)
+      if (away > 1500) {
+        setNotice({
+          tone: 'error',
+          text: `Ești la ${(away / 1000).toFixed(1).replace('.', ',')} km de festivalul demo. Îl poți aduce la tine: „Adu festivalul la locația mea”.`,
+        })
+      }
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: error instanceof PhonePositionError ? error.message : 'Poziția telefonului nu a putut fi citită. Încearcă din nou.',
+      })
+    } finally {
+      setLocating(false)
     }
   }
   const pick = (entry: CatalogEntry) => {
@@ -320,6 +339,7 @@ export default function WorldEditor() {
       const fix = await readPhonePosition()
       if (placingNow.current !== target.key) return
       setHere(IDLE)
+      setPhone({ ...fix.position, accuracyMeters: fix.accuracyMeters, isDemo: false })
       place.mutate(
         { resourceKey: target.key, position: fix.position, content: target.kind === 'Chest' ? content : undefined },
         {
@@ -456,7 +476,7 @@ export default function WorldEditor() {
                     onClick={() => pick(entry)}
                     type="button"
                   >
-                    <MarkerArt kind={entry.kind} status="Published" />
+                    <ResourceArt assetKey={entry.assetKey} kind={entry.kind} status="Published" />
                     <span className="min-w-0">
                       <span className="block truncate font-bold">{entry.name}</span>
                       <span className="block text-sm text-muted-foreground">{gives(entry)}</span>
@@ -502,7 +522,7 @@ export default function WorldEditor() {
               <span className="text-sm font-bold text-warn">Festival demo: amplasament și zone fictive</span>
               <span className="text-[13px] leading-snug text-muted-foreground">
                 Festivalul și zonele sunt date de test, așezate peste un loc ales pentru demo.
-                {!useGoogle && ' Harta de sub ele e OpenStreetMap.'}
+                {' '}Harta e aceeași pe care o văd participanții.
               </span>
               <LiveBadge state={live} />
             </div>
@@ -512,6 +532,8 @@ export default function WorldEditor() {
               <MoveFestival
                 onMoved={(next, accuracyMeters) => {
                   setWorld(next)
+                  // The festival's new centre is where the phone was read.
+                  setPhone({ ...next.festival.center, accuracyMeters, isDemo: false })
                   setSheet(null)
                   setSelectedId(null)
                   setPlacingKey(null)
@@ -540,7 +562,7 @@ export default function WorldEditor() {
                     onClick={() => select(spawn.id)}
                     type="button"
                   >
-                    <MarkerArt kind={spawn.kind} small status={spawn.status} />
+                    <ResourceArt assetKey={spawn.assetKey} kind={spawn.kind} small status={spawn.status} />
                     <span className={spawn.status === 'Disabled' ? 'min-w-0 flex-1 truncate font-semibold text-muted-foreground' : 'min-w-0 flex-1 truncate font-semibold'}>
                       {spawn.name}
                     </span>
@@ -564,7 +586,7 @@ export default function WorldEditor() {
             <AnnouncementList announcements={announcements} nowUtc={serverUtc} onSelect={selectAnnouncement} selectedId={selectedAnnouncementId} />
 
             <div className="flex flex-col gap-3 border-t border-border pt-3 lg:hidden">
-              <Legend />
+              <Legend catalog={catalog} />
               <button
                 className="h-11 rounded-xl border border-input text-sm font-bold text-muted-foreground"
                 onClick={() => clearSession('admin')}
@@ -578,16 +600,41 @@ export default function WorldEditor() {
 
         <section className="relative min-w-0 flex-1 bg-map">
           <div className="absolute inset-0">
-            {useGoogle ? (
-              <MapGuard onError={onGoogleUnavailable}>
-                <Suspense fallback={<p className="p-6 text-muted-foreground">Se încarcă harta…</p>}>
-                  <GoogleWorldMap apiKey={googleMapsKey} key={placeKey} onUnavailable={onGoogleUnavailable} {...mapProps} />
+            {simpleMap ? (
+              <LeafletWorldMap key={placeKey} {...mapProps} />
+            ) : (
+              <MapGuard onError={useSimpleMap}>
+                <Suspense fallback={<p className="flex h-full items-center justify-center text-sm font-semibold text-slate-500">Se încarcă harta…</p>}>
+                  <PlayMap {...mapProps} framePadding={FRAME_PADDING} me={phone} onUnavailable={useSimpleMap} recenterKey={recenterKey} />
                 </Suspense>
               </MapGuard>
-            ) : (
-              <LeafletWorldMap key={placeKey} {...mapProps} />
             )}
           </div>
+
+          {/* The map's credit and "where am I", out of the way while a place is being picked. */}
+          {!simpleMap && (
+            <div
+              className={
+                placing || announcing
+                  ? 'pointer-events-none absolute top-14 left-3 z-[900] lg:top-auto lg:bottom-2 lg:left-3'
+                  : 'pointer-events-none absolute bottom-2 left-3 z-[900]'
+              }
+            >
+              <MapCredit />
+            </div>
+          )}
+          {!simpleMap && !placing && !announcing && (
+            <button
+              aria-label={phone ? 'Arată unde sunt' : 'Arată-mă pe hartă'}
+              className="absolute right-3 bottom-3 z-[1000] flex size-12 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-lg disabled:opacity-60"
+              disabled={locating}
+              onClick={() => void locate()}
+              title="Unde sunt"
+              type="button"
+            >
+              <LocateFixed aria-hidden className={locating ? 'size-5 animate-pulse' : 'size-5'} />
+            </button>
+          )}
 
           {/* Phone: the counters, in one row that scrolls sideways over the map. */}
           <div className="bf-we-chips absolute inset-x-0 top-0 z-[1000] flex gap-2 overflow-x-auto px-3 py-2 lg:hidden">
@@ -609,7 +656,7 @@ export default function WorldEditor() {
               Premii acordate <Count value={stats.prizesGranted} />
               {stats.prizesGranted > 0 && <span className="text-muted-foreground">(premii demo)</span>}
             </Chip>
-            {!useGoogle && <Chip>{googleMapsKey ? 'Google Maps indisponibil · OpenStreetMap' : 'Hartă OpenStreetMap'}</Chip>}
+            {simpleMap && <Chip>Hartă simplă</Chip>}
           </div>
 
           <div className="pointer-events-none absolute top-3 right-3 z-[1000] hidden flex-col items-end gap-2 lg:flex">
@@ -619,22 +666,25 @@ export default function WorldEditor() {
             >
               Locație demo · zone fictive
             </span>
-            {!useGoogle && (
-              <span className="rounded-full bg-background/85 px-3 py-1 text-[12px] font-semibold text-muted-foreground">
-                {googleMapsKey ? 'Google Maps nu a putut fi încărcat · hartă OpenStreetMap' : 'Hartă OpenStreetMap'}
+            {simpleMap && (
+              <span
+                className="rounded-full bg-background/85 px-3 py-1 text-[12px] font-semibold text-muted-foreground"
+                title="Harta înclinată nu a putut porni pe acest dispozitiv; aceasta e harta simplă."
+              >
+                Hartă simplă
               </span>
             )}
           </div>
           {/* Not while placing: the hint with its button takes that strip of the map. */}
           {!placing && !announcing && (
             <div className="pointer-events-none absolute bottom-9 left-3 z-[1000] hidden lg:block">
-              <Legend />
+              <Legend catalog={catalog} />
             </div>
           )}
 
           {placing && (
             <PlacingBar
-              art={<MarkerArt kind={placing.kind} status="Draft" />}
+              art={<ResourceArt assetKey={placing.assetKey} kind={placing.kind} status="Draft" />}
               busy={place.isPending}
               contentLabel="Conținut"
               desktopHint="Click pe hartă pentru a plasa"
@@ -707,7 +757,7 @@ export default function WorldEditor() {
             <>
               <p className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">Plasezi</p>
               <div className="flex items-center gap-3">
-                <MarkerArt kind={placing.kind} status="Draft" />
+                <ResourceArt assetKey={placing.assetKey} kind={placing.kind} status="Draft" />
                 <span>
                   <span className="block text-lg font-extrabold">{placing.name}</span>
                   <span className="block text-sm text-muted-foreground">{resourceKindLabel[placing.kind]}</span>
@@ -847,7 +897,7 @@ export default function WorldEditor() {
   )
 }
 
-/** Catches a map that breaks while drawing (Google Maps refusing the key, for one), so the page shows the other map instead of nothing. */
+/** Catches a map that breaks while loading or drawing (its code not arriving, for one), so the page shows the simple map instead of nothing. */
 class MapGuard extends Component<{ onError: () => void; children: ReactNode }, { broken: boolean }> {
   state = { broken: false }
 
@@ -1022,7 +1072,7 @@ function SelectedSpawn({
   return (
     <>
       <div className="flex items-center gap-3">
-        <MarkerArt kind={spawn.kind} status={spawn.status} />
+        <ResourceArt assetKey={spawn.assetKey} kind={spawn.kind} status={spawn.status} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-lg font-extrabold">{spawn.name}</span>
           <span className="block text-sm text-muted-foreground">{resourceKindLabel[spawn.kind]}</span>
@@ -1222,11 +1272,44 @@ function ChestContentEditor({
   )
 }
 
-function MarkerArt({ kind, status, small = false }: { kind: ResourceKind; status: SpawnStatus; small?: boolean }) {
+/**
+ * A resource as the map draws it: the object's own picture (the same one participants see), on a
+ * light tile. A draft has a dashed edge; one taken off the map is greyed.
+ */
+function ResourceArt({ assetKey, kind, status, small = false }: { assetKey?: string; kind: ResourceKind; status: SpawnStatus; small?: boolean }) {
+  const state = status === 'Draft' ? ' bf-we-art-draft' : status === 'Disabled' ? ' bf-we-art-off' : ''
   return (
-    <span aria-hidden className={small ? 'mr-2 inline-flex size-5 shrink-0 items-center justify-center' : 'inline-flex shrink-0'}>
-      <span className={small ? 'inline-flex shrink-0 scale-[0.55]' : 'inline-flex'} dangerouslySetInnerHTML={{ __html: markerHtml(kind, status, false) }} />
+    <span aria-hidden className={`bf-we-art${small ? ' bf-we-art-small' : ''}${state}`}>
+      <SpawnArt assetKey={assetKey} kind={kind} size={small ? 26 : 42} />
     </span>
+  )
+}
+
+/** Metres between two points, near enough for "how far is the phone from the festival". */
+function metersBetween(a: LatLng, b: LatLng): number {
+  const metresPerDegree = 111_320
+  const north = (a.lat - b.lat) * metresPerDegree
+  const east = (a.lng - b.lng) * metresPerDegree * Math.cos((b.lat * Math.PI) / 180)
+  return Math.hypot(north, east)
+}
+
+/** Who made the map underneath. Always on screen: the map data's licence asks for it. (The simple map writes its own.) */
+function MapCredit() {
+  const link = 'pointer-events-auto underline-offset-2 hover:underline'
+  return (
+    <p className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] leading-4 whitespace-nowrap text-slate-600">
+      <a className={link} href="https://openfreemap.org" rel="noreferrer" target="_blank">
+        OpenFreeMap
+      </a>{' '}
+      ©{' '}
+      <a className={link} href="https://www.openmaptiles.org/" rel="noreferrer" target="_blank">
+        OpenMapTiles
+      </a>{' '}
+      · ©{' '}
+      <a className={link} href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
+        OpenStreetMap
+      </a>
+    </p>
   )
 }
 
@@ -1252,25 +1335,26 @@ function LiveBadge({ state }: { state: LiveState }) {
   )
 }
 
-function Legend() {
+function Legend({ catalog }: { catalog: CatalogEntry[] }) {
+  const sample = (kind: ResourceKind) => catalog.find((entry) => entry.kind === kind)?.assetKey
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-border bg-background/85 px-3 py-2 text-[12px] font-semibold">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border border-border bg-background/90 px-3 py-2 text-[12px] font-semibold">
       {kinds.map((kind) => (
         <span className="flex items-center" key={kind}>
-          <MarkerArt kind={kind} small status="Published" />
+          <ResourceArt assetKey={sample(kind)} kind={kind} small status="Published" />
           {resourceKindLabel[kind]}
         </span>
       ))}
       <span className="flex items-center">
-        <MarkerArt kind="Chest" small status="Draft" />
+        <ResourceArt assetKey={sample('Chest')} kind="Chest" small status="Draft" />
         Ciornă
       </span>
-      <span className="flex items-center gap-2 text-type-zone">
-        <span className="size-3 rounded-sm border-2 border-type-zone" />
+      <span className="flex items-center gap-2">
+        <span className="mx-2.5 size-3 rounded-sm border-2 border-[#0a7f5e] bg-[#2fd6a3]/50" />
         Zonă
       </span>
-      <span className="flex items-center gap-2 text-destructive">
-        <span className="size-3 rounded-sm border-2 border-destructive bg-destructive/40" />
+      <span className="flex items-center gap-2">
+        <span className="mx-2.5 size-3 rounded-sm border-2 border-[#c92a2a] bg-[#f87171]/50" />
         Neautorizată
       </span>
     </div>

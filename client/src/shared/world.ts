@@ -52,7 +52,10 @@ export type MapSpawn = {
  */
 export type PlayerPosition = components['schemas']['PositionSample'] & { heading?: number | null }
 
-/** The same props for every map implementation (Google for the organizer, Leaflet elsewhere). */
+/**
+ * The same props for both map implementations: the festival's map (`play/map/PlayMap`, shown to the
+ * participant and to the organizer alike) and the simple one that takes over when it cannot start.
+ */
 export type WorldMapProps = {
   festival: Festival
   zones: Zone[]
@@ -72,6 +75,11 @@ export type WorldMapProps = {
   onAnnouncement?: (announcementId: string) => void
   /** Organizer: a place is being picked on the map (for an announcement), so the cursor says so. */
   pointing?: boolean
+  /**
+   * Room kept free around the festival when it is framed, in pixels, for whatever the screen lays
+   * over the map. The default suits the participant's screen (a top bar and a bottom sheet).
+   */
+  framePadding?: { top: number; bottom: number; left: number; right: number }
   /** Change it to bring the camera back to the participant, or to the whole festival. */
   recenterKey?: number
   /** Called once when this map cannot be shown, so the parent switches to the simple one. */

@@ -192,6 +192,73 @@
     animation: none;
 }
 
+/* Organizer: the announcement whose details are open, one that participants do not see now, one not saved yet. */
+.bf-ann-selected .bf-ann-bubble {
+    box-shadow:
+        0 0 0 3px #cdf551,
+        0 10px 22px rgb(20 21 15 / 30%);
+}
+
+.bf-ann-dim .bf-ann-bubble,
+.bf-ann-dim .bf-ann-tail {
+    border-color: #7b8494;
+    background: #eef1f5;
+    color: #4b5462;
+}
+
+.bf-ann-draft .bf-ann-bubble {
+    border-style: dashed;
+}
+
+.bf-ann-tag {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #14150f;
+    color: #ffffff;
+    font-size: 10px;
+    line-height: 15px;
+}
+
+/* the organizer's use of the same map (client/src/admin/WorldEditor.tsx) */
+
+/* A place is being picked: a resource is being placed, or an announcement's point chosen. */
+.bf-org-picking .maplibregl-canvas {
+    cursor: crosshair;
+}
+
+/* A draft: on the map for the organizer only, until "Publică". */
+.bf-org-draft .bf-pin-plate {
+    border-style: dashed;
+    border-color: #14150f;
+    background: rgb(255 255 255 / 70%);
+}
+
+.bf-org-draft .bf-pin-art {
+    opacity: 0.82;
+}
+
+/* Taken off the map: participants no longer see it. */
+.bf-org-off .bf-pin-art {
+    animation: none;
+    filter: grayscale(1) opacity(0.5);
+}
+
+.bf-org-off .bf-pin-plate {
+    border-color: #9aa1ad;
+    background: rgb(255 255 255 / 60%);
+}
+
+.bf-org-draft .bf-rule-note {
+    border-style: dashed;
+}
+
+.bf-org-off .bf-rule-note {
+    border-color: #9aa1ad;
+    background: #e9edf3;
+    color: #5b6472;
+}
+
 @keyframes bf-ann-pop {
     0% {
         opacity: 0;
