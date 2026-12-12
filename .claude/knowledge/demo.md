@@ -17,3 +17,4 @@
 - [build 12 dec] Funcția „wow” pentru organizator se arată ca buclă reală la scară mică (vede → apasă → efect măsurat), nu ca efect simulat la scară mare: o simulare care răspunde la premii arată ipoteza noastră, nu rezultatul.
 - [build 12 dec] Numărul pe zonă se etichetează „festivalieri cu aplicația deschisă”, cu partea din locația demo afișată separat; pragul de anonimat e o setare afișată în legendă, nu ascunsă.
 - [build 12 dec] O funcție nouă de demo înlocuiește un pas existent din pitch (butonul în loc de plasarea manuală), nu adaugă secunde; cardul de impact spune „după val”, niciodată „valul a adus” (cauzalitatea: „zonă de control la pilot”).
+- [build 12 dec] Fereastra unei misiuni din scenariu pornește la generarea draftului (S1: 120 min), nu la aprobare: S1 se generează și se aprobă live, în prezentare; generat la repetiția de dimineață, expiră înainte de juriu și personajul spune „n-am nicio misiune”.
