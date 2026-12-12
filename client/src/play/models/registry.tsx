@@ -42,11 +42,15 @@
  *      chest_starter   0.50 x 0.38 x 0.34   closed; about 0.57 high with the lid open
  *      chest_rare      same box, pivot and opening as chest_starter. Its own look, one tier up: dark body in
  *                      a light frame, gold arches, corner blocks and feet, a lime stone on the lock, more light
- *      coin_bundle     0.21 x 0.29 x 0.15   floating 0.12 above the floor, bobbing by 0.03
+ *      coin_bundle     0.21 x 0.29 x 0.15   floating 0.12 above the floor, bobbing by 0.03. A stack of festival
+ *                                           tokens (the key is the catalog's): gold, graphite faces, a lime star
+ *      token           0.14 x 0.29 x 0.14   one token on its edge, turning; same hover and bob
  *      npc_dj          0.95 x 1.36 x 0.80   idle, headphones included; loads /models/npc_dj.glb (183 KB),
  *                                           call preloadNpc() early to avoid the wait
  *      stage           1.30 x 0.96 x 0.70   landmark (kind 'landmark'): a model of a festival stage, not at scale
  *      sponsor_stand   0.90 x 1.15 x 0.78   landmark: a sponsor's tent with a counter and an empty board
+ *      prize_stand     0.78 x 1.10 x 0.38   landmark: an open counter with a gift, an arched backdrop with a star
+ *      announcement    0.53 x 0.58 x 0.22   landmark: a megaphone on a short leg, pointing to its right (+X)
  *
  * 4. Keys with no model yet (emerald, diamond, crown, zone_marker, guide_arrow, npc_explorer, npc_barista)
  *    resolve to the fallback object; `getAssetInfo(key).known` is false for them. ASSET_KEYS lists what exists.
@@ -62,7 +66,9 @@ import { Fallback } from './Fallback'
 import { Landmark } from './Landmark'
 import { LANDMARK_SIZES, type LandmarkKind } from './landmarkKinds'
 import { Npc, type NpcLookAt, type NpcState } from './Npc'
+import { RewardItem, type RewardItemKind } from './RewardItem'
 import { type AssetSize, CHEST_SIZE, COIN_BUNDLE_SIZE, FALLBACK_SIZE, NPC_SIZE, TOKEN_SIZE } from './sizes'
+import { CAP_SIZE, DRINK_SIZE, TSHIRT_SIZE, VOUCHER_SIZE, WRISTBAND_SIZE } from './sizes'
 
 export type AssetKind = 'fallback' | 'chest' | 'collectible' | 'npc' | 'landmark'
 
@@ -114,6 +120,13 @@ const landmark = (kind: LandmarkKind): AssetEntry => ({
   render: (props) => <Landmark kind={kind} animate={props.animate} shadow={props.shadow} />,
 })
 
+/** A prize that comes out of a chest: it floats and turns like the coin bundle, and is the same kind of asset. */
+const rewardItem = (kind: RewardItemKind, size: AssetSize): AssetEntry => ({
+  kind: 'collectible',
+  size,
+  render: (props) => <RewardItem kind={kind} animate={props.animate} shadow={props.shadow} />,
+})
+
 // A Map, not an object: a key such as "constructor" must resolve to the fallback, not to a prototype member.
 const REGISTRY = new Map<string, AssetEntry>([
   [FALLBACK_KEY, { kind: 'fallback', size: FALLBACK_SIZE, render: (props) => <Fallback shadow={props.shadow} /> }],
@@ -121,6 +134,8 @@ const REGISTRY = new Map<string, AssetEntry>([
   ['chest_rare', chest('rare')],
   ['stage', landmark('stage')],
   ['sponsor_stand', landmark('sponsor_stand')],
+  ['prize_stand', landmark('prize_stand')],
+  ['announcement', landmark('announcement')],
   [
     'coin_bundle',
     {
@@ -137,6 +152,11 @@ const REGISTRY = new Map<string, AssetEntry>([
       render: (props) => <Collectible kind="token" animate={props.animate} shadow={props.shadow} />,
     },
   ],
+  ['voucher', rewardItem('voucher', VOUCHER_SIZE)],
+  ['tshirt', rewardItem('tshirt', TSHIRT_SIZE)],
+  ['cap', rewardItem('cap', CAP_SIZE)],
+  ['wristband', rewardItem('wristband', WRISTBAND_SIZE)],
+  ['drink', rewardItem('drink', DRINK_SIZE)],
   [
     'npc_dj',
     {

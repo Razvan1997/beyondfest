@@ -139,6 +139,24 @@ function sheetFor(assetKey: string): CellSpec[] {
     ]
   }
 
+  if (assetKey === 'coin_bundle' || assetKey === 'token') {
+    const still = (): ModelProps => ({ animate: false })
+    return [
+      ...angleRows(0),
+      cell('0.5 s · top of the bob', 'quarter', 'gray', 'tight', 0.5),
+      cell('1.0 s', 'quarter', 'gray', 'tight', 1),
+      cell('1.5 s · bottom of the bob', 'quarter', 'gray', 'tight', 1.5),
+      cell('back · 3 s', 'back', 'dark', 'tight', 3),
+      // Page 2: the motion switched off.
+      cell('animate=false · 1.5 s (rest pose)', 'front', 'gray', 'tight', 1.5, { props: still }),
+      cell('animate=false · 1.5 s', 'quarter', 'dark', 'tight', 1.5, { props: still }),
+      cell('animate, then false at 1 s · picture at 1.5 s', 'quarter', 'gray', 'tight', 1.5, {
+        props: (age) => ({ animate: age < 1 }),
+      }),
+      cell('rest · no shadow', 'top', 'dark', 'tight', 1.5, { props: () => ({ animate: false, shadow: false }) }),
+    ]
+  }
+
   // Floating pieces: collectibles and the fallback object.
   return [
     ...angleRows(0),

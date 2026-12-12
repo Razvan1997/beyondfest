@@ -37,14 +37,24 @@ interface MarkerSpec {
   props?: ModelProps
   /** Radius of the shadow, as a share of the larger side of the footprint. Default SHADOW_SHARE. */
   shadowShare?: number
+  /**
+   * Turns the model towards the camera, in radians: [tilt back around X (negative), turn around Y].
+   * For pictures used as flat icons (a badge), which must be seen nearly from the front.
+   */
+  turn?: readonly [x: number, y: number]
+  /** Share of the frame the object fills. Default FILL; an icon without a shadow can fill more. */
+  fill?: number
 }
 
 /** File name (without .png) -> what is in the picture. */
 const MARKERS: Record<string, MarkerSpec> = {
   chest_starter: { assetKey: 'chest_starter', age: 1 },
   chest_rare: { assetKey: 'chest_rare', age: 1 },
-  // 8.5 s: the bundle has turned so that the leaning coin shows its face and the stack stays visible.
-  coin_bundle: { assetKey: 'coin_bundle', age: 8.5 },
+  // 0.5 s: the bundle has turned so that the leaning token shows its face and the stack stays visible.
+  coin_bundle: { assetKey: 'coin_bundle', age: 0.5 },
+  // An icon, not a map marker: no shadow, filling the frame, turned to the camera's side (0.5585 rad = YAW,
+  // so its star stands upright) and seen from 8° above its face, so the rim shows its thickness.
+  token: { assetKey: 'token', age: 0, props: { animate: false }, shadowShare: 0, turn: [-0.21, 0.5585], fill: 0.92 },
   // The footprint of the character counts its arms and headphones: its shadow is kept nearer to its feet.
   npc_dj: { assetKey: 'npc_dj', age: 0.5, shadowShare: 0.4 },
   // Mounted open: the chest of a player who has already collected it.
@@ -52,6 +62,15 @@ const MARKERS: Record<string, MarkerSpec> = {
   // Landmarks: in their rest pose. The stage is wide and low, so its shadow is kept under the deck.
   stage: { assetKey: 'stage', age: 0.5, props: { animate: false }, shadowShare: 0.42 },
   sponsor_stand: { assetKey: 'sponsor_stand', age: 0.5, props: { animate: false }, shadowShare: 0.5 },
+  prize_stand: { assetKey: 'prize_stand', age: 0.5, props: { animate: false }, shadowShare: 0.5 },
+  announcement: { assetKey: 'announcement', age: 0.5, props: { animate: false }, shadowShare: 0.45 },
+  // The prizes (RewardItem.tsx): icons for the inventory and the stakes of a duel, not map markers. In their
+  // rest pose, without a shadow, filling the frame. The cap is turned so its peak points to the side.
+  voucher: { assetKey: 'voucher', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
+  tshirt: { assetKey: 'tshirt', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
+  cap: { assetKey: 'cap', age: 0, props: { animate: false }, shadowShare: 0, turn: [0, 0.6], fill: 0.92 },
+  wristband: { assetKey: 'wristband', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
+  drink: { assetKey: 'drink', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
 }
 
 const SIZE = 256
@@ -178,6 +197,7 @@ function MarkerScene({ spec }: { spec: MarkerSpec }) {
         ref={(group) => {
           shared.model = group
         }}
+        rotation={[spec.turn?.[0] ?? 0, spec.turn?.[1] ?? 0, 0, 'YXZ']}
       >
         <AssetModel assetKey={spec.assetKey} {...spec.props} shadow={false} />
       </group>
@@ -284,7 +304,7 @@ export default function MarkerRenderPage() {
       const offsetUp = (RENDER / 2 - (loose.minY + loose.maxY + 1) / 2) * unit
       const extent = Math.max(loose.maxX - loose.minX + 1, loose.maxY - loose.minY + 1) * unit
       shared.target.addScaledVector(RIGHT, offsetRight).addScaledVector(UP, offsetUp)
-      shared.halfSize = extent / 2 / FILL
+      shared.halfSize = extent / 2 / (spec.fill ?? FILL)
       advance(now)
       const objectOnly = snapshot(webgl, SIZE)
 
