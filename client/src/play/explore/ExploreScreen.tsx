@@ -28,7 +28,7 @@ import {
 import { bigDistance, useApproachCues, type Cue } from './approach'
 import { AvatarBadge, glass, MiniMapButton, MiniMapSketch, NoteChip, PodiumIcon, RoundButton, TokenBadge } from './Hud'
 import type { FloorApi, FloorPhase, GeoAim } from './ObjectStage'
-import { formatNear, gateAllows, gateLine, nextRevealed, REVEAL_METERS, revealLimit, type CloseGate, type Reach } from './reach'
+import { formatNear, gateAllows, gateLine, REVEAL_LEAVE_METERS, REVEAL_METERS, revealLimit, type CloseGate, type Reach } from './reach'
 import { useArSupport, XR_EMULATED } from './useArSupport'
 import { useCamera, type CameraState } from './useCamera'
 import { useCompass } from './useCompass'
@@ -181,9 +181,13 @@ export default function ExploreScreen({
   // It is in reach (drawn, with something to do) when it shows and the server's GPS radius holds too.
   const accuracy = position?.accuracyMeters ?? 0
   const revealAt = revealLimit(accuracy, position?.isDemo ?? false)
-  const [revealShown, setRevealShown] = useState(false)
-  const revealNow = spawn !== null && distance !== null && nextRevealed(distance, revealShown, revealAt)
-  if (revealNow !== revealShown) setRevealShown(revealNow)
+  // Once shown, the threshold of that moment is kept for this target, and it hides again only a GPS
+  // accuracy further out: a new reading (or a better accuracy) must not make it blink in and out.
+  const [shownFor, setShownFor] = useState<{ id: string; limit: number } | null>(null)
+  const latched = shownFor && spawn && shownFor.id === spawn.id ? shownFor.limit : null
+  const leave = position?.isDemo ? REVEAL_LEAVE_METERS - REVEAL_METERS : Math.max(REVEAL_LEAVE_METERS - REVEAL_METERS, accuracy)
+  const revealNow = spawn !== null && distance !== null && distance <= (latched !== null ? latched + leave : revealAt)
+  if (revealNow !== (latched !== null)) setShownFor(revealNow && spawn ? { id: spawn.id, limit: revealAt } : null)
   const inReach = Boolean(held) || (revealNow && spawn !== null && distance !== null && distance <= spawn.radiusMeters)
   // Close enough for the AR view (which also measures the walk): further than the reach of the GPS rule.
   // Once offered, it is taken back only a little further out, so GPS jitter at 60 m does not flicker it.
@@ -319,7 +323,7 @@ export default function ExploreScreen({
   const target = spawn?.kind === 'Npc' ? 'character' : spawn?.kind === 'Collectible' ? 'pickup' : 'object'
 
   // A buzz when the object appears on the camera (5 m), so the participant looks up from the arrows.
-  const shownNow = revealNow && !floorActive && !opening
+  const shownNow = revealNow && inReach && !floorActive && !opening
   useEffect(() => {
     if (shownNow) navigator.vibrate?.([40, 60, 40])
   }, [shownNow])
@@ -411,7 +415,7 @@ export default function ExploreScreen({
                   : 'Caută podeaua cu camera'
               : 'În raza ta'
             : almostThere
-              ? 'Uită-te în jur.'
+              ? `GPS imprecis aici · mergi încet, apare de la ~${Math.round(revealAt)} m`
               : sign
                 ? turnText[sign]
                 : bearing !== null
@@ -474,7 +478,7 @@ export default function ExploreScreen({
               Vezi-l în AR de aici
             </PrimaryButton>
           )}
-          <Far compassState={compass.state} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} revealAt={revealAt} spawn={spawn} />
+          <Far compassState={compass.state} hasArrows={turn !== null} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} revealAt={revealAt} spawn={spawn} />
         </div>
       )}
     </div>
@@ -639,6 +643,8 @@ type FloorHudProps = {
  */
 function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
   const npc = spawn?.kind === 'Npc'
+  // Further than 5 m by GPS: once on the floor it is not drawn yet, an arrow shows the way first.
+  const farStart = gpsDistance !== null && gpsDistance > REVEAL_METERS
   // Still no floor after a while: say how to get out, where leaving gives the GPS rule.
   const [slowFloor, setSlowFloor] = useState(false)
   useEffect(() => {
@@ -654,11 +660,15 @@ function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase
       ? slowFloor
         ? `Nu găsim podeaua. «Înapoi la cameră» și ${npc ? 'vorbești' : 'deschizi'} după GPS.`
         : auto
-          ? `Îndreaptă telefonul spre podea și mișcă-l încet: ${npc ? 'personajul apare' : 'obiectul apare'} singur unde l-a pus organizatorul.`
+          ? farStart
+            ? 'Îndreaptă telefonul spre podea și mișcă-l încet: apare o săgeată spre locul lui.'
+            : `Îndreaptă telefonul spre podea și mișcă-l încet: ${npc ? 'personajul apare' : 'obiectul apare'} singur unde l-a pus organizatorul.`
           : 'Îndreaptă telefonul spre podea și mișcă-l încet.'
       : phase === 'ready'
         ? auto
-          ? `${npc ? 'Personajul apare' : 'Obiectul apare'} acum…`
+          ? farStart
+            ? 'Săgeata apare acum…'
+            : `${npc ? 'Personajul apare' : 'Obiectul apare'} acum…`
           : `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
         : reach && !reach.revealed
           ? `Urmează săgeata de pe podea: ${formatNear(reach.distance, 'up')}. ${npc ? 'Personajul apare' : 'Obiectul apare'} de la ${REVEAL_METERS} m.`
@@ -711,9 +721,13 @@ function FloorHud({ spawn, auto, ahead, onAhead, gpsDistance, gpsInRadius, phase
             )}
           </div>
         )}
-        <section aria-label="Ținta ta" className="rounded-3xl border border-white/12 bg-card/92 p-3 shadow-2xl backdrop-blur-md">
-          {children}
-        </section>
+        {/* While the floor arrow is the only guide, the panel would cover it (it sits low on the screen at a
+            walking angle); the hint at the top already gives the distance. */}
+        {!(phase === 'placed' && reach && !reach.revealed) && (
+          <section aria-label="Ținta ta" className="rounded-3xl border border-white/12 bg-card/92 p-3 shadow-2xl backdrop-blur-md">
+            {children}
+          </section>
+        )}
       </div>
 
       {reward && (
@@ -921,18 +935,18 @@ function NoPosition({ spawn, location, onOpenMap }: GuideProps) {
   )
 }
 
-type FarProps = GuideProps & { compassState: ReturnType<typeof useCompass>['state']; onEnableCompass: () => void; revealAt: number }
+type FarProps = GuideProps & { compassState: ReturnType<typeof useCompass>['state']; onEnableCompass: () => void; revealAt: number; hasArrows: boolean }
 
 /** The target is known but not in reach: how to get to it. */
-function Far({ spawn, location, onOpenMap, compassState, onEnableCompass, revealAt }: FarProps) {
+function Far({ spawn, location, onOpenMap, compassState, onEnableCompass, revealAt, hasArrows }: FarProps) {
   const outside = !location.position?.isDemo && location.gpsOutside
   return (
     <div className="flex flex-col gap-2.5">
       <p className="text-sm text-muted-foreground">
         {outside
           ? 'GPS-ul te arată în afara festivalului demo. Poți folosi locația demo.'
-          : `${compassState === 'on' ? 'Urmează săgețile' : 'Mergi după distanță și direcția de sus'}: ${spawn.kind === 'Npc' ? 'personajul apare' : 'obiectul apare'} pe cameră când ajungi la ${Math.round(revealAt)} m de el.`}
-        {compassState === 'unavailable' && ' Busola nu e disponibilă aici: îți arătăm doar distanța.'}
+          : `${hasArrows ? 'Urmează săgețile' : 'Mergi după distanță și direcția de sus'}: ${spawn.kind === 'Npc' ? 'personajul apare' : 'obiectul apare'} pe cameră când ajungi la ${Math.round(revealAt)} m de el.`}
+        {compassState === 'unavailable' && ' Busola nu e disponibilă aici, deci fără săgeți.'}
       </p>
       {compassState === 'needs-permission' && (
         <button className={secondaryButton} onClick={onEnableCompass} type="button">

@@ -5,7 +5,7 @@ import { DoubleSide, type Group, Matrix4, type MeshBasicMaterial, Ray, Shape, Sp
 import { AssetModel, type AssetSize, COLORS, getAssetInfo, LightBeam, ModelLights, NPC_SIZE } from '@/play/models'
 import type { LatLng } from '@/shared/world'
 import { offsetMeters, VIEW_VERTICAL_DEGREES } from './geo'
-import { floorDistance, NEAR_ENTER_METERS, nextNear, nextRevealed, type Reach, worthTelling } from './reach'
+import { floorDistance, NEAR_ENTER_METERS, nextNear, nextRevealed, type Reach, REVEAL_METERS, worthTelling } from './reach'
 import { XR_EMULATED } from './useArSupport'
 
 /** Height of the phone above the floor, in metres, for a person holding it up to look at the screen. */
@@ -244,7 +244,7 @@ function ReachRing({ edge }: { edge: Ref<MeshBasicMaterial> }) {
   )
 }
 
-/** A flat arrow, pointing along +Y of its plane (-Z once laid on the floor): 0.6 m long, drawn 1.4 times that. */
+/** A flat arrow, pointing along +Y of its plane (-Z once laid on the floor): 0.6 m long before scaling. */
 const ARROW_SHAPE = (() => {
   const shape = new Shape()
   shape.moveTo(0, 0.34)
@@ -279,17 +279,20 @@ function FloorArrow({ target, reducedMotion }: { target: Vector3; reducedMotion:
     camera.getWorldDirection(arrowLook)
     const flat = Math.hypot(arrowLook.x, arrowLook.z)
     if (flat > 0.05) facing.current.set(arrowLook.x / flat, 0, arrowLook.z / flat)
-    // Where the middle of the screen meets the floor; looking level or up, 3 m (still in view then).
+    // Where the middle of the screen meets the floor (0.6-4.5 m); looking level, 4.5 m, low but above the
+    // bottom buttons. Its size grows with the distance, so it reads the same on the screen.
     const drop = arrowEye.y - target.y
-    const ahead = arrowLook.y < -0.15 ? (drop / -arrowLook.y) * flat : 3
-    const meters = Math.max(1.3, Math.min(3, ahead))
+    const ahead = arrowLook.y < -0.15 ? (drop / -arrowLook.y) * flat : 4.5
+    const meters = Math.max(0.6, Math.min(4.5, ahead))
     arrow.position.set(arrowEye.x + facing.current.x * meters, target.y + 0.02, arrowEye.z + facing.current.z * meters)
-    arrow.rotation.y = Math.atan2(-(target.x - arrow.position.x), -(target.z - arrow.position.z))
+    arrow.scale.setScalar(0.47 * Math.max(1.3, meters))
+    // Turned from the phone to the object, like a compass needle: steady while the phone sweeps.
+    arrow.rotation.y = Math.atan2(-(target.x - arrowEye.x), -(target.z - arrowEye.z))
     if (paint.current) paint.current.opacity = reducedMotion ? 0.9 : 0.78 + 0.2 * Math.sin(clock.elapsedTime * 3)
   })
 
   return (
-    <group ref={group} scale={1.4}>
+    <group ref={group}>
       <mesh renderOrder={2} rotation-x={-Math.PI / 2}>
         <shapeGeometry args={[ARROW_SHAPE]} />
         <meshBasicMaterial color={RING_NEAR} depthWrite={false} opacity={0.9} ref={paint} side={DoubleSide} transparent />
@@ -436,6 +439,8 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
     const next = placeByGps(now.aim, align.current, now.camera, floorY)
     if (!next) return
     live.current = { ...now, placed: next }
+    // Within 5 m already: drawn from the first frame, without the arrow flashing once.
+    setRevealed(floorDistance(cameraPoint, next.position) <= REVEAL_METERS)
     setPlaced(next)
   }
 
@@ -470,6 +475,7 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align,
       now.camera.getWorldPosition(cameraPoint)
       const next = { position, turn: Math.atan2(cameraPoint.x - position.x, cameraPoint.z - position.z) }
       live.current = { ...now, placed: next }
+      setRevealed(floorDistance(cameraPoint, next.position) <= REVEAL_METERS)
       setPlaced(next)
     },
     [],

@@ -1,8 +1,6 @@
 # Lecții — AR / WebXR (bf-xr-specialist)
 
-- [pre-event 7 dec] iPhone 13 (Safari și Chrome pe iOS): WebXR AR nesuportat, testat pe immersive-web.github.io/webxr-samples. iOS = jucătorul 2 fără AR sau fallback etichetat.
-- [pre-event 7 dec] Moto g54 5G: rezultat contradictoriu („Hit Test” a părut să meargă, dar „Google Play Services for AR” e indisponibil în Play Store). Nu e telefon de demo.
-- [pre-event 7 dec] Telefonul de demo propus: Samsung Galaxy S24 (al colegului). De confirmat: Play Services for AR instalat + „Hit Test” cu obiecte care rămân pe podea când te miști.
+- [pre-event 7 dec → build 12 dec] Telefoane: iPhone (Safari/Chrome) fără WebXR AR, deci jucătorul 2 pe modul cameră; Moto g54 neclar (fără „Google Play Services for AR”); telefonul de demo e Samsung Galaxy S24, confirmat cu AR prin URL-ul public la M0.
 - [pre-event] Sesiunea `immersive-ar` pornește doar dintr-un gest al utilizatorului și doar pe HTTPS (sau localhost). Prin tunelul public condiția e îndeplinită automat.
 - [pre-event] Detectarea podelei eșuează pe suprafețe lucioase sau uniforme și la lumină slabă. Covorașul sau posterul cu model pe podea e rezerva din sală.
 - [build 12 dec] `@react-three/xr` 6.6: `createXRStore({ emulate: false })` pe paginile care detectează suportul real; emulatorul se injectează singur pe `localhost` și raportează `immersive-ar` ca suportat.
@@ -20,3 +18,5 @@
 - [build 12 dec] Emulatorul `@react-three/xr` nu dă rezultate de hit-test: e bun doar pentru intrarea și ieșirea din sesiune și pentru overlay. Plasarea pe podea se verifică numai pe telefon.
 - [build 12 dec] Chrome de desktop poate expune `DeviceOrientationEvent.requestPermission`: ascultătorii de orientare se atașează mereu, iar cererea de permisiune e un pas în plus, făcut dintr-un tap.
 - [build 12 dec] Orice semnal venit din GPS (cifrele distanței, „mai aproape / mai departe”, vibrația la intrarea în rază, raza de lumină) cere histerezis legat de `accuracyMeters`, cu „~” în față și fără direcție sub precizie; altfel pâlpâie când stai pe loc. Pe Chrome Android, direcția vine din `deviceorientationabsolute` (vectorul din spate), iar înclinarea din −R33, nu din beta brut. (bf-xr-specialist)
+- [build 12 dec] Săgeata de pe podea în AR (portret, telefon ținut la mers 0–20° în jos) cade în jumătatea de jos a ecranului, sub panoul HUD: strângi panoul cât timp ea e singurul ghid, o pui la raza centrală × podea până la ~4,5 m cu scală ∝ distanță și o orientezi de la telefon la țintă, nu de la săgeată.
+- [build 12 dec] Un prag de afișare pe GPS trebuie să acopere banda în care săgețile se ascund (precizia plafonată) și își îngheață limita la momentul trecerii; altfel rămâne o zonă fără niciun ghid sau pâlpâie când precizia se schimbă.
