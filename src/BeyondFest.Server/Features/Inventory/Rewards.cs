@@ -17,9 +17,74 @@ public static class Rewards
 
     private const int CodeLength = 6;
 
+    /// <summary>
+    /// What a player can stake in a duel or exchange for prizes right now: wealth minus the tokens
+    /// on hold. Read it inside the transaction that is about to hold or take tokens.
+    /// </summary>
+    public static async Task<int> AvailableTokensAsync(AppDbContext db, Guid playerId, CancellationToken cancellation) =>
+        await db.InventoryItems.Where(item => item.PlayerId == playerId).SumAsync(item => item.Value, cancellation)
+        - await db.TokenHolds.Where(hold => hold.PlayerId == playerId).SumAsync(hold => hold.Amount, cancellation);
+
+    /// <summary>
+    /// Puts tokens on hold for a duel stake or an exchange, if the player has that many free.
+    /// Returns false, and holds nothing, when they do not. Must run inside the caller's transaction;
+    /// saved by the caller.
+    /// </summary>
+    public static async Task<bool> TryHoldTokensAsync(
+        AppDbContext db, Guid festivalId, Guid playerId, int tokens, DateTime now, CancellationToken cancellation,
+        Guid? duelId = null, Guid? redemptionId = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tokens);
+        if (await AvailableTokensAsync(db, playerId, cancellation) < tokens)
+        {
+            return false;
+        }
+
+        db.TokenHolds.Add(new TokenHold
+        {
+            Id = Guid.NewGuid(),
+            FestivalId = festivalId,
+            PlayerId = playerId,
+            Amount = tokens,
+            DuelId = duelId,
+            RedemptionId = redemptionId,
+            CreatedUtc = now,
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// Takes tokens out of the player's wealth, as one negative entry: a duel lost or an exchange for
+    /// prizes. The caller has checked, in the same transaction, that the player has them. Saved by the caller.
+    /// </summary>
+    public static InventoryItem TakeTokens(
+        AppDbContext db, Guid festivalId, Guid playerId, int tokens, DateTime now, Guid? duelId = null, Guid? redemptionId = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tokens);
+        if ((duelId is null) == (redemptionId is null))
+        {
+            throw new ArgumentException("Tokens are taken for exactly one reason: a duel or an exchange.");
+        }
+
+        var row = new InventoryItem
+        {
+            Id = Guid.NewGuid(),
+            FestivalId = festivalId,
+            PlayerId = playerId,
+            ItemKey = Catalog.TokenKey,
+            Value = -tokens,
+            DuelId = duelId,
+            RedemptionId = redemptionId,
+            AcquiredUtc = now,
+        };
+        db.InventoryItems.Add(row);
+        return row;
+    }
+
     /// <summary>Adds tokens to the player's inventory, as one entry. Saved by the caller.</summary>
     public static InventoryItem AddTokens(
-        AppDbContext db, Guid festivalId, Guid playerId, int tokens, Guid? claimId, DateTime now)
+        AppDbContext db, Guid festivalId, Guid playerId, int tokens, Guid? claimId, DateTime now, Guid? questId = null,
+        Guid? duelId = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tokens);
         var row = new InventoryItem
@@ -31,6 +96,8 @@ public static class Rewards
             // The amount is the server's (what the organizer put in the chest), never a request's.
             Value = tokens,
             ClaimId = claimId,
+            QuestId = questId,
+            DuelId = duelId,
             AcquiredUtc = now,
         };
         db.InventoryItems.Add(row);
@@ -39,13 +106,19 @@ public static class Rewards
 
     /// <summary>
     /// Takes one piece of the prize from the stock, if any is left, and records it for the player.
-    /// Returns false when the stock is used up: the caller then gives only the tokens.
-    /// Must run inside the caller's transaction.
+    /// Returns false when the stock is used up or the player already holds this prize: the caller
+    /// then gives only the tokens. Must run inside the caller's transaction.
     /// </summary>
     public static async Task<bool> TryGrantPrizeAsync(
         AppDbContext db, Guid festivalId, Guid playerId, PrizeDefinition prize, Guid? claimId, DateTime now,
-        CancellationToken cancellation)
+        CancellationToken cancellation, Guid? questId = null)
     {
+        // One piece of each prize per participant; checked before the stock is touched.
+        if (await db.PrizeGrants.AnyAsync(grant => grant.PlayerId == playerId && grant.PrizeKey == prize.Key, cancellation))
+        {
+            return false;
+        }
+
         // A conditional update: the stock cannot go past its total, even with simultaneous claims.
         var taken = await db.PrizeStocks
             .Where(stock => stock.FestivalId == festivalId && stock.PrizeKey == prize.Key && stock.Granted < stock.Total)
@@ -62,6 +135,7 @@ public static class Rewards
             PlayerId = playerId,
             PrizeKey = prize.Key,
             ClaimId = claimId,
+            QuestId = questId,
             PickupCode = await NewPickupCodeAsync(db, festivalId, cancellation),
             GrantedUtc = now,
         });

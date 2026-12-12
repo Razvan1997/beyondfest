@@ -7,11 +7,23 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BeyondFest.Server.Features.Inventory;
 
+/// <summary>Where an entry of the token ledger came from.</summary>
+public enum TokenSource
+{
+    Chest,
+    Quest,
+    Duel,
+
+    /// <summary>Tokens exchanged for prizes at the organizer's stand.</summary>
+    Exchange,
+}
+
 /// <summary>
-/// One entry of what a player owns that counts for wealth: tokens received at once (from a chest,
-/// later from a quest or a duel). <c>Value</c> is the number of tokens.
+/// One entry of the player's token ledger. <c>Value</c> is the number of tokens: positive when
+/// received (a chest, a quest, a duel won), negative when given away (a duel lost, an exchange for prizes).
 /// </summary>
-public sealed record OwnedItemView(Guid Id, string ItemKey, string Name, int Value, string AssetKey, DateTime AcquiredUtc);
+public sealed record OwnedItemView(
+    Guid Id, string ItemKey, string Name, int Value, string AssetKey, DateTime AcquiredUtc, TokenSource Source);
 
 /// <summary>
 /// One real-world prize won (a voucher, an object). It is not counted in tokens; it is picked up
@@ -161,7 +173,11 @@ public static class InventoryEndpoints
             isToken ? Catalog.TokenName : item.ItemKey,
             item.Value,
             isToken ? Catalog.TokenAssetKey : item.ItemKey,
-            item.AcquiredUtc);
+            item.AcquiredUtc,
+            item.DuelId is not null ? TokenSource.Duel
+                : item.RedemptionId is not null ? TokenSource.Exchange
+                : item.QuestId is not null ? TokenSource.Quest
+                : TokenSource.Chest);
     }
 
     /// <summary>Null when the prize is no longer in the catalog: such a row is simply not shown.</summary>

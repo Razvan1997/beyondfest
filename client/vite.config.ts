@@ -4,7 +4,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // The ASP.NET server (API, SignalR hub, health, OpenAPI document).
-const server = 'http://localhost:5080'
+// BF_API and BF_WEB_PORT let a second copy of the project run next to the main one.
+const server = process.env.BF_API ?? 'http://localhost:5080'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,7 +16,7 @@ export default defineConfig({
   server: {
     // IPv4 loopback, so the tunnel agent always finds the dev server.
     host: '127.0.0.1',
-    port: 5173,
+    port: Number(process.env.BF_WEB_PORT ?? 5173),
     strictPort: true,
     // The phone reaches the dev server through the public tunnel.
     allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev', '.trycloudflare.com'],

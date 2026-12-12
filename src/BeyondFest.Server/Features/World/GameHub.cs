@@ -16,6 +16,9 @@ public interface IGameClient
 
     /// <summary>Somebody's wealth changed: the leaderboard and the organizer's counters are out of date.</summary>
     Task LeaderboardChanged();
+
+    /// <summary>A quest was published or closed, or somebody accepted or finished one.</summary>
+    Task QuestsChanged();
 }
 
 /// <summary>The realtime channel. Clients only listen; every action goes through the REST API.</summary>
@@ -44,4 +47,7 @@ public sealed class WorldNotifier(IHubContext<GameHub, IGameClient> hub)
 
     public Task LeaderboardChangedAsync(Guid festivalId) =>
         hub.Clients.Group(GameHub.FestivalGroup(festivalId)).LeaderboardChanged();
+
+    public Task QuestsChangedAsync(Guid festivalId) =>
+        hub.Clients.Group(GameHub.FestivalGroup(festivalId)).QuestsChanged();
 }

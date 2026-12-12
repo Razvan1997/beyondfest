@@ -1,4 +1,5 @@
 # Secrets (never commit)
+/acces/
 .env
 .env.*
 **/appsettings.*.local.json

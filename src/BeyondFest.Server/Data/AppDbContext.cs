@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Inventory;
+using BeyondFest.Server.Features.Quests;
 using BeyondFest.Server.Features.World;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -30,6 +31,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<PrizeStock> PrizeStocks => Set<PrizeStock>();
 
     public DbSet<PrizeGrant> PrizeGrants => Set<PrizeGrant>();
+
+    public DbSet<TokenHold> TokenHolds => Set<TokenHold>();
+
+    public DbSet<QuestDraft> QuestDrafts => Set<QuestDraft>();
+
+    public DbSet<Quest> Quests => Set<Quest>();
+
+    public DbSet<QuestAcceptance> QuestAcceptances => Set<QuestAcceptance>();
+
+    public DbSet<QuestCompletion> QuestCompletions => Set<QuestCompletion>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -63,6 +74,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             spawn.Property(s => s.Status).HasConversion<string>();
             spawn.HasOne<Festival>().WithMany().HasForeignKey(s => s.FestivalId);
             spawn.HasOne<Zone>().WithMany().HasForeignKey(s => s.ZoneId);
+            spawn.HasIndex(s => s.QuestId);
+            spawn.HasOne<Quest>().WithMany().HasForeignKey(s => s.QuestId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Player>(player =>
@@ -89,6 +102,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             item.HasOne<Festival>().WithMany().HasForeignKey(i => i.FestivalId).OnDelete(DeleteBehavior.Restrict);
             item.HasOne<Player>().WithMany().HasForeignKey(i => i.PlayerId).OnDelete(DeleteBehavior.Restrict);
             item.HasOne<SpawnClaim>().WithMany().HasForeignKey(i => i.ClaimId).OnDelete(DeleteBehavior.Restrict);
+            // A quest's token reward exists once per player (rows from chests have no quest and are not limited).
+            item.HasIndex(i => new { i.QuestId, i.PlayerId }).IsUnique();
+            // A duel pays or charges each player once; an exchange for prizes charges once.
+            item.HasIndex(i => new { i.DuelId, i.PlayerId }).IsUnique();
+            item.HasIndex(i => new { i.RedemptionId, i.PlayerId }).IsUnique();
+            item.HasOne<Quest>().WithMany().HasForeignKey(i => i.QuestId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TokenHold>(hold =>
+        {
+            // The same stake or reservation cannot be held twice.
+            hold.HasIndex(h => new { h.DuelId, h.PlayerId }).IsUnique();
+            hold.HasIndex(h => h.RedemptionId).IsUnique();
+            hold.HasIndex(h => h.PlayerId);
+            hold.ToTable(table => table.HasCheckConstraint("CK_TokenHolds_Amount", "\"Amount\" > 0"));
+            hold.HasOne<Festival>().WithMany().HasForeignKey(h => h.FestivalId).OnDelete(DeleteBehavior.Restrict);
+            hold.HasOne<Player>().WithMany().HasForeignKey(h => h.PlayerId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PrizeStock>(stock =>
@@ -105,10 +135,54 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             // A claim gives at most one prize; a pick-up code is unique in its festival.
             grant.HasIndex(g => g.ClaimId).IsUnique();
             grant.HasIndex(g => new { g.FestivalId, g.PickupCode }).IsUnique();
-            grant.HasIndex(g => g.PlayerId);
+            // A participant holds at most one piece of each prize, so one person cannot empty a sponsor's stock.
+            grant.HasIndex(g => new { g.PlayerId, g.PrizeKey }).IsUnique();
+            grant.HasIndex(g => new { g.QuestId, g.PlayerId }).IsUnique();
+            grant.HasOne<Quest>().WithMany().HasForeignKey(g => g.QuestId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Festival>().WithMany().HasForeignKey(g => g.FestivalId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Player>().WithMany().HasForeignKey(g => g.PlayerId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<SpawnClaim>().WithMany().HasForeignKey(g => g.ClaimId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuestDraft>(draft =>
+        {
+            draft.HasIndex(d => new { d.FestivalId, d.Status });
+            draft.Property(d => d.Status).HasConversion<string>();
+            draft.HasOne<Festival>().WithMany().HasForeignKey(d => d.FestivalId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Quest>(quest =>
+        {
+            quest.HasIndex(q => new { q.FestivalId, q.Status });
+            // A draft is published once, whatever the organizer clicks.
+            quest.HasIndex(q => q.DraftId).IsUnique();
+            quest.HasOne<QuestDraft>().WithMany().HasForeignKey(q => q.DraftId).OnDelete(DeleteBehavior.Restrict);
+            quest.Property(q => q.Status).HasConversion<string>();
+            quest.Property(q => q.ObjectiveKind).HasConversion<string>();
+            // The validator's budget, repeated where no code path can go around it.
+            quest.ToTable(table => table.HasCheckConstraint(
+                "CK_Quests_Reward", $"\"RewardTokens\" >= {QuestDraftValidator.MinRewardTokens} AND \"RewardTokens\" <= {QuestDraftValidator.MaxRewardTokens}"));
+            quest.HasOne<Festival>().WithMany().HasForeignKey(q => q.FestivalId).OnDelete(DeleteBehavior.Restrict);
+            quest.HasOne<Spawn>().WithMany().HasForeignKey(q => q.NpcSpawnId).OnDelete(DeleteBehavior.Restrict);
+            quest.HasOne<Zone>().WithMany().HasForeignKey(q => q.ZoneId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuestAcceptance>(acceptance =>
+        {
+            acceptance.HasIndex(a => new { a.QuestId, a.PlayerId }).IsUnique();
+            acceptance.HasIndex(a => a.PlayerId);
+            acceptance.HasOne<Quest>().WithMany().HasForeignKey(a => a.QuestId).OnDelete(DeleteBehavior.Restrict);
+            acceptance.HasOne<Player>().WithMany().HasForeignKey(a => a.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuestCompletion>(completion =>
+        {
+            // The law of "a quest pays once": a second row for the same quest and player cannot exist.
+            completion.HasIndex(c => new { c.QuestId, c.PlayerId }).IsUnique();
+            completion.HasIndex(c => c.PlayerId);
+            completion.HasOne<Festival>().WithMany().HasForeignKey(c => c.FestivalId).OnDelete(DeleteBehavior.Restrict);
+            completion.HasOne<Quest>().WithMany().HasForeignKey(c => c.QuestId).OnDelete(DeleteBehavior.Restrict);
+            completion.HasOne<Player>().WithMany().HasForeignKey(c => c.PlayerId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

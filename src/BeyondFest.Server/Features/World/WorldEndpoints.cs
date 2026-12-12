@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Identity;
+using BeyondFest.Server.Features.Quests;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,7 +54,13 @@ public static class WorldEndpoints
             .OrderBy(spawn => spawn.CreatedUtc)
             .ToListAsync(cancellation);
 
+        var now = time.GetUtcNow().UtcDateTime;
         var playerId = user.PlayerId();
+
+        // What a quest placed is there only for the participants who accepted that quest.
+        var quests = playerId is null ? [] : await QuestProgress.AcceptedOpenQuestIdsAsync(db, playerId.Value, now, cancellation);
+        spawns = spawns.Where(spawn => spawn.QuestId is not { } questId || quests.Contains(questId)).ToList();
+
         var claimed = playerId is null
             ? []
             : (await db.Claims.AsNoTracking()
@@ -65,7 +72,7 @@ public static class WorldEndpoints
             ToView(festival),
             ToViews(festival.Zones.Where(zone => zone.IsActive)),
             spawns.Select(spawn => ToMarker(spawn, claimed.Contains(spawn.Id))).OfType<SpawnMarker>().ToList(),
-            time.GetUtcNow().UtcDateTime));
+            now));
     }
 
     /// <summary>The festival of the caller's session, with its zones.</summary>

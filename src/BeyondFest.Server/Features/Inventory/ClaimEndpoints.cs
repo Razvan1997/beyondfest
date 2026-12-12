@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Identity;
+using BeyondFest.Server.Features.Quests;
 using BeyondFest.Server.Features.World;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,8 @@ public sealed record ClaimRequest(Guid SpawnId, PositionSample Position);
 /// <summary>
 /// What the claim gave. <c>AlreadyClaimed</c> is true when this player had taken the resource before:
 /// the same result is returned again and nothing new is granted.
+/// <c>Quest</c>: when the resource belongs to a quest, where the player stands with it after this
+/// claim; a quest's own reward is not part of <c>Items</c>, it is told by that state.
 /// </summary>
 public sealed record ClaimResponse(
     Guid ClaimId,
@@ -22,7 +25,8 @@ public sealed record ClaimResponse(
     IReadOnlyList<OwnedItemView> Items,
     IReadOnlyList<OwnedPrizeView> Prizes,
     int Wealth,
-    DateTime ClaimedUtc);
+    DateTime ClaimedUtc,
+    QuestView? Quest);
 
 public static class ClaimEndpoints
 {
@@ -58,15 +62,28 @@ public static class ClaimEndpoints
             return TypedResults.NotFound(ApiError.Of(ApiErrorCode.SpawnNotFound, "Resursa nu mai e pe hartă."));
         }
 
+        // A quest's object is not there for a player who did not accept that quest.
+        var now = time.GetUtcNow().UtcDateTime;
+        var (gate, quest) = await QuestProgress.GateAsync(db, spawn, playerId, now, cancellation);
+        if (gate == QuestGate.Hidden)
+        {
+            return TypedResults.NotFound(ApiError.Of(ApiErrorCode.SpawnNotFound, "Resursa nu mai e pe hartă."));
+        }
+
         // A repeated request gets the first answer again, wherever the player is now.
         if (await FindClaimAsync(db, spawn.Id, playerId, cancellation) is { } earlier)
         {
-            return TypedResults.Ok(await DescribeAsync(db, earlier, alreadyClaimed: true, cancellation));
+            return TypedResults.Ok(await DescribeAsync(db, earlier, spawn.QuestId, alreadyClaimed: true, now, cancellation));
         }
 
         if (spawn.Status != SpawnStatus.Published)
         {
             return TypedResults.Conflict(Unavailable(resource));
+        }
+
+        if (gate == QuestGate.Closed)
+        {
+            return TypedResults.Conflict(ApiError.Of(ApiErrorCode.QuestClosed, "Misiunea s-a încheiat."));
         }
 
         if (resource.Kind == ResourceKind.Npc)
@@ -80,7 +97,6 @@ public static class ClaimEndpoints
             return TypedResults.UnprocessableEntity(refusal);
         }
 
-        var now = time.GetUtcNow().UtcDateTime;
         var claim = new SpawnClaim
         {
             Id = Guid.NewGuid(),
@@ -100,7 +116,7 @@ public static class ClaimEndpoints
             if (await FindClaimAsync(db, spawn.Id, playerId, cancellation) is { } raced)
             {
                 await transaction.RollbackAsync(cancellation);
-                return TypedResults.Ok(await DescribeAsync(db, raced, alreadyClaimed: true, cancellation));
+                return TypedResults.Ok(await DescribeAsync(db, raced, spawn.QuestId, alreadyClaimed: true, now, cancellation));
             }
 
             // The organizer may have taken it off the map in the meantime.
@@ -124,6 +140,13 @@ public static class ClaimEndpoints
                 await Rewards.TryGrantPrizeAsync(db, festivalId, playerId, prize, claim.Id, now, cancellation);
             }
 
+            // The last object of a quest finishes it here, in the same transaction: there is no
+            // "I finished" request, and the reward cannot exist without the claims that earned it.
+            if (quest is not null)
+            {
+                await QuestProgress.CompleteIfDoneAsync(db, quest, playerId, now, cancellation);
+            }
+
             await transaction.CommitAsync(cancellation);
         }
         catch (DbUpdateException exception) when (exception.IsUniqueViolation())
@@ -136,13 +159,17 @@ public static class ClaimEndpoints
                 throw;
             }
 
-            return TypedResults.Ok(await DescribeAsync(db, winner, alreadyClaimed: true, cancellation));
+            return TypedResults.Ok(await DescribeAsync(db, winner, spawn.QuestId, alreadyClaimed: true, now, cancellation));
         }
 
         // Told only after the grant is saved.
         await notifier.LeaderboardChangedAsync(festivalId);
+        if (quest is not null)
+        {
+            await notifier.QuestsChangedAsync(festivalId);
+        }
 
-        return TypedResults.Ok(await DescribeAsync(db, claim, alreadyClaimed: false, cancellation));
+        return TypedResults.Ok(await DescribeAsync(db, claim, spawn.QuestId, alreadyClaimed: false, now, cancellation));
     }
 
     private static ApiError Unavailable(ResourceDefinition resource) =>
@@ -151,7 +178,8 @@ public static class ClaimEndpoints
     private static Task<SpawnClaim?> FindClaimAsync(AppDbContext db, Guid spawnId, Guid playerId, CancellationToken cancellation) =>
         db.Claims.AsNoTracking().SingleOrDefaultAsync(c => c.SpawnId == spawnId && c.PlayerId == playerId, cancellation);
 
-    private static async Task<ClaimResponse> DescribeAsync(AppDbContext db, SpawnClaim claim, bool alreadyClaimed, CancellationToken cancellation)
+    private static async Task<ClaimResponse> DescribeAsync(
+        AppDbContext db, SpawnClaim claim, Guid? questId, bool alreadyClaimed, DateTime now, CancellationToken cancellation)
     {
         var items = await db.InventoryItems.AsNoTracking()
             .Where(item => item.ClaimId == claim.Id)
@@ -169,6 +197,7 @@ public static class ClaimEndpoints
             items.Select(InventoryEndpoints.ToView).ToList(),
             prizes.Select(grant => InventoryEndpoints.ToView(grant, zones)).OfType<OwnedPrizeView>().ToList(),
             await InventoryEndpoints.WealthAsync(db, claim.PlayerId, cancellation),
-            claim.ClaimedUtc);
+            claim.ClaimedUtc,
+            questId is null ? null : await QuestProgress.ViewAsync(db, claim.FestivalId, claim.PlayerId, questId.Value, now, cancellation));
     }
 }

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Inventory;
+using BeyondFest.Server.Features.Quests;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,7 +24,10 @@ public sealed record PrizeView(string Key, string Name, string Sponsor, string P
 /// <summary>The limits the server enforces on what a chest may hold.</summary>
 public sealed record ContentRules(int MinChestTokens, int MaxChestTokens);
 
-/// <summary>A placed resource as the organizer sees it, drafts and disabled ones included.</summary>
+/// <summary>
+/// A placed resource as the organizer sees it, drafts and disabled ones included.
+/// <c>QuestId</c>: set when a quest placed it; such a resource leaves the map with its quest.
+/// </summary>
 public sealed record SpawnView(
     Guid Id,
     string ResourceKey,
@@ -38,7 +42,8 @@ public sealed record SpawnView(
     string? PrizeKey,
     DateTime CreatedUtc,
     DateTime? PublishedUtc,
-    int ClaimCount);
+    int ClaimCount,
+    Guid? QuestId);
 
 /// <summary>
 /// Live counters of the festival, counted from the saved rows when read.
@@ -165,7 +170,7 @@ public static class AdminWorldEndpoints
     /// Takes a resource off the map. A draft is deleted; a published one is disabled and kept,
     /// so what players already received from it stays explained.
     /// </summary>
-    private static async Task<Results<Ok<AdminWorldResponse>, NotFound<ApiError>, UnauthorizedHttpResult>> RemoveSpawn(
+    private static async Task<Results<Ok<AdminWorldResponse>, NotFound<ApiError>, Conflict<ApiError>, UnauthorizedHttpResult>> RemoveSpawn(
         RemoveSpawnRequest request, ClaimsPrincipal user, AppDbContext db, TimeProvider time, WorldNotifier notifier,
         CancellationToken cancellation)
     {
@@ -180,6 +185,21 @@ public static class AdminWorldEndpoints
         if (spawn is null)
         {
             return TypedResults.NotFound(ApiError.Of(ApiErrorCode.SpawnNotFound, "Resursa nu mai e pe hartă."));
+        }
+
+        // What a quest needs stays on the map as long as the quest does.
+        if (spawn.QuestId is not null)
+        {
+            return TypedResults.Conflict(ApiError.Of(
+                ApiErrorCode.SpawnInUse, "Obiectul a fost pus de o misiune. Iese de pe hartă odată cu misiunea."));
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        if (await db.Quests.AnyAsync(
+            quest => quest.NpcSpawnId == spawn.Id && quest.Status == QuestStatus.Published && quest.EndsUtc > now, cancellation))
+        {
+            return TypedResults.Conflict(ApiError.Of(
+                ApiErrorCode.SpawnInUse, "Personajul oferă o misiune publicată. Rămâne pe hartă cât ține misiunea."));
         }
 
         var wasPublished = spawn.Status == SpawnStatus.Published;
@@ -303,5 +323,6 @@ public static class AdminWorldEndpoints
         spawn.PrizeKey,
         spawn.CreatedUtc,
         spawn.PublishedUtc,
-        claimCount);
+        claimCount,
+        spawn.QuestId);
 }

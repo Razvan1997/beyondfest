@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BeyondFest.Server.Data;
+using BeyondFest.Server.Features.Ai;
+using BeyondFest.Server.Features.Quests;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Metrics;
 using BeyondFest.Server.Features.Inventory;
@@ -27,6 +29,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddBeyondFestAuth();
 builder.Services.AddSingleton<WorldNotifier>();
+builder.Services.AddSingleton<IQuestGenerator, ScriptedQuestGenerator>();
 builder.Services.Configure<GameSettings>(builder.Configuration.GetSection("Game"));
 
 // The connection string is read when the context is first resolved, so tests can override it.
@@ -87,6 +90,8 @@ app.MapWorld();
 app.MapAdminWorld();
 app.MapClaims();
 app.MapInventory();
+app.MapQuests();
+app.MapAdminQuests();
 app.MapClientLog();
 
 app.MapHub<GameHub>("/hubs/game");

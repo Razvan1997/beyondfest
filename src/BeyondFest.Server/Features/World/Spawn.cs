@@ -38,6 +38,12 @@ public sealed class Spawn
     /// <summary>Key of the real-world prize it also gives while stock lasts, or null.</summary>
     public string? PrizeKey { get; set; }
 
+    /// <summary>
+    /// The quest that placed it, or null for what the organizer placed by hand. A quest's own
+    /// collectible is shown only to participants who accepted that quest and counts toward it.
+    /// </summary>
+    public Guid? QuestId { get; set; }
+
     public SpawnStatus Status { get; set; }
 
     /// <summary>The zone the position fell in when it was placed.</summary>

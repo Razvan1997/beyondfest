@@ -21,6 +21,13 @@ public enum ApiErrorCode
     UnknownPrize,
     PlayerNotFound,
     AvatarInvalid,
+    ScenarioNotPrepared,
+    DraftNotFound,
+    DraftAlreadyDecided,
+    DraftInvalid,
+    QuestNotFound,
+    QuestClosed,
+    SpawnInUse,
 }
 
 /// <summary>
