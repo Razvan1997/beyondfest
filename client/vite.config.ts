@@ -10,6 +10,9 @@ const server = process.env.BF_API ?? 'http://localhost:5080'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Where the .env files are read from. A build made from another checkout (the always-on demo,
+  // tools/demo/build.sh) borrows the main copy's, so the map key stays in one place.
+  envDir: process.env.BF_ENV_DIR,
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
@@ -20,7 +23,9 @@ export default defineConfig({
     strictPort: true,
     // The phone reaches the dev server through the public tunnel.
     allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev', '.trycloudflare.com'],
-    hmr: { clientPort: 443 },
+    // The public tunnel now points to the always-on demo build, so the dev server is opened on this
+    // machine and hot reload uses its own port. BF_TUNNEL=1: the dev server is behind the tunnel again.
+    hmr: process.env.BF_TUNNEL === '1' ? { clientPort: 443 } : true,
     proxy: {
       '/api': server,
       '/health': server,

@@ -26,6 +26,8 @@ public sealed record QuestPrizeView(string Key, string Name, string Sponsor, boo
 /// <summary>
 /// A quest as one participant sees it. <c>Collected</c> is counted by the server from what the
 /// participant really collected; <c>RewardPrizeGranted</c> tells whether the prize was still in stock.
+/// <c>TargetSpawnIds</c>: the quest's objects on the map, listed only once the participant has
+/// accepted it (before that they are not there for them).
 /// </summary>
 public sealed record QuestView(
     Guid Id,
@@ -45,7 +47,8 @@ public sealed record QuestView(
     QuestPrizeView? RewardPrize,
     bool RewardPrizeGranted,
     QuestPlayerState State,
-    DateTime? CompletedUtc);
+    DateTime? CompletedUtc,
+    IReadOnlyList<Guid> TargetSpawnIds);
 
 /// <summary>Whether a participant may collect a placed resource, as far as quests are concerned.</summary>
 public enum QuestGate
@@ -182,6 +185,12 @@ public static class QuestProgress
             .Where(s => npcIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.ResourceKey, cancellation);
         var zoneNames = await db.Zones.AsNoTracking()
             .Where(z => z.FestivalId == festivalId).ToDictionaryAsync(z => z.Id, z => z.Name, cancellation);
+        var mine = quests.Where(q => accepted.Contains(q.Id)).Select(q => (Guid?)q.Id).ToList();
+        var targets = (await db.Spawns.AsNoTracking()
+            .Where(s => mine.Contains(s.QuestId) && s.Status == SpawnStatus.Published)
+            .OrderBy(s => s.CreatedUtc).ThenBy(s => s.Id)
+            .Select(s => new { s.Id, s.QuestId })
+            .ToListAsync(cancellation)).ToLookup(row => row.QuestId!.Value, row => row.Id);
 
         return quests.Select(quest => new QuestView(
             quest.Id,
@@ -203,7 +212,8 @@ public static class QuestProgress
             completed.ContainsKey(quest.Id) ? QuestPlayerState.Completed
                 : accepted.Contains(quest.Id) ? QuestPlayerState.Accepted
                 : QuestPlayerState.Offered,
-            completed.TryGetValue(quest.Id, out var completedUtc) ? completedUtc : null)).ToList();
+            completed.TryGetValue(quest.Id, out var completedUtc) ? completedUtc : null,
+            targets[quest.Id].ToList())).ToList();
     }
 
     public static QuestPrizeView? ToPrizeView(string? prizeKey) =>

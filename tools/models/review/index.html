@@ -126,7 +126,7 @@ figure.zoomed .sheet img { max-width: none; }
 <div class="page">
 
   <header class="top">
-    <div class="stamp">12 decembrie · actualizat la 12:45</div>
+    <div class="stamp">12 decembrie · actualizat la 13:13</div>
     <h1>Resurse 3D pentru AR</h1>
     <p class="lead">Modelele care apar în camera telefonului, fiecare cu foile ei de contact. <strong>Sunt verificate doar pe aceste imagini; pe telefon, în AR, nu le-a văzut încă nimeni.</strong></p>
   </header>
@@ -138,10 +138,12 @@ figure.zoomed .sheet img { max-width: none; }
   </ol>
 
   <nav class="rail" aria-label="Resurse și starea lor">
+    <a href="#items" data-state="todo"><span class="dot"></span><span class="key-name">obiecte din cufere</span><small>de văzut</small></a>
+    <a href="#landmarks" data-state="todo"><span class="dot"></span><span class="key-name">repere</span><small>de văzut</small></a>
     <a href="#avatar" data-state="todo"><span class="dot"></span><span class="key-name">avatar</span><small>de văzut</small></a>
     <a href="#chest-starter" data-state="todo"><span class="dot"></span><span class="key-name">chest_starter</span><small>de văzut</small></a>
     <a href="#chest-rare" data-state="ok"><span class="dot"></span><span class="key-name">chest_rare</span><small>aprobat pe imagini</small></a>
-    <a href="#coin-bundle" data-state="todo"><span class="dot"></span><span class="key-name">coin_bundle</span><small>de văzut</small></a>
+    <a href="#coin-bundle" data-state="todo"><span class="dot"></span><span class="key-name">jetoane</span><small>de ales</small></a>
     <a href="#npc-dj" data-state="todo"><span class="dot"></span><span class="key-name">npc_dj</span><small>de văzut</small></a>
     <a href="#fallback" data-state="todo"><span class="dot"></span><span class="key-name">fallback</span><small>de văzut</small></a>
     <a href="#markers" data-state="ok"><span class="dot"></span><span class="key-name">marcaje de hartă</span><small>aprobat pe imagini</small></a>
@@ -157,6 +159,99 @@ figure.zoomed .sheet img { max-width: none; }
   </section>
 
   <main class="cards">
+
+    <article class="card" id="items" data-state="todo">
+      <div class="card-head">
+        <h2>Obiectele din cufere</h2>
+        <span class="key">voucher · tshirt · cap · wristband · drink</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Triunghiuri, cu umbra</dt><dd>voucher 196; tricou 256; șapcă 224; brățară 516; pahar 228</dd></div>
+        <div><dt>Mărime</dt><dd>0,14–0,27 m lățime, plutesc și se rotesc ca jetoanele</dd></div>
+        <div><dt>Culori</dt><dd>alb, violet și lime; fără auriu, fiindcă premiile nu au valoare în jetoane</dd></div>
+        <div><dt>Folosit la</dt><dd>recompensa din cufăr (3D), inventar și miza de duel (imagine)</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> le recunoști pe fiecare fără etichetă, mai ales la 56–72 px, cât au ca miză în duel? Brățara e cea mai puțin evidentă: la 32 px poate părea un inel. Tricoul și paharul sunt violet ca să se vadă pe interfața închisă; tricoul poate fi făcut alb dacă preferi. Niciun obiect nu are logo sau marcă.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Alăturate, la mărime reală</b> · 32, 48, 56, 64 și 72 px, pe două fundaluri deschise și două închise; de la stânga: voucher, tricou, șapcă, brățară, pahar</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/items-check.png" alt="Cele cinci obiecte din cufere, alăturate, la cinci mărimi între 32 și 72 de pixeli, pe patru fundaluri"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>La 56 px, mărit</b> · aceiași pixeli, fără netezire</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/items-check-56.png" alt="Voucherul, tricoul, șapca, brățara și paharul la 56 de pixeli, mărite, pe patru fundaluri"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>În cufăr</b> · voucherul, tricoul și șapca deasupra cufărului deschis, din patru unghiuri</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/reward-items-1.png" alt="Voucherul, tricoul și șapca plutind în lumina cufărului deschis, fiecare din patru unghiuri"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>În cufăr, continuare</b> · brățara și paharul, momente din urcare și două celule în cufărul rar</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/reward-items-2.png" alt="Brățara și paharul deasupra cufărului deschis, două momente din urcarea recompensei și două celule în cufărul rar"></div>
+      </figure>
+    </article>
+
+    <article class="card" id="landmarks" data-state="todo">
+      <div class="card-head">
+        <h2>Repere: scenă, stand de sponsor, punct de premii, anunț</h2>
+        <span class="key">stage · sponsor_stand · prize_stand · announcement</span>
+        <span class="pill"><span class="dot"></span>De văzut</span>
+      </div>
+      <dl class="facts">
+        <div><dt>Mărime, ca machetă</dt><dd>scena 1,30 × 0,96 m; standul 0,90 × 1,15 m; punctul de premii 0,78 × 1,10 m; anunțul 0,53 × 0,58 m (lățime × înălțime)</dd></div>
+        <div><dt>Triunghiuri, cu umbra</dt><dd>scena 1.160; standul 272; punctul de premii 464; anunțul 424</dd></div>
+        <div><dt>Animație</dt><dd>reflectoarele pulsează; fanionul se leagănă; steaua se rotește; undele megafonului pulsează</dd></div>
+        <div><dt>Folosit la</dt><dd>hartă (imagine randată din model) și ecranul cu camera (reper 3D)</dd></div>
+      </dl>
+      <p class="check"><b>De verificat:</b> se recunosc dintr-o privire? În cameră sunt machete, nu clădiri la scară: scena are 1,3 m lățime lângă un cufăr de 0,5 m. Panoul standului e gol intenționat, fără logo. Pe hartă închisă scena e cea mai slabă (rămâne un cadru alb cu bare lime). Punctul de premii e cel mai îngust marcaj, deci pare puțin mai mic. Megafonul are sens doar din profil.</p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Pe hartă</b> · la 56 și 48 px, lângă marcajele existente, pe trei fundaluri deschise și două închise</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/landmarks-56.png" alt="Marcajele de cufăr, teanc de jetoane, NPC, scenă, stand de sponsor, punct de premii și anunț la 56 și 48 de pixeli, pe fundaluri de hartă deschise și închise"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Punctul de premii</b> · tejghea deschisă, cadou cu fundă, arc auriu, stea</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/prize_stand-1.png" alt="Punctul de premii din patru unghiuri cu rigle, apoi pe fundal închis, apoi steaua în trei momente și poza de repaus"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Anunțul organizatorului</b> · megafon pe picior, trei arce lime</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/announcement-1.png" alt="Megafonul de anunț din patru unghiuri cu rigle, apoi pe fundal închis, apoi undele în trei momente și poza de repaus"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Scena</b> · podium, schelă cu acoperiș înclinat, boxe, ecran cu bare lime, patru reflectoare</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/stage-1.png" alt="Scena de festival din patru unghiuri cu rigle, apoi pe fundal închis, apoi animația reflectoarelor în trei momente și poza de repaus"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Standul de sponsor</b> · cort violet, tejghea, panou alb gol</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/sponsor_stand-1.png" alt="Standul de sponsor din patru unghiuri cu rigle, apoi pe fundal închis, apoi fanionul în trei momente și poza de repaus"></div>
+      </figure>
+    </article>
 
     <article class="card" id="avatar" data-state="todo">
       <div class="card-head">
@@ -249,7 +344,7 @@ figure.zoomed .sheet img { max-width: none; }
         </div>
         <div class="sheet"><img src="sheets/chest_starter-2.png" width="1600" height="844" alt="Cufărul de start deschis de sus, din lateral și din față, cu teancul de monede urcând din el, plus cufărul închis văzut din spate"></div>
       </figure>
-      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=chest_starter</code></p>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5174/play/dev/models?key=chest_starter</code></p>
     </article>
 
     <article class="card" id="chest-rare" data-state="ok">
@@ -300,30 +395,57 @@ figure.zoomed .sheet img { max-width: none; }
         </div>
         <div class="sheet"><img src="sheets/chest_rare-2.png" width="1600" height="844" alt="Cufărul rar deschis de sus, din lateral și din față, cu teancul de monede urcând din el, plus cufărul închis văzut din spate"></div>
       </figure>
-      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=chest_rare</code></p>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5174/play/dev/models?key=chest_rare</code></p>
     </article>
 
     <article class="card" id="coin-bundle" data-state="todo">
       <div class="card-head">
-        <h2>Teancul de monede</h2>
-        <span class="key">coin_bundle</span>
+        <h2>Jetoanele: teancul și jetonul singur</h2>
+        <span class="key">coin_bundle · token</span>
         <span class="pill"><span class="dot"></span>De văzut</span>
       </div>
       <dl class="facts">
-        <div><dt>Triunghiuri, cu umbra</dt><dd>572</dd></div>
-        <div><dt>Mărime</dt><dd>≈ 0,21 m lat, plutește la 0,12 m</dd></div>
-        <div><dt>Culori</dt><dd><span class="gold">auriu</span>, două nuanțe</dd></div>
-        <div><dt>Folosit la</dt><dd>colecționabilul de bază și recompensa din cufăr</dd></div>
+        <div><dt>Triunghiuri, cu umbra</dt><dd>teancul 662; jetonul singur 272</dd></div>
+        <div><dt>Mărime</dt><dd>≈ 0,21 m lat, plutește la 0,12 m (neschimbată)</dd></div>
+        <div><dt>Culori</dt><dd>margine <span class="gold">aurie</span>, față grafit, stea lime pe jetonul sprijinit</dd></div>
+        <div><dt>Folosit la</dt><dd>recompensa din cufăr, hartă, inventar; jetonul singur la insigne mici</dd></div>
       </dl>
-      <p class="check"><b>De verificat:</b> șase monede în teanc plus una sprijinită. Urcă și coboară cu 3 cm și se rotește lent. E destul de mare ca să fie văzut de la distanță?</p>
+      <div class="ask">
+        <b>De ales:</b> monedele aprobate azi-dimineață au devenit jetoane de festival, fiindcă recompensa se numește acum „jetoane”. Noul aspect e deja în joc pe serverul de dezvoltare.
+        <ol>
+          <li>Rămâne noul aspect (margine aurie, față închisă, stea)? Dacă nu spui nimic, rămâne.</li>
+          <li>Fața e grafit, nu aurie, ca steaua lime să se citească la 24–48 px. E în regulă?</li>
+        </ol>
+      </div>
       <figure>
         <div class="fig-bar">
-          <figcaption><b>Foaia 1</b> · unghiuri, apoi plutirea la 0,5 s, 1 s și 1,5 s</figcaption>
+          <figcaption><b>Vechi și nou</b> · la 48 și 128 px, pe cinci fundaluri</figcaption>
           <button class="zoom" type="button" aria-pressed="false">Mărește</button>
         </div>
-        <div class="sheet"><img src="sheets/coin_bundle-1.png" width="1600" height="1244" alt="Teancul de monede aurii din patru unghiuri, cu rigle de un metru, de aproape pe fundal închis și în trei momente ale plutirii"></div>
+        <div class="sheet"><img class="natural" src="sheets/coin_bundle-old-vs-new.png" alt="Teancul vechi de monede aurii lângă teancul nou de jetoane cu stea, la 48 și 128 de pixeli, pe fundal de hartă, alb, gri, card închis și fundalul aplicației"></div>
       </figure>
-      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=coin_bundle</code></p>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Jetonul singur</b> · la 24, 32 și 48 px, mărit de 3 ori fără netezire, lângă teanc</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img class="natural" src="sheets/token-pixels-zoom.png" alt="Jetonul singur cu stea lime la 24, 32 și 48 de pixeli pe cinci fundaluri, lângă teancul de jetoane la aceleași mărimi"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>Teancul</b> · unghiuri, apoi plutirea la 0,5 s, 1 s și 1,5 s</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/coin_bundle-1.png" width="1600" height="1244" alt="Teancul de jetoane din patru unghiuri, cu rigle de un metru, de aproape pe fundal închis și în trei momente ale plutirii"></div>
+      </figure>
+      <figure>
+        <div class="fig-bar">
+          <figcaption><b>În cufăr</b> · recompensa deasupra cufărului deschis, la 3 secunde după deschidere</figcaption>
+          <button class="zoom" type="button" aria-pressed="false">Mărește</button>
+        </div>
+        <div class="sheet"><img src="sheets/chest_starter-reward.png" alt="Cufărul de bază deschis, cu teancul de jetoane plutind în fasciculul de lumină, deasupra gurii cufărului"></div>
+      </figure>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5174/play/dev/models?key=coin_bundle</code></p>
     </article>
 
     <article class="card" id="npc-dj" data-state="todo">
@@ -353,7 +475,7 @@ figure.zoomed .sheet img { max-width: none; }
         </div>
         <div class="sheet"><img src="sheets/npc_dj-2.png" width="1600" height="844" alt="Robotul în cele patru stări la 1,7 secunde, în trecerea de la idle la wave, cu capul întors spre un punct, văzut din spate și fără umbră"></div>
       </figure>
-      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=npc_dj</code></p>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5174/play/dev/models?key=npc_dj</code></p>
     </article>
 
     <article class="card" id="fallback" data-state="todo">
@@ -376,7 +498,7 @@ figure.zoomed .sheet img { max-width: none; }
         </div>
         <div class="sheet"><img src="sheets/fallback-1.png" width="1600" height="1244" alt="Cubul grafit cu muchii lime din patru unghiuri, cu rigle de un metru, de aproape pe fundal închis și în trei momente ale plutirii"></div>
       </figure>
-      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5173/play/dev/models?key=fallback</code></p>
+      <p class="live">Live, pe PC-ul de dezvoltare: <code>localhost:5174/play/dev/models?key=fallback</code></p>
     </article>
 
     <article class="card" id="markers" data-state="ok">
@@ -403,7 +525,7 @@ figure.zoomed .sheet img { max-width: none; }
 
   </main>
 
-  <p class="foot">Urmează, în lucru acum: scena, standul de sponsor, punctul de premii și marcajul de anunț pentru hartă; jetonul (noul aspect al teancului de monede); piesele de duel (inimă, trofeu, emblemă) și cutia de premiu. Fiecare apare aici când are foaia de contact.</p>
+  <p class="foot">Faza de resurse e încheiată: nu mai urmează modele noi. De aici se fac doar reparații, la ce lași în comentarii aici sau la ce nu se vede bine pe telefon.</p>
 
 </div>
 <script>
