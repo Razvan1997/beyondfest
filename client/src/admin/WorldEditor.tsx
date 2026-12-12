@@ -179,6 +179,19 @@ export default function WorldEditor() {
   }, [placingKey, sheet, isAnnouncing, isZoning])
 
   const setWorld = (next: AdminWorld) => queryClient.setQueryData(WORLD_KEY, next)
+  /** The festival was set down at the organizer's phone (from the panel or from the map's button). */
+  const festivalHere = (next: AdminWorld, accuracyMeters: number) => {
+    setWorld(next)
+    // The festival's new centre is where the phone was read.
+    setPhone({ ...next.festival.center, accuracyMeters, isDemo: false })
+    setSheet(null)
+    setSelectedId(null)
+    setPlacingKey(null)
+    setNotice({
+      tone: 'ok',
+      text: `Festivalul demo e acum la poziția telefonului tău (${accuracyLabel(accuracyMeters)}). Participanții îl văd acolo.`,
+    })
+  }
   const fail = (error: unknown) => setNotice({ tone: 'error', text: describeError(error) })
   const zoneNameNow = (zoneId: string) =>
     queryClient.getQueryData<AdminWorld>(WORLD_KEY)?.zones.find((zone) => zone.id === zoneId)?.name ?? 'zonă'
@@ -771,20 +784,7 @@ export default function WorldEditor() {
 
             {/* On a phone right under the label, two taps from the map; on a desktop at the end of the column. */}
             <div className="lg:order-last lg:mt-2 lg:border-t lg:border-border lg:pt-4">
-              <MoveFestival
-                onMoved={(next, accuracyMeters) => {
-                  setWorld(next)
-                  // The festival's new centre is where the phone was read.
-                  setPhone({ ...next.festival.center, accuracyMeters, isDemo: false })
-                  setSheet(null)
-                  setSelectedId(null)
-                  setPlacingKey(null)
-                  setNotice({
-                    tone: 'ok',
-                    text: `Festivalul demo e acum la poziția telefonului tău (${accuracyLabel(accuracyMeters)}). Participanții îl văd acolo.`,
-                  })
-                }}
-              />
+              <MoveFestival onMoved={festivalHere} />
             </div>
 
             <div className="flex items-center justify-between lg:mt-2 lg:border-t lg:border-border lg:pt-4">
@@ -944,6 +944,13 @@ export default function WorldEditor() {
           {!placing && !announcing && !zoning && (
             <div className="pointer-events-none absolute bottom-9 left-3 z-[1000] hidden lg:block">
               <Legend catalog={catalog} />
+            </div>
+          )}
+          {/* "Creează festivalul la locația mea": the prepared festival set down where the organizer is, from the map's bottom edge.
+              Above the map's credit on a phone, between the legend and the round buttons on a computer. */}
+          {!placing && !announcing && !zoning && !crowdOnPhone && (
+            <div className="pointer-events-none absolute inset-x-16 bottom-14 z-[1000] mx-auto max-w-[26rem] lg:bottom-4">
+              <MoveFestival onMoved={festivalHere} variant="map" />
             </div>
           )}
 
