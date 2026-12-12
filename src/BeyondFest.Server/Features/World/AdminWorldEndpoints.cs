@@ -25,9 +25,14 @@ public sealed record PrizeView(
 /// <summary>The limits the server enforces on what a chest may hold.</summary>
 public sealed record ContentRules(int MinChestTokens, int MaxChestTokens);
 
+/// <summary>The range the organizer may choose from when limiting how many participants open a chest.</summary>
+public sealed record ClaimLimitRules(int Lowest, int Highest);
+
 /// <summary>
 /// A placed resource as the organizer sees it, drafts and disabled ones included.
 /// <c>QuestId</c>: set when a quest placed it; such a resource leaves the map with its quest.
+/// <c>AvailableFromUtc</c>: the hour a chest starts to give its content, or null (at once).
+/// <c>MaxClaims</c>: how many participants may open it, or null (everybody); <c>ClaimCount</c> says how many did.
 /// </summary>
 public sealed record SpawnView(
     Guid Id,
@@ -44,7 +49,9 @@ public sealed record SpawnView(
     DateTime CreatedUtc,
     DateTime? PublishedUtc,
     int ClaimCount,
-    Guid? QuestId);
+    Guid? QuestId,
+    DateTime? AvailableFromUtc,
+    int? MaxClaims);
 
 /// <summary>
 /// Live counters of the festival, counted from the saved rows when read.
@@ -62,10 +69,16 @@ public sealed record AdminWorldResponse(
     ContentRules Rules,
     int UnpublishedChanges,
     WorldStats Stats,
-    DateTime ServerUtc);
+    DateTime ServerUtc,
+    ClaimLimitRules ClaimLimits);
 
-/// <summary>What the organizer puts in a chest: how many tokens and, optionally, one prize of the catalog.</summary>
-public sealed record SpawnContent(int Tokens, string? PrizeKey = null);
+/// <summary>
+/// What the organizer puts in a chest: how many tokens and, optionally, one prize of the catalog.
+/// <c>AvailableFromUtc</c>: the hour it appears for participants (a moment in UTC, inside the
+/// festival's dates), left out for "at once". <c>MaxClaims</c>: how many participants may open it,
+/// left out for "everybody".
+/// </summary>
+public sealed record SpawnContent(int Tokens, string? PrizeKey = null, DateTime? AvailableFromUtc = null, int? MaxClaims = null);
 
 /// <summary>
 /// Where to put which catalog resource and, for a chest, what it holds (left out: the catalog's
@@ -116,6 +129,8 @@ public static class AdminWorldEndpoints
         // Only a chest's content is the organizer's choice; tokens on the ground and NPCs keep the catalog's.
         var tokens = resource.DefaultTokens;
         var prizeKey = resource.DefaultPrizeKey;
+        DateTime? availableFromUtc = null;
+        int? maxClaims = null;
         if (resource.Kind == ResourceKind.Chest && request.Content is { } content)
         {
             if (content.Tokens < Catalog.MinChestTokens || content.Tokens > Catalog.MaxChestTokens)
@@ -130,8 +145,36 @@ public static class AdminWorldEndpoints
                 return TypedResults.BadRequest(ApiError.Of(ApiErrorCode.UnknownPrize, "Premiul ales nu există în catalog."));
             }
 
+            if (content.MaxClaims is { } limit && (limit < Catalog.MinChestClaims || limit > Catalog.MaxChestClaims))
+            {
+                return TypedResults.UnprocessableEntity(ApiError.Of(
+                    ApiErrorCode.ContentNotAllowed,
+                    $"Un cufăr poate fi deschis de cel puțin {Catalog.MinChestClaims} și cel mult {Catalog.MaxChestClaims} de participanți."));
+            }
+
+            if (content.AvailableFromUtc is { } from)
+            {
+                // A moment without a time zone could mean two different hours: it is not guessed.
+                if (from.Kind == DateTimeKind.Unspecified)
+                {
+                    return TypedResults.UnprocessableEntity(ApiError.Of(
+                        ApiErrorCode.ContentNotAllowed, "Ora de apariție trebuie trimisă ca moment UTC (ISO 8601, cu „Z”)."));
+                }
+
+                from = from.ToUniversalTime();
+                if (from < festival.StartsUtc || from > festival.EndsUtc)
+                {
+                    return TypedResults.UnprocessableEntity(ApiError.Of(
+                        ApiErrorCode.ContentNotAllowed,
+                        $"Ora de apariție trebuie să fie în timpul festivalului: între {FestivalTime.DayAndHour(festival.TimeZoneId, festival.StartsUtc)} și {FestivalTime.DayAndHour(festival.TimeZoneId, festival.EndsUtc)}."));
+                }
+
+                availableFromUtc = from;
+            }
+
             tokens = content.Tokens;
             prizeKey = content.PrizeKey;
+            maxClaims = content.MaxClaims;
         }
 
         var placement = PlacementRules.Evaluate(request.Position, festival.Zones);
@@ -160,6 +203,8 @@ public static class AdminWorldEndpoints
             Status = SpawnStatus.Draft,
             ZoneId = placement.Zone!.Id,
             CreatedUtc = time.GetUtcNow().UtcDateTime,
+            AvailableFromUtc = availableFromUtc,
+            MaxClaims = maxClaims,
         };
         db.Spawns.Add(spawn);
         await db.SaveChangesAsync(cancellation);
@@ -304,7 +349,8 @@ public static class AdminWorldEndpoints
             new ContentRules(Catalog.MinChestTokens, Catalog.MaxChestTokens),
             views.Count(view => view.Status == SpawnStatus.Draft),
             stats,
-            time.GetUtcNow().UtcDateTime);
+            time.GetUtcNow().UtcDateTime,
+            new ClaimLimitRules(Catalog.MinChestClaims, Catalog.MaxChestClaims));
     }
 
     private static CatalogEntryView ToEntry(ResourceDefinition resource) => new(
@@ -326,5 +372,7 @@ public static class AdminWorldEndpoints
         spawn.CreatedUtc,
         spawn.PublishedUtc,
         claimCount,
-        spawn.QuestId);
+        spawn.QuestId,
+        spawn.AvailableFromUtc,
+        spawn.MaxClaims);
 }

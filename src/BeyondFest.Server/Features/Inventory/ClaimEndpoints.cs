@@ -92,6 +92,15 @@ public static class ClaimEndpoints
         }
 
         var festival = await db.Festivals.AsNoTracking().SingleAsync(f => f.Id == festivalId, cancellation);
+
+        // A chest with an hour gives nothing before it, by the server's clock, wherever the player stands.
+        if (spawn.IsNotYetAvailable(now))
+        {
+            return TypedResults.Conflict(ApiError.Of(
+                ApiErrorCode.SpawnNotYetAvailable,
+                $"{resource.Name} apare {FestivalTime.At(festival.TimeZoneId, spawn.AvailableFromUtc!.Value, now)}."));
+        }
+
         if (Proximity.Check(request.Position, spawn, festival, settings.Value) is { } refusal)
         {
             return TypedResults.UnprocessableEntity(refusal);
@@ -109,6 +118,7 @@ public static class ClaimEndpoints
 
         // One transaction: the claim, the tokens and the prize are saved together or not at all.
         // On SQLite it takes the write lock at once, so simultaneous claims go through here one by one.
+        var tookTheLastOpening = false;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         try
         {
@@ -124,6 +134,22 @@ public static class ClaimEndpoints
             {
                 await transaction.RollbackAsync(cancellation);
                 return TypedResults.Conflict(Unavailable(resource));
+            }
+
+            // The organizer's limit, counted while nothing else can write: of the participants who
+            // arrive at the same moment, only as many as are left get in.
+            if (spawn.MaxClaims is { } limit)
+            {
+                var opened = await db.Claims.CountAsync(c => c.SpawnId == spawn.Id, cancellation);
+                if (opened >= limit)
+                {
+                    await transaction.RollbackAsync(cancellation);
+                    // The message carries no number: how many others opened it is not a participant's to know.
+                    return TypedResults.Conflict(ApiError.Of(
+                        ApiErrorCode.SpawnExhausted, $"{resource.Name} s-a epuizat: alții au ajuns înaintea ta."));
+                }
+
+                tookTheLastOpening = opened + 1 >= limit;
             }
 
             db.Claims.Add(claim);
@@ -167,6 +193,12 @@ public static class ClaimEndpoints
         if (quest is not null)
         {
             await notifier.QuestsChangedAsync(festivalId);
+        }
+
+        // The chest is used up for everybody else from now on: their maps must say so.
+        if (tookTheLastOpening)
+        {
+            await notifier.WorldChangedAsync(festivalId);
         }
 
         return TypedResults.Ok(await DescribeAsync(db, claim, spawn.QuestId, alreadyClaimed: false, now, cancellation));

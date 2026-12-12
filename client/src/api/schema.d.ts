@@ -420,6 +420,7 @@ export interface components {
             stats: components["schemas"]["WorldStats"];
             /** Format: date-time */
             serverUtc: string;
+            claimLimits: components["schemas"]["ClaimLimitRules"];
         };
         ApiError: {
             code: components["schemas"]["ApiErrorCode"];
@@ -427,7 +428,7 @@ export interface components {
             suggestions: string[];
         };
         /** @enum {unknown} */
-        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse";
+        ApiErrorCode: "EventNotFound" | "NicknameInvalid" | "NicknameTaken" | "WrongPassword" | "UnknownResource" | "PlacementOutsideZones" | "PlacementForbidden" | "SpawnNotFound" | "SpawnUnavailable" | "NotClaimable" | "TooFar" | "WeakSignal" | "OutsidePerimeter" | "DemoLocationOff" | "ContentNotAllowed" | "UnknownPrize" | "PlayerNotFound" | "AvatarInvalid" | "ScenarioNotPrepared" | "DraftNotFound" | "DraftAlreadyDecided" | "DraftInvalid" | "QuestNotFound" | "QuestClosed" | "SpawnInUse" | "SpawnNotYetAvailable" | "SpawnExhausted";
         AvatarChoice: {
             key: string;
             name: string;
@@ -459,6 +460,12 @@ export interface components {
             /** Format: int32 */
             defaultTokens: number;
             defaultPrizeKey: null | string;
+        };
+        ClaimLimitRules: {
+            /** Format: int32 */
+            lowest: number;
+            /** Format: int32 */
+            highest: number;
         };
         ClaimRequest: {
             /** Format: uuid */
@@ -764,6 +771,10 @@ export interface components {
             /** Format: int32 */
             tokens: number;
             prizeKey?: null | string;
+            /** Format: date-time */
+            availableFromUtc?: null | string;
+            /** Format: int32 */
+            maxClaims?: null | number;
         };
         SpawnMarker: {
             /** Format: uuid */
@@ -777,6 +788,9 @@ export interface components {
             /** Format: uuid */
             zoneId: string;
             claimedByMe: boolean;
+            /** Format: date-time */
+            availableFromUtc: null | string;
+            exhausted: boolean;
         };
         /** @enum {unknown} */
         SpawnStatus: "Draft" | "Published" | "Disabled";
@@ -804,6 +818,10 @@ export interface components {
             claimCount: number;
             /** Format: uuid */
             questId: null | string;
+            /** Format: date-time */
+            availableFromUtc: null | string;
+            /** Format: int32 */
+            maxClaims: null | number;
         };
         /** @enum {unknown} */
         TokenSource: "Chest" | "Quest" | "Duel" | "Exchange";

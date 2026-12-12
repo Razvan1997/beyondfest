@@ -149,6 +149,11 @@ function Canvas({ festival, zones, spawns, placing, selectedId, onMapClick, onSe
         >
           <div className="flex flex-col items-center">
             <span dangerouslySetInnerHTML={{ __html: markerHtml(spawn.kind, spawn.status, spawn.id === selectedId) }} />
+            {spawn.note && (
+              <span className="mt-1 rounded-full border border-border bg-background/90 px-2 font-mono text-[11px] leading-[17px] font-bold whitespace-nowrap text-foreground tabular-nums shadow-lg">
+                {spawn.note}
+              </span>
+            )}
             {(spawn.kind === 'Npc' || spawn.id === selectedId) && (
               <span className="mt-1.5 rounded-full bg-background/85 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-foreground shadow-lg">
                 {spawn.name}

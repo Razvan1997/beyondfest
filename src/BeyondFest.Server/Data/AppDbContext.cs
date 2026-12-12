@@ -76,6 +76,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             spawn.HasOne<Zone>().WithMany().HasForeignKey(s => s.ZoneId);
             spawn.HasIndex(s => s.QuestId);
             spawn.HasOne<Quest>().WithMany().HasForeignKey(s => s.QuestId).OnDelete(DeleteBehavior.Restrict);
+
+            // A limit on how many participants may open a chest is either absent or a sensible number.
+            spawn.ToTable(table => table.HasCheckConstraint(
+                "CK_Spawns_MaxClaims",
+                $"\"MaxClaims\" IS NULL OR (\"MaxClaims\" >= {Catalog.MinChestClaims} AND \"MaxClaims\" <= {Catalog.MaxChestClaims})"));
         });
 
         modelBuilder.Entity<Player>(player =>

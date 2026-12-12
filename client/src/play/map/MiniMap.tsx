@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { useAppearances } from '@/play/map/appearances'
 import { SpawnArt } from '@/play/map/SpawnArt'
 import { toMapSpawns } from '@/play/map/spawns'
 import type { LatLng, MapSpawn, PlayerPosition } from '@/shared/world'
@@ -29,6 +30,8 @@ export default function MiniMap({ world, me, mode = 'map', className }: MiniMapP
   const usePlan = useCallback(() => setUnavailable(true), [])
   const spawns = useMemo(() => toMapSpawns(world), [world])
   const plan = mode === 'plan' || unavailable
+  // The corner map is what stays on screen, so it is also what notices a chest's hour coming.
+  useAppearances(world)
 
   return (
     <div
@@ -99,7 +102,11 @@ function FestivalPlan({ world, spawns, me }: { world: World; spawns: MapSpawn[];
       {spawns.map((spawn) => {
         const { x, y } = place(spawn.position)
         return (
-          <span className="bf-mini-pin absolute -translate-x-1/2 -translate-y-[85%]" key={spawn.id} style={{ left: `${x}%`, top: `${y}%` }}>
+          <span
+            className={cn('bf-mini-pin absolute -translate-x-1/2 -translate-y-[85%]', spawn.closed && 'bf-mini-pin-greyed')}
+            key={spawn.id}
+            style={{ left: `${x}%`, top: `${y}%` }}
+          >
             <SpawnArt assetKey={spawn.assetKey} claimed={spawn.claimed} kind={spawn.kind} size={22} />
           </span>
         )

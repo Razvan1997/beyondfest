@@ -2,17 +2,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { apiGet, apiPost, describeError } from '@/api/client'
 import { useGameHub, type LiveState } from '@/api/hub'
+import { ChestRulesEditor, type ChestRules } from '@/admin/ChestRulesEditor'
 import LeafletWorldMap from '@/shared/LeafletWorldMap'
 import { clearSession, withSession } from '@/shared/session'
 import { Wordmark } from '@/shared/ui'
 import {
+  festivalAt,
+  formatOpenings,
   formatTokens,
   markerHtml,
+  organizerNote,
   resourceKindLabel,
   spawnStatusLabel,
   type AdminSpawn,
   type AdminWorld,
   type CatalogEntry,
+  type Festival,
   type LatLng,
   type ResourceKind,
   type SpawnStatus,
@@ -37,7 +42,7 @@ function clock(isoUtc: string): string {
 }
 
 type Prize = AdminWorld['prizes'][number]
-type ChestContent = { tokens: number; prizeKey: string | null }
+type ChestContent = { tokens: number; prizeKey: string | null } & ChestRules
 
 /** What the catalog proposes for a resource. A chest's content is then chosen by the organizer. */
 function gives(entry: CatalogEntry): string {
@@ -58,7 +63,7 @@ export default function WorldEditor() {
 
   const [tab, setTab] = useState<ResourceKind>('Chest')
   const [placingKey, setPlacingKey] = useState<string | null>(null)
-  const [content, setContent] = useState<ChestContent>({ tokens: 5, prizeKey: null })
+  const [content, setContent] = useState<ChestContent>({ tokens: 5, prizeKey: null, availableFromUtc: null, maxClaims: null })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [googleFailed, setGoogleFailed] = useState(false)
@@ -118,7 +123,7 @@ export default function WorldEditor() {
     )
   }
 
-  const { festival, zones, spawns, catalog, prizes, rules, unpublishedChanges, stats } = world.data
+  const { festival, zones, spawns, catalog, prizes, rules, claimLimits, unpublishedChanges, stats, serverUtc } = world.data
   const findPrize = (key: string | null | undefined): Prize | null => (key ? (prizes.find((prize) => prize.key === key) ?? null) : null)
   const placing = catalog.find((entry) => entry.key === placingKey) ?? null
   const selected = spawns.find((spawn) => spawn.id === selectedId) ?? null
@@ -128,7 +133,8 @@ export default function WorldEditor() {
   const mapProps = {
     festival,
     zones,
-    spawns,
+    // Under a chest with rules the map writes its hour and how many opened it.
+    spawns: spawns.map((spawn) => ({ ...spawn, note: organizerNote(spawn, festival.timeZoneId) })),
     selectedId,
     placing: placing ? { kind: placing.kind, radiusMeters: placing.defaultRadiusMeters } : null,
     onSelect: (spawnId: string) => {
@@ -218,7 +224,7 @@ export default function WorldEditor() {
                   onClick={() => {
                     setSelectedId(null)
                     setPlacingKey(active ? null : entry.key)
-                    setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null })
+                    setContent({ tokens: entry.defaultTokens, prizeKey: entry.defaultPrizeKey ?? null, availableFromUtc: null, maxClaims: null })
                   }}
                   type="button"
                 >
@@ -262,10 +268,16 @@ export default function WorldEditor() {
                   <span className={spawn.status === 'Disabled' ? 'min-w-0 flex-1 truncate font-semibold text-muted-foreground' : 'min-w-0 flex-1 truncate font-semibold'}>
                     {spawn.name}
                   </span>
-                  {spawn.claimCount > 0 && (
-                    <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Participanți care l-au colectat">
-                      ×{spawn.claimCount}
+                  {spawn.maxClaims != null ? (
+                    <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Câți l-au deschis, din câți pot">
+                      {spawn.claimCount}/{spawn.maxClaims}
                     </span>
+                  ) : (
+                    spawn.claimCount > 0 && (
+                      <span className="shrink-0 font-mono text-[12px] text-muted-foreground tabular-nums" title="Participanți care l-au colectat">
+                        ×{spawn.claimCount}
+                      </span>
+                    )
                   )}
                   <StatusBadge status={spawn.status} />
                 </button>
@@ -337,7 +349,17 @@ export default function WorldEditor() {
                   <span className="block text-sm text-muted-foreground">{resourceKindLabel[placing.kind]}</span>
                 </span>
               </div>
-              {placing.kind === 'Chest' && <ChestContentEditor content={content} onChange={setContent} prizes={prizes} rules={rules} />}
+              {placing.kind === 'Chest' && (
+                <ChestContentEditor
+                  content={content}
+                  festival={festival}
+                  limits={claimLimits}
+                  nowUtc={serverUtc}
+                  onChange={setContent}
+                  prizes={prizes}
+                  rules={rules}
+                />
+              )}
               {placing.kind === 'Collectible' && (
                 <p className="rounded-xl bg-background p-3 text-sm">
                   Dă <span className="font-semibold">{formatTokens(placing.defaultTokens)}</span> fiecărui participant care îl ia.
@@ -365,6 +387,8 @@ export default function WorldEditor() {
           {!placing && selected && (
             <SelectedSpawn
               busy={remove.isPending}
+              festival={festival}
+              nowUtc={serverUtc}
               onRemove={() => remove.mutate(selected.id)}
               prize={findPrize(selected.prizeKey)}
               spawn={selected}
@@ -385,15 +409,22 @@ function SelectedSpawn({
   spawn,
   zoneName,
   prize,
+  festival,
+  nowUtc,
   busy,
   onRemove,
 }: {
   spawn: AdminSpawn
   zoneName: string
   prize: Prize | null
+  festival: Festival
+  /** The server's clock when the world was read. */
+  nowUtc: string
   busy: boolean
   onRemove: () => void
 }) {
+  const notYet = spawn.availableFromUtc != null && Date.parse(spawn.availableFromUtc) > Date.parse(nowUtc)
+  const usedUp = spawn.maxClaims != null && spawn.claimCount >= spawn.maxClaims
   return (
     <>
       <div className="flex items-center gap-3">
@@ -435,7 +466,25 @@ function SelectedSpawn({
             <dd className="font-mono tabular-nums">{clock(spawn.publishedUtc)}</dd>
           </>
         )}
-        {spawn.kind !== 'Npc' && spawn.status !== 'Draft' && (
+        {spawn.availableFromUtc && (
+          <>
+            <dt className="text-muted-foreground">{notYet ? 'Apare' : 'A apărut'}</dt>
+            <dd>
+              <span className="font-semibold">{festivalAt(spawn.availableFromUtc, festival.timeZoneId, nowUtc)}</span>
+              {notYet && <span className="block text-[12px] font-semibold text-warn">încă nu poate fi deschis</span>}
+            </dd>
+          </>
+        )}
+        {spawn.maxClaims != null && (
+          <>
+            <dt className="text-muted-foreground">Limită</dt>
+            <dd>
+              <span className="font-semibold">{formatOpenings(spawn.claimCount, spawn.maxClaims)}</span>
+              {usedUp && <span className="block text-[12px] font-semibold text-warn">epuizat</span>}
+            </dd>
+          </>
+        )}
+        {spawn.kind !== 'Npc' && spawn.status !== 'Draft' && spawn.maxClaims == null && (
           <>
             <dt className="text-muted-foreground">Colectat de</dt>
             <dd className="font-mono tabular-nums">
@@ -495,11 +544,17 @@ function ChestContentEditor({
   content,
   prizes,
   rules,
+  festival,
+  nowUtc,
+  limits,
   onChange,
 }: {
   content: ChestContent
   prizes: Prize[]
   rules: AdminWorld['rules']
+  festival: Festival
+  nowUtc: string
+  limits: AdminWorld['claimLimits']
   onChange: (next: ChestContent) => void
 }) {
   const clamp = (value: number) =>
@@ -562,7 +617,13 @@ function ChestContentEditor({
           Se dă în limita stocului și se ridică de la {prize.pickupZoneName}.
         </p>
       )}
-      <p className="text-[12px] leading-snug text-muted-foreground">Fiecare participant îl poate deschide o singură dată.</p>
+      <ChestRulesEditor
+        festival={festival}
+        limits={limits}
+        nowUtc={nowUtc}
+        onChange={(next) => onChange({ ...content, ...next })}
+        rules={{ availableFromUtc: content.availableFromUtc, maxClaims: content.maxClaims }}
+      />
     </fieldset>
   )
 }

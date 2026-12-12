@@ -52,6 +52,21 @@ public sealed class Spawn
     public DateTime CreatedUtc { get; set; }
 
     public DateTime? PublishedUtc { get; set; }
+
+    /// <summary>
+    /// When a chest starts to give its content, or null: as soon as it is published. Until then
+    /// participants see where it will appear and at what hour, and the server refuses to open it.
+    /// </summary>
+    public DateTime? AvailableFromUtc { get; set; }
+
+    /// <summary>
+    /// How many participants may open a chest, or null: everybody. Counted inside the claim's
+    /// transaction; the allowed range is also a CHECK in the database.
+    /// </summary>
+    public int? MaxClaims { get; set; }
+
+    /// <summary>True while its hour has not come yet, by the server's clock.</summary>
+    public bool IsNotYetAvailable(DateTime nowUtc) => AvailableFromUtc is { } from && nowUtc < from;
 }
 
 public enum PlacementVerdict

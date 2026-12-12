@@ -22,9 +22,22 @@ public sealed record ZoneView(Guid Id, string Key, string Name, ZoneKind Kind, b
 /// <summary>
 /// A published resource on the map, as a participant sees it. <c>ClaimedByMe</c> is true when the
 /// caller has already taken it (an opened chest stays on the map, marked as collected).
+/// <c>AvailableFromUtc</c>: set only while a chest's hour has not come yet by the server's clock;
+/// until then it is shown where it will appear and cannot be opened. <c>Exhausted</c>: as many
+/// participants as the organizer allowed have opened it and the caller is not one of them. How
+/// many opened it is never sent.
 /// </summary>
 public sealed record SpawnMarker(
-    Guid Id, ResourceKind Kind, string Name, string AssetKey, LatLng Position, int RadiusMeters, Guid ZoneId, bool ClaimedByMe);
+    Guid Id,
+    ResourceKind Kind,
+    string Name,
+    string AssetKey,
+    LatLng Position,
+    int RadiusMeters,
+    Guid ZoneId,
+    bool ClaimedByMe,
+    DateTime? AvailableFromUtc,
+    bool Exhausted);
 
 /// <summary>
 /// A snapshot of what participants can see. <c>ServerUtc</c> is the only clock the game goes by.
@@ -68,10 +81,23 @@ public static class WorldEndpoints
                 .Select(claim => claim.SpawnId)
                 .ToListAsync(cancellation)).ToHashSet();
 
+        // Counted only for the chests that have a limit; the participant gets a yes or no, never the number.
+        var limited = spawns.Where(spawn => spawn.MaxClaims is not null).Select(spawn => spawn.Id).ToList();
+        var opened = limited.Count == 0
+            ? []
+            : await db.Claims.AsNoTracking()
+                .Where(claim => limited.Contains(claim.SpawnId))
+                .GroupBy(claim => claim.SpawnId)
+                .Select(group => new { SpawnId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(row => row.SpawnId, row => row.Count, cancellation);
+
         return TypedResults.Ok(new WorldResponse(
             ToView(festival),
             ToViews(festival.Zones.Where(zone => zone.IsActive)),
-            spawns.Select(spawn => ToMarker(spawn, claimed.Contains(spawn.Id))).OfType<SpawnMarker>().ToList(),
+            spawns
+                .Select(spawn => ToMarker(spawn, claimed.Contains(spawn.Id), opened.GetValueOrDefault(spawn.Id), now))
+                .OfType<SpawnMarker>()
+                .ToList(),
             now));
     }
 
@@ -96,10 +122,12 @@ public static class WorldEndpoints
         .ToList();
 
     /// <summary>Null when the placed resource is no longer in the catalog: such a row is simply not shown.</summary>
-    private static SpawnMarker? ToMarker(Spawn spawn, bool claimedByMe) =>
+    private static SpawnMarker? ToMarker(Spawn spawn, bool claimedByMe, int opened, DateTime now) =>
         Catalog.FindResource(spawn.ResourceKey) is { } resource
             ? new SpawnMarker(
                 spawn.Id, resource.Kind, resource.Name, resource.AssetKey,
-                new LatLng(spawn.Lat, spawn.Lng), spawn.RadiusMeters, spawn.ZoneId, claimedByMe)
+                new LatLng(spawn.Lat, spawn.Lng), spawn.RadiusMeters, spawn.ZoneId, claimedByMe,
+                spawn.IsNotYetAvailable(now) ? spawn.AvailableFromUtc : null,
+                !claimedByMe && spawn.MaxClaims is { } limit && opened >= limit)
             : null;
 }

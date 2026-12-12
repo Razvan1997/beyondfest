@@ -86,7 +86,8 @@ export default function LeafletWorldMap({ festival, zones, spawns, selectedId, o
           eventHandlers={onSelect ? { click: () => onSelect(spawn.id) } : undefined}
           icon={L.divIcon({
             className: '',
-            html: markerHtml(spawn.kind, spawn.status, spawn.id === selectedId),
+            // A chest a participant cannot take right now is drawn like one that is switched off.
+            html: markerHtml(spawn.kind, spawn.closed ? 'Disabled' : spawn.status, spawn.id === selectedId, spawn.note),
             iconSize: [MARKER_SIZE, MARKER_SIZE],
             iconAnchor: [MARKER_SIZE / 2, MARKER_SIZE / 2],
           })}

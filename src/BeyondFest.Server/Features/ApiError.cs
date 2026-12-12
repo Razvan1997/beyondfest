@@ -28,6 +28,8 @@ public enum ApiErrorCode
     QuestNotFound,
     QuestClosed,
     SpawnInUse,
+    SpawnNotYetAvailable,
+    SpawnExhausted,
 }
 
 /// <summary>
