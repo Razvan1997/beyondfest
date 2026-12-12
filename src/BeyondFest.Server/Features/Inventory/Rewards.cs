@@ -81,6 +81,63 @@ public static class Rewards
         return row;
     }
 
+    /// <summary>
+    /// Locks one of the player's objects (a voucher, a cap…) as a duel stake or for an exchange.
+    /// True only when the object is that player's, was not handed over and is not locked already:
+    /// one conditional update, so the same object cannot be locked twice even by simultaneous requests.
+    /// Runs at once (not saved by the caller); call it inside the caller's transaction.
+    /// </summary>
+    public static async Task<bool> TryHoldPrizeAsync(
+        AppDbContext db, Guid playerId, Guid prizeGrantId, CancellationToken cancellation,
+        Guid? duelId = null, Guid? redemptionId = null)
+    {
+        if ((duelId is null) == (redemptionId is null))
+        {
+            throw new ArgumentException("An object is locked for exactly one reason: a duel or an exchange.");
+        }
+
+        var locked = await db.PrizeGrants
+            .Where(grant => grant.Id == prizeGrantId && grant.PlayerId == playerId && grant.PickedUpUtc == null
+                && grant.HeldByDuelId == null && grant.HeldByRedemptionId == null)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(grant => grant.HeldByDuelId, duelId)
+                    .SetProperty(grant => grant.HeldByRedemptionId, redemptionId),
+                cancellation);
+        return locked == 1;
+    }
+
+    /// <summary>Unlocks every object locked for a duel or for an exchange. Runs at once, inside the caller's transaction.</summary>
+    public static Task<int> ReleasePrizesAsync(
+        AppDbContext db, CancellationToken cancellation, Guid? duelId = null, Guid? redemptionId = null)
+    {
+        if ((duelId is null) == (redemptionId is null))
+        {
+            throw new ArgumentException("Objects are released for exactly one reason: a duel or an exchange.");
+        }
+
+        return duelId is not null
+            ? db.PrizeGrants.Where(grant => grant.HeldByDuelId == duelId)
+                .ExecuteUpdateAsync(update => update.SetProperty(grant => grant.HeldByDuelId, (Guid?)null), cancellation)
+            : db.PrizeGrants.Where(grant => grant.HeldByRedemptionId == redemptionId)
+                .ExecuteUpdateAsync(update => update.SetProperty(grant => grant.HeldByRedemptionId, (Guid?)null), cancellation);
+    }
+
+    /// <summary>
+    /// Gives the objects one player staked in a duel to the other player and unlocks them. Returns
+    /// how many changed owner. Runs at once, inside the transaction that settles the duel; a second
+    /// call moves nothing, because the lock is gone.
+    /// </summary>
+    public static Task<int> TransferHeldPrizesAsync(
+        AppDbContext db, Guid duelId, Guid fromPlayerId, Guid toPlayerId, CancellationToken cancellation) =>
+        db.PrizeGrants
+            .Where(grant => grant.HeldByDuelId == duelId && grant.PlayerId == fromPlayerId)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(grant => grant.PlayerId, toPlayerId)
+                    .SetProperty(grant => grant.HeldByDuelId, (Guid?)null),
+                cancellation);
+
     /// <summary>Adds tokens to the player's inventory, as one entry. Saved by the caller.</summary>
     public static InventoryItem AddTokens(
         AppDbContext db, Guid festivalId, Guid playerId, int tokens, Guid? claimId, DateTime now, Guid? questId = null,
@@ -113,7 +170,8 @@ public static class Rewards
         AppDbContext db, Guid festivalId, Guid playerId, PrizeDefinition prize, Guid? claimId, DateTime now,
         CancellationToken cancellation, Guid? questId = null)
     {
-        // One piece of each prize per participant; checked before the stock is touched.
+        // A chest or a quest gives one piece of each prize per participant, so one person cannot empty
+        // a sponsor's stock; checked before the stock is touched, inside the caller's transaction.
         if (await db.PrizeGrants.AnyAsync(grant => grant.PlayerId == playerId && grant.PrizeKey == prize.Key, cancellation))
         {
             return false;

@@ -26,8 +26,10 @@ public sealed record ResourceDefinition(
 /// A real-world prize an organizer gives through the game (a voucher, an object from a sponsor).
 /// It is not counted in tokens: it never adds to wealth or to the leaderboard. It is picked up once,
 /// at <c>PickupZoneKey</c>. In the demo every prize is fictional and labelled.
+/// <c>AssetKey</c>: the picture and 3D model it is shown with.
 /// </summary>
-public sealed record PrizeDefinition(string Key, string Name, string Sponsor, string PickupZoneKey, bool IsDemo, int Stock);
+public sealed record PrizeDefinition(
+    string Key, string Name, string Sponsor, string PickupZoneKey, bool IsDemo, int Stock, string AssetKey);
 
 /// <summary>
 /// The fixed catalog of the demo festival. It lives in code, under stable keys: world placements,
@@ -63,9 +65,11 @@ public static class Catalog
     /// <summary>Fictional prizes of fictional sponsors, for the demo.</summary>
     public static readonly IReadOnlyList<PrizeDefinition> Prizes =
     [
-        new("coffee_voucher", "Voucher de cafea", "Boabe & Bas", "prize-point", IsDemo: true, Stock: 20),
-        new("festival_tshirt", "Tricou de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 10),
-        new("soft_drink", "Băutură răcoritoare", "Fresh Corner", "prize-point", IsDemo: true, Stock: 30),
+        new("coffee_voucher", "Voucher de cafea", "Boabe & Bas", "prize-point", IsDemo: true, Stock: 20, AssetKey: "voucher"),
+        new("festival_tshirt", "Tricou de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 10, AssetKey: "tshirt"),
+        new("soft_drink", "Băutură răcoritoare", "Fresh Corner", "prize-point", IsDemo: true, Stock: 30, AssetKey: "drink"),
+        new("festival_cap", "Șapcă de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 15, AssetKey: "cap"),
+        new("festival_wristband", "Brățară de festival", "BeyondFest Demo", "prize-point", IsDemo: true, Stock: 40, AssetKey: "wristband"),
     ];
 
     public static PrizeDefinition? FindPrize(string? key) =>

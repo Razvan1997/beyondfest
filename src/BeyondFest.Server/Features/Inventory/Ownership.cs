@@ -98,8 +98,9 @@ public sealed class PrizeStock
 }
 
 /// <summary>
-/// One real-world prize won by a player, to be picked up once. Prizes live apart from the inventory:
-/// they are not counted in tokens, so they never add to wealth.
+/// One real-world prize a player holds (a voucher, an object), to be picked up once. Prizes live
+/// apart from the token ledger: they are not counted in tokens, so they never add to wealth.
+/// It can change owner only as the stake of a settled duel.
 /// </summary>
 public sealed class PrizeGrant
 {
@@ -127,4 +128,10 @@ public sealed class PrizeGrant
 
     /// <summary>Set when the organizer's staff hands the prize over.</summary>
     public DateTime? PickedUpUtc { get; set; }
+
+    /// <summary>The unsettled duel it is staked in, or null. While set it cannot be staked, exchanged or handed over.</summary>
+    public Guid? HeldByDuelId { get; set; }
+
+    /// <summary>The exchange waiting at the stand it was put in, or null. While set it cannot be staked or exchanged again.</summary>
+    public Guid? HeldByRedemptionId { get; set; }
 }

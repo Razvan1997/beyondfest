@@ -84,4 +84,59 @@ public sealed class TokenLedgerTests
             return await db.SaveChangesAsync();
         }));
     }
+
+    [Fact]
+    public async Task An_object_is_locked_once_and_changes_owner_once()
+    {
+        using var server = new ServerFactory();
+        var admin = server.CreateClientWithToken(await server.AdminTokenAsync());
+        var ownerJoin = await server.JoinAsync();
+        var rivalJoin = await server.JoinAsync();
+        var owner = server.CreateClientWithToken(ownerJoin.Token);
+        var rival = server.CreateClientWithToken(rivalJoin.Token);
+
+        // The sponsor's chest gives a demo voucher.
+        var world = (await admin.GetFromJsonAsync<AdminWorldResponse>("/api/admin/world", ServerFactory.Json))!;
+        var zone = world.Zones.Single(z => z.Key == "sponsor-corner");
+        var middle = new LatLng(zone.Polygon.Average(p => p.Lat), zone.Polygon.Average(p => p.Lng));
+        var placed = await admin.PostAsJsonAsync("/api/admin/spawns", new PlaceSpawnRequest("chest_sponsor", middle));
+        var chest = (await placed.Content.ReadFromJsonAsync<SpawnView>(ServerFactory.Json))!;
+        (await admin.PostAsync("/api/admin/world/publish", null)).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync("/api/claims", new ClaimRequest(chest.Id, new PositionSample(middle.Lat, middle.Lng, 8, false))))
+            .EnsureSuccessStatusCode();
+
+        var voucher = Assert.Single((await owner.GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!.Prizes);
+        Assert.False(voucher.OnHold);
+        Assert.Equal("voucher", voucher.AssetKey);
+        var duel = Guid.NewGuid();
+
+        // Somebody else's object cannot be locked; the owner's can, once, for one thing at a time.
+        Assert.False(await InDatabaseAsync(server, db => Rewards.TryHoldPrizeAsync(db, rivalJoin.Player.Id, voucher.Id, default, duelId: duel)));
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 8).Select(index => InDatabaseAsync(server, db =>
+            Rewards.TryHoldPrizeAsync(db, ownerJoin.Player.Id, voucher.Id, default, duelId: index == 0 ? duel : Guid.NewGuid()))));
+        Assert.Single(attempts, locked => locked);
+        Assert.False(await InDatabaseAsync(server, db =>
+            Rewards.TryHoldPrizeAsync(db, ownerJoin.Player.Id, voucher.Id, default, redemptionId: Guid.NewGuid())));
+        Assert.True(Assert.Single((await owner.GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!.Prizes).OnHold);
+
+        // Released (a draw, a cancel), it is free again.
+        var heldBy = await InDatabaseAsync(server, db => db.PrizeGrants.Select(grant => grant.HeldByDuelId).SingleAsync());
+        Assert.Equal(1, await InDatabaseAsync(server, db => Rewards.ReleasePrizesAsync(db, default, duelId: heldBy)));
+        Assert.True(await InDatabaseAsync(server, db => Rewards.TryHoldPrizeAsync(db, ownerJoin.Player.Id, voucher.Id, default, duelId: duel)));
+
+        // The duel is lost: the object changes owner once, and comes out unlocked. It never counted as tokens.
+        Assert.Equal(1, await InDatabaseAsync(server, db =>
+            Rewards.TransferHeldPrizesAsync(db, duel, ownerJoin.Player.Id, rivalJoin.Player.Id, default)));
+        Assert.Equal(0, await InDatabaseAsync(server, db =>
+            Rewards.TransferHeldPrizesAsync(db, duel, ownerJoin.Player.Id, rivalJoin.Player.Id, default)));
+        Assert.Empty((await owner.GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!.Prizes);
+        var won = (await rival.GetFromJsonAsync<InventoryResponse>("/api/inventory", ServerFactory.Json))!;
+        Assert.False(Assert.Single(won.Prizes).OnHold);
+        Assert.Equal(0, won.Wealth);
+
+        // The database refuses an object locked for a duel and an exchange at the same time.
+        await Assert.ThrowsAnyAsync<Exception>(() => InDatabaseAsync(server, db => db.PrizeGrants.ExecuteUpdateAsync(update => update
+            .SetProperty(grant => grant.HeldByDuelId, Guid.NewGuid())
+            .SetProperty(grant => grant.HeldByRedemptionId, Guid.NewGuid()))));
+    }
 }

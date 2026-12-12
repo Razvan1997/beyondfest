@@ -21,7 +21,7 @@ public enum QuestPlayerState
 }
 
 /// <summary>The prize a quest gives besides tokens, while stock lasts. <c>IsDemo</c>: fictional, labelled as such.</summary>
-public sealed record QuestPrizeView(string Key, string Name, string Sponsor, bool IsDemo);
+public sealed record QuestPrizeView(string Key, string Name, string Sponsor, bool IsDemo, string AssetKey);
 
 /// <summary>
 /// A quest as one participant sees it. <c>Collected</c> is counted by the server from what the
@@ -207,5 +207,5 @@ public static class QuestProgress
     }
 
     public static QuestPrizeView? ToPrizeView(string? prizeKey) =>
-        Catalog.FindPrize(prizeKey) is { } prize ? new QuestPrizeView(prize.Key, prize.Name, prize.Sponsor, prize.IsDemo) : null;
+        Catalog.FindPrize(prizeKey) is { } prize ? new QuestPrizeView(prize.Key, prize.Name, prize.Sponsor, prize.IsDemo, prize.AssetKey) : null;
 }

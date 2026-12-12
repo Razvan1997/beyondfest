@@ -19,7 +19,8 @@ public sealed record CatalogEntryView(
 /// A real-world prize the organizer can put in a chest, with how many were given out of the stock.
 /// <c>IsDemo</c>: fictional, labelled as such in the interface.
 /// </summary>
-public sealed record PrizeView(string Key, string Name, string Sponsor, string PickupZoneName, bool IsDemo, int Stock, int Granted);
+public sealed record PrizeView(
+    string Key, string Name, string Sponsor, string PickupZoneName, bool IsDemo, int Stock, int Granted, string AssetKey);
 
 /// <summary>The limits the server enforces on what a chest may hold.</summary>
 public sealed record ContentRules(int MinChestTokens, int MaxChestTokens);
@@ -290,7 +291,8 @@ public static class AdminWorldEndpoints
                 zoneNames.GetValueOrDefault(prize.PickupZoneKey, prize.PickupZoneKey),
                 prize.IsDemo,
                 stocks.GetValueOrDefault(prize.Key)?.Total ?? 0,
-                stocks.GetValueOrDefault(prize.Key)?.Granted ?? 0))
+                stocks.GetValueOrDefault(prize.Key)?.Granted ?? 0,
+                prize.AssetKey))
             .ToList();
 
         return new AdminWorldResponse(

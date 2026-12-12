@@ -135,8 +135,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             // A claim gives at most one prize; a pick-up code is unique in its festival.
             grant.HasIndex(g => g.ClaimId).IsUnique();
             grant.HasIndex(g => new { g.FestivalId, g.PickupCode }).IsUnique();
-            // A participant holds at most one piece of each prize, so one person cannot empty a sponsor's stock.
-            grant.HasIndex(g => new { g.PlayerId, g.PrizeKey }).IsUnique();
+            // Not unique: a chest or a quest gives a participant one piece of each prize (checked when
+            // granting), but the winner of a duel may end up holding two of the same object.
+            grant.HasIndex(g => new { g.PlayerId, g.PrizeKey });
+            grant.HasIndex(g => g.HeldByDuelId);
+            grant.HasIndex(g => g.HeldByRedemptionId);
+            // An object is in one place at a time: a duel or an exchange, never both.
+            grant.ToTable(table => table.HasCheckConstraint(
+                "CK_PrizeGrants_OneHold", "\"HeldByDuelId\" IS NULL OR \"HeldByRedemptionId\" IS NULL"));
             grant.HasIndex(g => new { g.QuestId, g.PlayerId }).IsUnique();
             grant.HasOne<Quest>().WithMany().HasForeignKey(g => g.QuestId).OnDelete(DeleteBehavior.Restrict);
             grant.HasOne<Festival>().WithMany().HasForeignKey(g => g.FestivalId).OnDelete(DeleteBehavior.Restrict);

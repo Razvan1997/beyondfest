@@ -26,11 +26,22 @@ public sealed record OwnedItemView(
     Guid Id, string ItemKey, string Name, int Value, string AssetKey, DateTime AcquiredUtc, TokenSource Source);
 
 /// <summary>
-/// One real-world prize won (a voucher, an object). It is not counted in tokens; it is picked up
-/// once, at the named zone. <c>IsDemo</c>: a fictional prize, labelled as such in the interface.
+/// One real-world prize a player holds (a voucher, an object). It is not counted in tokens; it is
+/// picked up once, at the named zone. <c>IsDemo</c>: a fictional prize, labelled as such in the
+/// interface. <c>OnHold</c>: staked in a duel that is not settled or waiting in an exchange at the
+/// stand, so it cannot be used for anything else right now.
 /// </summary>
 public sealed record OwnedPrizeView(
-    Guid Id, string PrizeKey, string Name, string Sponsor, string PickupZoneName, bool IsDemo, DateTime GrantedUtc, bool PickedUp);
+    Guid Id,
+    string PrizeKey,
+    string Name,
+    string Sponsor,
+    string PickupZoneName,
+    bool IsDemo,
+    DateTime GrantedUtc,
+    bool PickedUp,
+    string AssetKey,
+    bool OnHold);
 
 /// <summary>
 /// Everything a player owns. <c>Wealth</c> is the number of tokens: the sum of the item values,
@@ -191,6 +202,8 @@ public static class InventoryEndpoints
                 zoneNames.GetValueOrDefault(prize.PickupZoneKey, prize.PickupZoneKey),
                 prize.IsDemo,
                 grant.GrantedUtc,
-                grant.PickedUpUtc is not null)
+                grant.PickedUpUtc is not null,
+                prize.AssetKey,
+                grant.HeldByDuelId is not null || grant.HeldByRedemptionId is not null)
             : null;
 }
