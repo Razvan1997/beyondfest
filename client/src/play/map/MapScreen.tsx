@@ -18,7 +18,7 @@ type MapScreenProps = {
   onSelect: (spawnId: string | null) => void
   /** The map itself was tapped (not a resource). The selection is dropped before this is called. */
   onMapClick?: (position: LatLng) => void
-  /** What can be done with the selected resource; shown inside its card. */
+  /** Shown inside the selected resource's card. The map only shows: nothing is opened or taken from it. */
   actions?: ReactNode
   /** When given, the screen shows a "back to the camera" button that calls it. */
   onClose?: () => void
@@ -30,7 +30,8 @@ type MapScreenProps = {
 
 /**
  * The festival as a map that fills the screen: everything published stands on it as the object
- * it is, a tap selects, and a sheet at the bottom lists what is there. It owns no data: the
+ * it is, a tap selects, and a sheet at the bottom lists what is there. The map is for looking:
+ * chests, tokens and characters are opened, taken and talked to only in the camera. It owns no data: the
  * world, the position and the selection come from whoever shows it.
  */
 export default function MapScreen({ world, me, selectedId, onSelect, onMapClick, actions, onClose, top, floating }: MapScreenProps) {
@@ -99,7 +100,12 @@ export default function MapScreen({ world, me, selectedId, onSelect, onMapClick,
                 Camera
               </button>
             )}
-            {top && <div className="pointer-events-auto min-w-0 flex-1">{top}</div>}
+            {top && (
+              // One row that scrolls sideways under the thumb: on a narrow phone the chips do not all fit.
+              <div className="pointer-events-auto -my-2 -mr-3 min-w-0 flex-1 touch-pan-x overflow-x-auto overscroll-x-contain py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex w-max items-center pr-3">{top}</div>
+              </div>
+            )}
           </div>
         )}
 

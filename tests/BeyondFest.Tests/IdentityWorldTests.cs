@@ -35,8 +35,11 @@ public sealed class IdentityWorldTests(ServerFactory factory) : IClassFixture<Se
         Assert.Equal(session.Player.Id, me!.Id);
         Assert.InRange(session.ExpiresUtc, DateTime.UtcNow.AddDays(2), DateTime.UtcNow.AddDays(8));
         Assert.Equal("BeyondFest Demo", world!.Festival.Name);
+        // The venue of the contest (the Romexpo grounds), until the organizer moves the site.
+        Assert.Equal(new LatLng(44.4774401, 26.0657972), world.Festival.Center);
+        Assert.Equal("Zona Partenerilor", world.Zones.Single(zone => zone.Key == "sponsor-corner").Name);
         Assert.Equal(
-            ["main-stage", "discovery-stage", "chill-zone", "sponsor-corner", "prize-point", "backstage"],
+            ["main-stage", "discovery-stage", "chill-zone", "sponsor-corner", "prize-point", "central-alley", "backstage"],
             world.Zones.Select(zone => zone.Key));
         Assert.InRange(world.ServerUtc, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
     }
@@ -204,7 +207,7 @@ public sealed class IdentityWorldTests(ServerFactory factory) : IClassFixture<Se
 
         var client = factory.CreateClientWithToken(await factory.AdminTokenAsync());
         var world = await client.GetFromJsonAsync<WorldResponse>("/api/admin/world", ServerFactory.Json);
-        Assert.Equal(6, world!.Zones.Count);
+        Assert.Equal(7, world!.Zones.Count);
     }
 
     [Fact]
@@ -245,7 +248,12 @@ public sealed class IdentityWorldTests(ServerFactory factory) : IClassFixture<Se
         Assert.True(Geo.IsPlacementAllowed(Middle(Polygon("discovery-stage")), shapes));
         Assert.True(Geo.IsPlacementAllowed(Middle(Polygon("prize-point")), shapes));
         Assert.False(Geo.IsPlacementAllowed(Middle(Polygon("backstage")), shapes));
-        // The centre of the site is a corridor between zones: inside the perimeter, in no zone.
-        Assert.False(Geo.IsPlacementAllowed(world.Festival.Center, shapes));
+        // The centre lies in the central alley, so the organizer can put a resource down where they stand.
+        Assert.True(Geo.IsInside(world.Festival.Center, Polygon("central-alley")));
+        Assert.True(Geo.IsPlacementAllowed(world.Festival.Center, shapes));
+        // The strip along the fence is inside the perimeter and in no zone.
+        var byTheFence = Geo.Offset(world.Festival.Center, 100, 0);
+        Assert.True(Geo.IsInside(byTheFence, world.Festival.Perimeter));
+        Assert.False(Geo.IsPlacementAllowed(byTheFence, shapes));
     }
 }

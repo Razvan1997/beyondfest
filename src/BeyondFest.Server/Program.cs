@@ -89,6 +89,7 @@ app.MapGet("/health", () => new HealthResponse("ok", version, DateTime.UtcNow))
 app.MapIdentity();
 app.MapWorld();
 app.MapAdminWorld();
+app.MapAdminFestival();
 app.MapClaims();
 app.MapInventory();
 app.MapQuests();

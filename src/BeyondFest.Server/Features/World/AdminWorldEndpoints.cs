@@ -251,7 +251,7 @@ public static class AdminWorldEndpoints
         return TypedResults.Ok(await SnapshotAsync(festival, db, time, cancellation));
     }
 
-    private static async Task<AdminWorldResponse> SnapshotAsync(
+    internal static async Task<AdminWorldResponse> SnapshotAsync(
         Festival festival, AppDbContext db, TimeProvider time, CancellationToken cancellation)
     {
         var spawns = await db.Spawns.AsNoTracking()
