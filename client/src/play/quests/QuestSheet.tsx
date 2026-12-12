@@ -139,7 +139,7 @@ function QuestRow({ quest, next, now, onGo }: { quest: Quest; next: string | nul
           <div className="min-w-0 flex-1">
             <QuestProgress collected={quest.collected} targetCount={quest.targetCount} />
           </div>
-          <QuestPips collected={quest.collected} targetCount={quest.targetCount} />
+          {quest.objectiveKind === 'Collect' && <QuestPips collected={quest.collected} targetCount={quest.targetCount} />}
         </div>
       ) : (
         <QuestReward mode="promised" quest={quest} />

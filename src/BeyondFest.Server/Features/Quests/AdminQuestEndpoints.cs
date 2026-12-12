@@ -21,7 +21,12 @@ public sealed record QuestRules(
     int MaxDialogueLength,
     int MaxDwellMinutes,
     int MaxWinners,
-    int MaxQuestCost);
+    int MaxQuestCost,
+    int MinSteps,
+    int MaxSteps,
+    int MinStreak,
+    int MaxStreak,
+    int DefaultWinners);
 
 /// <summary>
 /// A quest proposal as the organizer sees it: the content, the names behind its keys and the
@@ -425,7 +430,12 @@ public static class AdminQuestEndpoints
                 OrganizerDrafts.MaxDialogueLength,
                 QuestDraftValidator.MaxDwellMinutes,
                 QuestDraftValidator.MaxWinners,
-                QuestDraftValidator.MaxQuestCost),
+                QuestDraftValidator.MaxQuestCost,
+                QuestDraftValidator.MinSteps,
+                QuestDraftValidator.MaxSteps,
+                QuestDraftValidator.MinStreak,
+                QuestDraftValidator.MaxStreak,
+                DraftReward.DefaultWinners),
             now);
     }
 

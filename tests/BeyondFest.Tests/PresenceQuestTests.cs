@@ -350,6 +350,26 @@ public sealed class PresenceQuestTests(ServerFactory factory) : IClassFixture<Se
             "Seara la Main Stage", "npc_explorer", "Fii la Main Stage.", null, 30, "main-stage",
             0, 0, 15, Kind: ObjectiveKind.Attend, StartsUtc: starts));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, halfWindow.StatusCode);
+
+        // Raw JSON, as a browser would send it: a moment without "Z" is refused, one with an offset is understood.
+        static string Body(string starts, string ends) =>
+            $$"""
+            {"title":"Seara la Main Stage","npcKey":"npc_explorer","npcDialogue":"Fii la Main Stage.","resourceKey":null,"count":30,
+             "zoneKey":"main-stage","startsInMinutes":0,"durationMinutes":0,"rewardTokens":15,"kind":"Attend",
+             "startsUtc":"{{starts}}","endsUtc":"{{ends}}","maxWinners":5}
+            """;
+        Task<HttpResponseMessage> PostAsync(string json) =>
+            stage.Admin.PostAsync("/api/admin/quest-drafts/manual", new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        var noZone = await PostAsync(Body(starts.ToString("yyyy-MM-ddTHH:mm:ss"), ends.ToString("yyyy-MM-ddTHH:mm:ss")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noZone.StatusCode);
+        Assert.Contains("UTC, cu Z", (await ReadAsync<ApiError>(noZone)).Message);
+
+        var offset = await PostAsync(Body(starts.AddHours(2).ToString("yyyy-MM-ddTHH:mm:ss") + "+02:00", ends.AddHours(2).ToString("yyyy-MM-ddTHH:mm:ss") + "+02:00"));
+        Assert.Equal(HttpStatusCode.OK, offset.StatusCode);
+        var fromOffset = await ReadAsync<QuestDraftView>(offset);
+        Assert.Equal(starts, fromOffset.Content.Window.StartsUtc);
+        Assert.Equal(ends, fromOffset.Content.Window.EndsUtc);
     }
 
     [Fact]

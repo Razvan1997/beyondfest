@@ -4,12 +4,17 @@ import { apiPost, ApiRequestError } from '@/api/client'
 import { distanceMeters, type PlayerLocation } from '@/play/position'
 import { withSession } from '@/shared/session'
 import type { PlayerPosition } from '@/shared/world'
+import { inventoryKey, leaderboardKey } from '@/play/game'
 import { questsKey, useQuests, type Quest } from './quests'
 
-/** A sample about every 3 s, or sooner once the participant has moved 5 m, but never more than one a second. */
-const EVERY_MS = 3_000
-const MOVED_METERS = 5
-const MIN_GAP_MS = 1_000
+/**
+ * A sample every 10 s, or sooner once the participant has moved 10 m, never two within 3 s. The
+ * server forgets a stay after 90 s without a sample and counts no step across a gap over 30 s.
+ */
+const EVERY_MS = 10_000
+const MOVED_METERS = 10
+const MIN_GAP_MS = 3_000
+const TICK_MS = 1_000
 const refusalKey = ['quests', 'position-refusal'] as const
 
 /** A quest whose progress the server counts from the positions the phone sends. */
@@ -63,8 +68,17 @@ export function useQuestPositionReporter(location: PlayerLocation): void {
             token,
           ),
         )
+        const before = queryClient.getQueryData<{ quests: Quest[] }>(questsKey)?.quests ?? []
+        const finished = answer.quests.some(
+          (quest) => quest.state === 'Completed' && before.find((old) => old.id === quest.id)?.state !== 'Completed',
+        )
         queryClient.setQueryData(questsKey, answer)
         queryClient.setQueryData(refusalKey, null)
+        if (finished) {
+          // The reward is in: the pockets and the leaderboard change with it.
+          void queryClient.invalidateQueries({ queryKey: inventoryKey })
+          void queryClient.invalidateQueries({ queryKey: leaderboardKey })
+        }
       } catch (error) {
         // A refused sample is said on the quest; a lost connection is simply tried again on the next tick.
         if (error instanceof ApiRequestError && error.status === 422) {
@@ -75,7 +89,7 @@ export function useQuestPositionReporter(location: PlayerLocation): void {
       }
     }
 
-    const timer = window.setInterval(() => void tick(), MIN_GAP_MS)
+    const timer = window.setInterval(() => void tick(), TICK_MS)
     void tick()
     return () => window.clearInterval(timer)
   }, [needed, queryClient])

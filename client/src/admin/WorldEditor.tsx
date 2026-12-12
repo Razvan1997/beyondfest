@@ -39,6 +39,7 @@ import {
   type ResourceKind,
   type SpawnStatus,
 } from '@/shared/world'
+import { NpcMission } from './gamemaster/NpcMissionSheet'
 
 // The participant's map, the very same component: the organizer sees the festival as the public does.
 // The map library is heavy, so it loads when the map is shown.
@@ -1392,6 +1393,7 @@ function SelectedSpawn({
           </>
         )}
       </dl>
+      {spawn.kind === 'Npc' && <NpcMission spawn={spawn} />}
       {spawn.status === 'Draft' && <p className="text-sm text-muted-foreground">Participanții nu văd ciorna până nu apeși „Publică”.</p>}
       {spawn.status === 'Disabled' && <p className="text-sm text-muted-foreground">Scos de pe hartă. Participanții nu îl mai văd.</p>}
       {spawn.status !== 'Disabled' && (
