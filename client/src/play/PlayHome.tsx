@@ -37,6 +37,18 @@ export default function PlayHome() {
  * draw them. Everything that counts (what a chest gives, who is close enough, how many tokens
  * somebody has) comes from the server.
  */
+/**
+ * The demo's safety switch: "?fara-ar" in the address turns the AR distance rule off for this tab
+ * (the GPS radius decides, as on a phone without AR) and "?cu-ar" turns it back on. Remembered for
+ * the tab, because the app drops the address's query once it has joined.
+ */
+function arSwitchedOff(): boolean {
+  const query = new URLSearchParams(window.location.search)
+  if (query.has('fara-ar')) sessionStorage.setItem('bf-fara-ar', '1')
+  if (query.has('cu-ar')) sessionStorage.removeItem('bf-fara-ar')
+  return sessionStorage.getItem('bf-fara-ar') === '1'
+}
+
 function Festival() {
   const queryClient = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: () => withSession('player', (token) => apiGet('/api/me', token)) })
@@ -140,8 +152,9 @@ function Festival() {
           }
           festival={world.data.festival}
           // The owner's rule: objects are opened and characters talked to in AR, from 1-2 m, where the
-          // phone has AR. Without it the GPS radius decides and the screen says so.
-          floorMode
+          // phone has AR. Without it the GPS radius decides and the screen says so. "?fara-ar" in the
+          // address turns the rule off on this phone (a safety switch for the live demo).
+          floorMode={!arSwitchedOff()}
           live={live}
           location={location}
           me={me.data}
