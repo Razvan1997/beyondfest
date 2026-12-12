@@ -16,6 +16,7 @@ import {
 import { BlobShadow } from './BlobShadow'
 import { box, chamferBox, MAX_FRAME_SECONDS, mergeParts } from './geometry'
 import { MATERIALS } from './palette'
+import type { RewardItemKind } from './rewardItemKinds'
 
 /**
  * The things that come out of a chest and are not wealth: the prizes of the festival (docs/analiza/10).
@@ -27,8 +28,7 @@ import { MATERIALS } from './palette'
  * bent straw. The body that carries the outline is light or violet, so it reads on a dark screen; the dark
  * parts are rims and trims, so it also reads on a light one. One lime detail each.
  */
-export const REWARD_ITEM_KINDS = ['voucher', 'tshirt', 'cap', 'wristband', 'drink'] as const
-export type RewardItemKind = (typeof REWARD_ITEM_KINDS)[number]
+export type { RewardItemKind } from './rewardItemKinds'
 
 export interface RewardItemProps {
   kind: RewardItemKind
@@ -198,7 +198,7 @@ function buildTshirt(): Look {
 
   const trim = surface + 0.003
   // The collar: a band along the neckline, a little into the opening so it covers the padded edge.
-  const collarHalf: Point[] = [[0.014, 0.1415], [0.032, 0.153], [0.046, 0.171], [0.049, 0.176], [0.031, 0.183], [0.0225, 0.165], [0.0094, 0.157]]
+  const collarHalf: Point[] = [[0.014, 0.1415], [0.032, 0.153], [0.048, 0.171], [0.053, 0.178], [0.03, 0.187], [0.0225, 0.165], [0.0094, 0.157]]
   const collar = plate([[0, 0.139], ...collarHalf, [0, 0.155], ...mirror(collarHalf)], -trim, trim)
 
   // The cuffs: a band across the end of each sleeve, a little past it on three sides.
@@ -237,7 +237,8 @@ function buildTshirt(): Look {
 
 // ---------------------------------------------------------------------------------------------------------
 // cap: the cap of the avatar (avatar/avatarParts.ts), as an object of its own: graphite crown, lime peak
-// and button. It has a dark band around its base, which also closes it from below.
+// and button. The light band around its base closes it from below and draws its outline where the crown
+// has nothing light behind it (in front of the dark inside of a chest lid, on a dark screen).
 // ---------------------------------------------------------------------------------------------------------
 
 function buildCap(): Look {
@@ -245,7 +246,7 @@ function buildCap(): Look {
   const height = 0.09
   const radiusZ = 0.09
   const crown = new SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(radiusX, height, radiusZ)
-  const band = new CylinderGeometry(1, 1, 0.012, 12).scale(radiusX + 0.003, 1, radiusZ + 0.003).translate(0, 0.004, 0)
+  const band = new CylinderGeometry(1, 1, 0.014, 12).scale(radiusX + 0.004, 1, radiusZ + 0.004).translate(0, 0.005, 0)
   // The peak: a flat oval, half of it inside the crown, dipping to the front.
   const peak = new CylinderGeometry(1, 1, 0.011, 12).scale(0.07, 1, 0.06).rotateX(0.16).translate(0, 0.012, 0.094)
   const button = new CylinderGeometry(0.012, 0.016, 0.009, 6).translate(0, height + 0.002, 0)
@@ -254,7 +255,7 @@ function buildCap(): Look {
     pieces: finish(
       [
         [[crown], MATERIALS.graphiteLight],
-        [[band], MATERIALS.graphiteDark],
+        [[band], MATERIALS.warmWhite],
         [[peak, button], MATERIALS.lime],
       ],
       // Tipped forward: from a standing player's angle the top and the peak both show.
@@ -314,7 +315,7 @@ function buildWristband(): Look {
   const diamonds: BufferGeometry[] = []
   for (let index = 2; index < sides; index += 2) {
     diamonds.push(
-      box(0.016, 0.016, 0.004)
+      box(0.022, 0.022, 0.004)
         .rotateZ(Math.PI / 4)
         .translate(0, height / 2, face + 0.0005)
         .rotateY((index * Math.PI * 2) / sides)
@@ -325,15 +326,20 @@ function buildWristband(): Look {
   const front = face * oval
   const clasp = chamferBox(0.04, height + 0.016, 0.024, 0.006).translate(0, height / 2, front + 0.004)
 
-  // The two loose ends of the band: they leave the clasp, part from each other and droop.
-  const loose = (geometry: BufferGeometry, side: number): BufferGeometry =>
+  // The two loose ends of the band: they leave the clasp, swing to the same side and droop, one lower than
+  // the other. Each is given as [droop, swing], in radians.
+  const ends = [
+    [0.4, -0.75],
+    [0.8, -0.2],
+  ] as const
+  const loose = (geometry: BufferGeometry, [droop, swing]: readonly [number, number]): BufferGeometry =>
     geometry
       .translate(0, 0, 0.026)
-      .rotateX(0.45)
-      .rotateY(side * 0.5)
-      .translate(side * 0.006, height / 2, front + 0.01)
-  const looseCores = [-1, 1].map((side) => loose(box(0.004, 0.042, 0.052), side))
-  const looseCloth = [-1, 1].map((side) => loose(box(0.009, 0.026, 0.044), side))
+      .rotateX(droop)
+      .rotateY(swing)
+      .translate(0, height / 2, front + 0.01)
+  const looseCores = ends.map((end) => loose(box(0.004, 0.042, 0.052), end))
+  const looseCloth = ends.map((end) => loose(box(0.009, 0.026, 0.044), end))
 
   return {
     pieces: finish(
@@ -343,8 +349,8 @@ function buildWristband(): Look {
         [diamonds, MATERIALS.violet],
         [[clasp], MATERIALS.lime],
       ],
-      // Tilted towards the front, so the loop shows as a loop and not as a bar.
-      (geometry) => geometry.rotateX(0.4),
+      // Tilted a little towards the front: the loop opens up, and the woven face still shows.
+      (geometry) => geometry.rotateX(0.12).scale(1.1, 1.1, 1.1),
     ),
     shadowRadius: 0.16,
     restTurn: 0.35,
@@ -397,9 +403,10 @@ function buildDrink(): Look {
         [[lidRim], MATERIALS.graphite],
         [[straw, tip], MATERIALS.lime],
       ],
-      (geometry) => geometry.rotateZ(-0.12),
+      // Leaning a little, and a fifth larger than it was drawn: next to the others it looked small.
+      (geometry) => geometry.rotateZ(-0.12).scale(1.2, 1.2, 1.2),
     ),
-    shadowRadius: 0.12,
+    shadowRadius: 0.13,
     restTurn: 0.25,
   }
 }

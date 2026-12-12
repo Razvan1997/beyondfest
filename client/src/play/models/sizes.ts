@@ -23,13 +23,19 @@ export const TOKEN_SIZE: AssetSize = { width: 0.14, height: 0.29, depth: 0.14 }
 
 /**
  * The prizes that come out of a chest (RewardItem.tsx). Like the coin bundle they float 0.12 above the floor,
- * bob by 0.03 and turn; width and depth are the box in the rest pose, the height is the top of the bob.
+ * bob by 0.03 and turn. Width and depth are the circle the piece sweeps as it turns (twice its reach from
+ * its axis, measured on the reward-items sheet); the height is its top at the top of the bob.
  */
-export const VOUCHER_SIZE: AssetSize = { width: 0.27, height: 0.33, depth: 0.1 }
-export const TSHIRT_SIZE: AssetSize = { width: 0.27, height: 0.34, depth: 0.1 }
-export const CAP_SIZE: AssetSize = { width: 0.2, height: 0.27, depth: 0.2 }
-export const WRISTBAND_SIZE: AssetSize = { width: 0.2, height: 0.27, depth: 0.22 }
-export const DRINK_SIZE: AssetSize = { width: 0.13, height: 0.36, depth: 0.12 }
+/** A ticket, 0.26 x 0.15, leaning back. */
+export const VOUCHER_SIZE: AssetSize = { width: 0.27, height: 0.33, depth: 0.27 }
+/** A tee laid flat, 0.27 wide across the sleeves and 0.19 high, leaning back. */
+export const TSHIRT_SIZE: AssetSize = { width: 0.27, height: 0.34, depth: 0.27 }
+/** A cap, 0.17 wide and 0.24 long with its peak, 0.12 high. */
+export const CAP_SIZE: AssetSize = { width: 0.25, height: 0.27, depth: 0.25 }
+/** A cloth wristband, a loop 0.18 across and 0.07 wide, with its clasp and two loose ends. */
+export const WRISTBAND_SIZE: AssetSize = { width: 0.22, height: 0.26, depth: 0.22 }
+/** A cup with a lid and a straw, 0.12 across and 0.25 high. */
+export const DRINK_SIZE: AssetSize = { width: 0.14, height: 0.4, depth: 0.14 }
 
 /** The NPC while idle, headphones included. `wave` reaches 1.35 wide, `cheer` jumps about 0.25 high. */
 export const NPC_SIZE: AssetSize = { width: 0.95, height: 1.36, depth: 0.8 }

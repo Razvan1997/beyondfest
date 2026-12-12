@@ -4,6 +4,7 @@ import AvatarSheetPage from './AvatarSheetPage'
 import MarkerRenderPage from './MarkerRenderPage'
 import ModelPreviewPage from './ModelPreviewPage'
 import PortraitSheetPage from './PortraitSheetPage'
+import RewardSheetPage from './RewardSheetPage'
 
 // Stand-alone entry of the model contact sheets, served only by `tools/models/preview-server.mjs`
 // (a second dev server, port 5199). The app itself reaches the same page through a dev-only route.
@@ -19,6 +20,9 @@ const page = query.has('marker') ? (
   <PortraitSheetPage />
 ) : (query.get('key') ?? '').startsWith('avatar') ? (
   <AvatarSheetPage />
+) : query.get('key') === 'reward-items' ? (
+  // The prizes (RewardItem.tsx), each as the reward of an open chest, with the room around it measured.
+  <RewardSheetPage />
 ) : (
   <ModelPreviewPage />
 )

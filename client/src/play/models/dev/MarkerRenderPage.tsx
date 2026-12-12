@@ -65,11 +65,12 @@ const MARKERS: Record<string, MarkerSpec> = {
   prize_stand: { assetKey: 'prize_stand', age: 0.5, props: { animate: false }, shadowShare: 0.5 },
   announcement: { assetKey: 'announcement', age: 0.5, props: { animate: false }, shadowShare: 0.45 },
   // The prizes (RewardItem.tsx): icons for the inventory and the stakes of a duel, not map markers. In their
-  // rest pose, without a shadow, filling the frame. The cap is turned so its peak points to the side.
+  // rest pose, without a shadow, filling the frame. The cap is turned so its peak points to the side; the
+  // wristband so its clasp and loose ends sit on the left and the woven face shows in front.
   voucher: { assetKey: 'voucher', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
   tshirt: { assetKey: 'tshirt', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
   cap: { assetKey: 'cap', age: 0, props: { animate: false }, shadowShare: 0, turn: [0, 0.6], fill: 0.92 },
-  wristband: { assetKey: 'wristband', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
+  wristband: { assetKey: 'wristband', age: 0, props: { animate: false }, shadowShare: 0, turn: [0, -0.5], fill: 0.92 },
   drink: { assetKey: 'drink', age: 0, props: { animate: false }, shadowShare: 0, fill: 0.92 },
 }
 

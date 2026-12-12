@@ -45,6 +45,11 @@
  *      coin_bundle     0.21 x 0.29 x 0.15   floating 0.12 above the floor, bobbing by 0.03. A stack of festival
  *                                           tokens (the key is the catalog's): gold, graphite faces, a lime star
  *      token           0.14 x 0.29 x 0.14   one token on its edge, turning; same hover and bob
+ *      voucher         0.27 x 0.33 x 0.27   the prizes (RewardItem.tsx, kind 'collectible'): same hover, bob and
+ *      tshirt          0.27 x 0.34 x 0.27   turn as the coin bundle; width and depth are the circle they sweep.
+ *      cap             0.25 x 0.27 x 0.25   No gold on them (a prize has no value in G). A notched ticket, a
+ *      wristband       0.22 x 0.26 x 0.22   violet tee, a graphite cap with a lime peak, a cloth band with a
+ *      drink           0.14 x 0.40 x 0.14   clasp, a cup with a straw. Icons: /models/markers/<key>.png
  *      npc_dj          0.95 x 1.36 x 0.80   idle, headphones included; loads /models/npc_dj.glb (183 KB),
  *                                           call preloadNpc() early to avoid the wait
  *      stage           1.30 x 0.96 x 0.70   landmark (kind 'landmark'): a model of a festival stage, not at scale
