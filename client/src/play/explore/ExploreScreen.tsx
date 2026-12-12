@@ -174,9 +174,11 @@ export default function ExploreScreen({
   if (sign !== shownSign) setShownSign(sign)
 
   // The light beams of the walk: the target, bright, and at most two other things close by, faint.
+  // None below the GPS accuracy: that close the bearing is noise and the beam would swing about; the
+  // header says "Ești aproape" instead.
   const accuracy = position?.accuracyMeters ?? 0
   const beamTargets: BeamTarget[] =
-    !spawn || !position || inReach
+    !spawn || !position || inReach || almostThere
       ? []
       : [
           { spawn, bearing: bearingDegrees(position, spawn.position), distance: distanceMeters(position, spawn.position), main: true },
@@ -185,7 +187,7 @@ export default function ExploreScreen({
             .slice(0, 2)
             .map((entry) => ({ spawn: entry.spawn, bearing: bearingDegrees(position, entry.spawn.position), distance: entry.distance ?? 0, main: false })),
         ]
-  // Below the GPS accuracy there is no arrow (the way is unknown that close), but the beam stays when ahead.
+  // Whether the target's beam counts as ahead: the same answer as the turn arrows, so they never both show.
   const beamTurn = beamTargets.length > 0 && compass.heading !== null ? turnDegrees(beamTargets[0].bearing, compass.heading) : null
   const mainInView = beamTurn !== null && (sign ? sign === 'ahead' : Math.abs(beamTurn) <= 30)
   const cue = useApproachCues(spawn?.id ?? null, position ? distance : null, accuracy, inReach)
@@ -465,9 +467,8 @@ export default function ExploreScreen({
         />
       )}
 
-      {beamTargets.length > 0 && !floorActive && (
-        <LightBeams aspect={aspect} heading={compass.heading} mainInView={mainInView} roughlyHere={almostThere} targets={beamTargets} />
-      )}
+      {/* Mounted for the whole camera screen, so flips in and out of reach only add or drop a beam. */}
+      {!floorActive && <LightBeams aspect={aspect} heading={compass.heading} mainInView={mainInView} targets={beamTargets} />}
 
       {/* Ahead, the beam shows the way; otherwise a big arrow on the side to turn to. */}
       {spawn && !inReach && turn !== null && sign !== null && sign !== 'ahead' && distance !== null && (
@@ -726,7 +727,7 @@ function TargetHeader({ spawn, distance, inReach, roughlyHere, cue, where, onNex
               {roughlyHere ? 'Ești aproape' : bigDistance(distance)}
             </span>
             <span aria-live="polite" className="text-xs font-bold">
-              {cue && (
+              {cue && !roughlyHere && (
                 <span className={`rounded-full px-2 py-0.5 ${cue === 'closer' ? 'bg-primary/15 text-primary' : 'bg-amber-300/15 text-amber-300'}`}>
                   {cue === 'closer' ? 'mai aproape' : 'mai departe'}
                 </span>

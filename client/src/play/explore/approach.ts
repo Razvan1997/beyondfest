@@ -8,11 +8,14 @@ import { useEffect, useRef, useState } from 'react'
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180
 
-/** The distance for the big number: 1 m steps up close, 5 m steps further out, then km. */
+/**
+ * The distance for the big number: 1 m steps up close, 5 m steps further out, then km. Always with
+ * "~": it comes from GPS, good to a few metres at best.
+ */
 export function bigDistance(meters: number): string {
-  if (meters >= 1000) return `${(meters / 1000).toLocaleString('ro-RO', { maximumFractionDigits: 1 })} km`
+  if (meters >= 1000) return `~${(meters / 1000).toLocaleString('ro-RO', { maximumFractionDigits: 1 })} km`
   const step = meters < 100 ? 1 : 5
-  return `${Math.max(1, Math.round(meters / step) * step)} m`
+  return `~${Math.max(1, Math.round(meters / step) * step)} m`
 }
 
 /** A change of at least this many metres since the last cue earns a new "mai aproape / mai departe". */
@@ -20,10 +23,15 @@ export const CUE_STEP_METERS = 5
 
 export type Cue = 'closer' | 'farther'
 
-/** The cue for walking from `anchor` to `distance`, or null while the change is still small. */
-export function nextCue(anchor: number, distance: number): Cue | null {
-  if (distance <= anchor - CUE_STEP_METERS) return 'closer'
-  if (distance >= anchor + CUE_STEP_METERS) return 'farther'
+/** The step a cue needs: 5 m, or half the GPS accuracy when that is coarser, so jitter alone says nothing. */
+export function cueStep(accuracy: number): number {
+  return Math.max(CUE_STEP_METERS, accuracy / 2)
+}
+
+/** The cue for walking from `anchor` to `distance`, or null while the change is still under `step`. */
+export function nextCue(anchor: number, distance: number, step: number = CUE_STEP_METERS): Cue | null {
+  if (distance <= anchor - step) return 'closer'
+  if (distance >= anchor + step) return 'farther'
   return null
 }
 
@@ -57,13 +65,23 @@ export function beamWidth(distance: number): number {
 const EYE_HEIGHT_METERS = 1.4
 
 /**
+ * How high the back camera looks, on the scale of `beta` held in portrait: 90 = at the horizon,
+ * less = down, more = up. Unlike raw `beta` it stays right in landscape (beta near 0, gamma near 90)
+ * and steady near upright.
+ */
+export function cameraElevation(beta: number, gamma: number): number {
+  const sine = -Math.cos(toRadians(beta)) * Math.cos(toRadians(gamma))
+  return 90 + (Math.asin(Math.max(-1, Math.min(1, sine))) * 180) / Math.PI
+}
+
+/**
  * Where down the screen (0 = top, 1 = bottom) the ground under a target shows: the horizon line from
- * the phone's pitch (`beta`: 90 = held upright, more = tilted to look up), then a little below it,
- * as much as a point on the ground that far away sits below eye level. Kept off the very top and off
+ * the camera's elevation (see `cameraElevation`; null counts as level), then a little below it, as
+ * much as a point on the ground that far away sits below eye level. Kept off the very top and off
  * the panel at the bottom.
  */
-export function groundY(beta: number | null, distance: number, halfVerticalDegrees: number): number {
-  const lookUp = (beta ?? 90) - 90
+export function groundY(elevation: number | null, distance: number, halfVerticalDegrees: number): number {
+  const lookUp = (elevation ?? 90) - 90
   const belowEye = (Math.atan(EYE_HEIGHT_METERS / Math.max(1, distance)) * 180) / Math.PI
   const angle = Math.max(-80, Math.min(80, belowEye + lookUp))
   const y = 0.5 + (0.5 * Math.tan(toRadians(angle))) / Math.tan(toRadians(halfVerticalDegrees))
@@ -72,31 +90,52 @@ export function groundY(beta: number | null, distance: number, halfVerticalDegre
 
 /** How long a "mai aproape / mai departe" cue stays on screen. */
 const CUE_SHOW_MS = 2800
+/** The "in reach" buzz comes at most this often: GPS jitter at the edge of the radius flips in and out. */
+export const REACH_BUZZ_GAP_MS = 15_000
+
+/** Whether coming in reach at `now` earns a buzz, given when the last one was (null: never). */
+export function reachBuzzDue(lastAt: number | null, now: number): boolean {
+  return lastAt === null || now - lastAt > REACH_BUZZ_GAP_MS
+}
 
 /**
  * The cues of the walk towards one target. The cue says "closer" or "farther" once the distance has
- * changed by 5 m; the phone buzzes at 20, 10 and 5 m (not below the GPS accuracy) and when the
- * target comes in reach. Starting over when the target changes.
+ * changed by 5 m (more when GPS is coarse); the phone buzzes at 20, 10 and 5 m (not below the GPS
+ * accuracy) and when the target comes in reach (at most every 15 s). Starting over when the target
+ * changes.
  */
 export function useApproachCues(targetId: string | null, distance: number | null, accuracy: number, inReach: boolean): Cue | null {
   // The sequence number restarts the fade when the same cue comes again.
   const [shown, setShown] = useState<{ cue: Cue; seq: number } | null>(null)
-  const walk = useRef<{ id: string | null; anchor: number | null; buzzed: number[]; inReach: boolean }>({
+  const walk = useRef<{ id: string | null; anchor: number | null; buzzed: number[]; inReach: boolean; reachBuzzAt: number | null }>({
     id: null,
     anchor: null,
     buzzed: [],
     inReach: false,
+    reachBuzzAt: null,
   })
 
   useEffect(() => {
     const now = walk.current
     if (now.id !== targetId) {
       // A new target: no cue and no buzz for the jump in distance that comes with switching.
-      walk.current = { id: targetId, anchor: distance, buzzed: distance === null ? [] : crossedBuzzes([], distance, accuracy).done, inReach }
+      walk.current = {
+        id: targetId,
+        anchor: distance,
+        buzzed: distance === null ? [] : crossedBuzzes([], distance, accuracy).done,
+        inReach,
+        reachBuzzAt: now.reachBuzzAt,
+      }
       setShown(null)
       return
     }
-    if (inReach && !now.inReach) navigator.vibrate?.([40, 50, 40])
+    if (inReach && !now.inReach) {
+      const at = Date.now()
+      if (reachBuzzDue(now.reachBuzzAt, at)) {
+        now.reachBuzzAt = at
+        navigator.vibrate?.([40, 50, 40])
+      }
+    }
     now.inReach = inReach
     if (distance === null || inReach) return
     const crossed = crossedBuzzes(now.buzzed, distance, accuracy)
@@ -106,7 +145,7 @@ export function useApproachCues(targetId: string | null, distance: number | null
       now.anchor = distance
       return
     }
-    const next = nextCue(now.anchor, distance)
+    const next = nextCue(now.anchor, distance, cueStep(accuracy))
     if (!next) return
     now.anchor = distance
     setShown((current) => ({ cue: next, seq: (current?.seq ?? 0) + 1 }))

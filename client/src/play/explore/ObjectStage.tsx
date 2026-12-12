@@ -142,8 +142,8 @@ function usePrefersReducedMotion(): boolean {
 
 type FloorSceneProps = {
   assetKey: string
-  /** The column of light over the placed object; told whether the phone is close enough, to glow brighter. */
-  beam?: (near: boolean) => ReactNode
+  /** The column of light over the placed object. It keeps one brightness: at 1 m it already veils the screen. */
+  beam?: ReactNode
   onPhase?: (phase: FloorPhase) => void
   onObjectTap?: () => void
   /** How far the phone is from the object on the floor; null while it is not placed. */
@@ -182,8 +182,6 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }:
   const camera = useThree((state) => state.camera)
   const { size } = getAssetInfo(assetKey)
   const edgeRing = useRef<MeshBasicMaterial>(null)
-  // Only for the beam's brightness: set when the answer flips, never per frame.
-  const [nearNow, setNearNow] = useState(false)
   // The tap listener is registered once; it reads what is current through this.
   const live = useRef({ placed, camera, size, onObjectTap })
   useEffect(() => {
@@ -218,7 +216,6 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }:
       if (near !== shown.current?.near) {
         edgeRing.current?.color.set(near ? RING_NEAR : RING_FAR)
         if (edgeRing.current) edgeRing.current.opacity = near ? 0.75 : 0.3
-        setNearNow(near)
       }
       shown.current = reach
       tellReach.current?.(reach)
@@ -289,7 +286,7 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }:
         <group position={placed.position} rotation-y={placed.turn}>
           <ReachRing edge={edgeRing} />
           {children}
-          {beam?.(nearNow)}
+          {beam}
         </group>
       )}
     </>
@@ -367,10 +364,11 @@ function ObjectStage({
   const reducedMotion = usePrefersReducedMotion()
   const { kind } = getAssetInfo(assetKey)
   // The beam over the object in AR: lime for a chest, gold for tokens, violet and wider for a character.
-  const beam = (near: boolean) => (
+  // One brightness, also in reach: brighter right when the player has to tap would only veil the object.
+  const beam = (
     <LightBeam
       color={kind === 'npc' ? COLORS.violet : kind === 'collectible' ? COLORS.gold : COLORS.lime}
-      intensity={near ? 1.3 : 1}
+      intensity={1}
       objectHeight={kind === 'npc' ? NPC_SIZE.height : kind === 'chest' && open ? 0.6 : 0.45}
       radius={kind === 'npc' ? 0.6 : 0.35}
       reducedMotion={reducedMotion}
