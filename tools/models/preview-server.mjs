@@ -28,7 +28,8 @@ const page = `<!doctype html>
 const server = await vite.createServer({
   root: clientDir,
   configFile: path.join(clientDir, 'vite.config.ts'),
-  cacheDir: path.join(here, 'out/.vite-cache'),
+  // A second preview server (another port) gets its own cache, so two can run side by side.
+  cacheDir: path.join(here, port === 5199 ? 'out/.vite-cache' : `out/.vite-cache-${port}`),
   clearScreen: false,
   server: { host: '127.0.0.1', port, strictPort: true, hmr: { clientPort: port } },
   plugins: [
