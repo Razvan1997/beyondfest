@@ -7,15 +7,15 @@ using Microsoft.EntityFrameworkCore;
 namespace BeyondFest.Server.Features.World;
 
 /// <summary>
-/// Where the demo festival is laid out when it is first created (section "Festival"): the Romexpo
-/// grounds in Bucharest, where the contest venue stands. Afterwards the organizer moves the site
+/// Where the demo festival is laid out when it is first created (section "Festival"): Halo Events
+/// Center, on the Romexpo grounds in Bucharest, where the contest takes place. Afterwards the organizer moves the site
 /// from the console and the saved centre is the one that counts.
 /// </summary>
 public sealed class FestivalSiteSettings
 {
-    public double CenterLat { get; set; } = 44.4774401;
+    public double CenterLat { get; set; } = 44.4762178;
 
-    public double CenterLng { get; set; } = 26.0657972;
+    public double CenterLng { get; set; } = 26.0631944;
 }
 
 /// <summary>Identifiers that stay the same every time the demo data is recreated.</summary>
