@@ -14,8 +14,8 @@ const FILTERS: { key: Filter; label: string }[] = [
 /**
  * The organizer's duel questions: every question with its right answer marked, switched on or off
  * with one tap, edited or removed, and new ones written. One column of cards, so it works on the
- * phone the console is run from. Nothing here is generated: the demo set was written by the team
- * from public sources and says so.
+ * phone the console is run from. Nothing here is generated: the demo set was prepared before the
+ * event from public articles, keeps its sources and says that its facts are still to be checked.
  */
 export default function QuestionsPanel() {
   const questions = useQuestions()
@@ -67,8 +67,10 @@ export default function QuestionsPanel() {
 
       {demoCount > 0 && (
         <p className="rounded-2xl border border-dashed border-input p-3 text-sm leading-snug text-muted-foreground">
-          <strong className="font-bold text-warn">Set demo · din surse publice, de verificat de organizator.</strong> {demoCount} întrebări au fost scrise de
-          echipă din articole publice, fiecare cu sursa ei. Nu sunt generate de AI. Le poți edita, opri sau șterge.
+          <strong className="font-bold text-warn">Set demo · din surse publice, de verificat de organizator.</strong>{' '}
+          {demoCount === 1 ? 'O întrebare a fost pregătită' : `${demoCount}${demoCount % 100 === 0 || demoCount % 100 >= 20 ? ' de' : ''} întrebări au fost pregătite`}{' '}
+          dinainte din articole publice, fiecare cu sursa ei. Faptele din ele nu sunt verificate: deschide sursa și corectează ce nu se potrivește. În joc nu
+          se generează întrebări; duelul folosește doar lista de aici.
         </p>
       )}
 
