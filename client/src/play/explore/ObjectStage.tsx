@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR } from '@react-three/xr'
-import { memo, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } from 'three'
 import { AssetModel, type AssetSize, COLORS, getAssetInfo, LightBeam, ModelLights, NPC_SIZE } from '@/play/models'
 import { VIEW_VERTICAL_DEGREES } from './geo'
@@ -75,30 +75,68 @@ export type FloorApi = {
 export type FloorPhase = 'searching' | 'ready' | 'placed'
 
 /**
- * Puts the camera where a phone would be and aims it so that an object of this size, standing on
- * the floor in front, shows whole in the lower middle of the screen at its real size.
- * It runs again every time the fixed view comes back, because an AR session moves the camera.
+ * Where the object is, as the phone estimates it from GPS and the compass: the organizer put it on
+ * the map, so the participant does not place it. The AR session puts it there by itself, on the floor,
+ * where it waits in the distance and grows as the participant walks up to it. Only an estimate: GPS is
+ * a few metres off and the compass 10-15 degrees, and the screen says so.
  */
-function Framing({ assetKey }: { assetKey: string }) {
-  const camera = useThree((state) => state.camera)
+export type GeoAim = {
+  /** Where the object lies from the participant now, in metres east and north (GPS); null without a position. */
+  offset: { east: number; north: number } | null
+  /** The compass direction the camera faced when AR was started; null without a compass (then: straight ahead). */
+  startHeading: number | null
+  /** Changes when the organizer moves the object: it is then put again at its new place. */
+  targetKey: string
+}
+
+/** The object is put at least this far, so there is a walk to see, and at most this far, so it stays in view. */
+export const AUTO_PLACE_MIN_METERS = 3
+export const AUTO_PLACE_MAX_METERS = 60
+
+/** How the AR scene is turned against the compass: the camera's direction in the scene at a known compass heading. */
+type Align = { sceneDegrees: number; heading: number }
+
+const toDegrees = (radians: number) => (radians * 180) / Math.PI
+/** A direction on the floor of the AR scene, as a compass would read it: 0 = the scene's -Z, 90 = +X. */
+const sceneAngle = (x: number, z: number) => toDegrees(Math.atan2(x, -z))
+
+/** The fixed view follows the GPS distance up to this far; further away the object would be a dot. */
+const FIXED_FAR_METERS = 30
+/** How fast the fixed view follows a new distance (share per second): GPS jumps, the object glides. */
+const FIXED_EASE_PER_SECOND = 2.5
+
+/**
+ * Puts the camera where a phone would be and aims it at an object of this size standing on the floor
+ * in front: as far away as GPS says (small in the distance, growing while the participant walks up),
+ * and never closer than the distance at which it shows whole in the lower middle of the screen.
+ * It runs on every frame, so it also comes back after an AR session moved the camera.
+ */
+function Framing({ assetKey, distance }: { assetKey: string; distance: number | null }) {
   const aspect = useThree((state) => state.size.width / Math.max(1, state.size.height))
   const { size } = getAssetInfo(assetKey)
+  const shown = useRef<number | null>(null)
+  const wantedRef = useRef(distance)
+  useEffect(() => {
+    wantedRef.current = distance
+  })
 
-  useLayoutEffect(() => {
+  useFrame(({ camera }, delta) => {
     const halfVertical = Math.tan(toRadians(VIEW_VERTICAL_DEGREES / 2))
     const halfHorizontal = halfVertical * aspect
     // Seen from above, an object also shows part of its depth.
     const tall = size.height + size.depth * 0.5
     const sight = Math.max(size.width / (2 * halfHorizontal * MAX_WIDTH_SHARE), tall / (2 * halfVertical * MAX_HEIGHT_SHARE))
     const drop = EYE_HEIGHT - size.height / 2
-    const ahead = Math.max(1.3, Math.sqrt(Math.max(0, sight * sight - drop * drop)))
-    const pitchToObject = Math.atan2(drop, ahead)
-    const pitch = pitchToObject - Math.atan(LOW_ON_SCREEN * halfVertical)
-
+    const closest = Math.max(1.3, Math.sqrt(Math.max(0, sight * sight - drop * drop)))
+    const far = wantedRef.current
+    const wanted = far === null ? closest : Math.max(closest, Math.min(FIXED_FAR_METERS, far))
+    const from = shown.current ?? wanted
+    const ahead = from + (wanted - from) * Math.min(1, delta * FIXED_EASE_PER_SECOND)
+    shown.current = ahead
+    const pitch = Math.atan2(drop, ahead) - Math.atan(LOW_ON_SCREEN * halfVertical)
     camera.position.set(0, EYE_HEIGHT, ahead)
     camera.rotation.set(-pitch, 0, 0)
-    camera.updateProjectionMatrix()
-  }, [camera, aspect, size.width, size.height, size.depth])
+  })
 
   return null
 }
@@ -148,7 +186,30 @@ type FloorSceneProps = {
   onObjectTap?: () => void
   /** How far the phone is from the object on the floor; null while it is not placed. */
   onReach?: (reach: Reach | null) => void
+  /** Where GPS and the compass say the object is. Without it (no position) the participant places it with a tap. */
+  aim?: GeoAim
+  /** How the scene is turned against the compass, kept for the whole session (a new placement keeps it). */
+  align: { current: Align | null }
   children: ReactNode
+}
+
+const posePoint = new Matrix4()
+const poseForward = new Vector3()
+
+/**
+ * Where the object goes in the AR scene: from the phone's place now, along the compass direction of
+ * the GPS offset turned into the scene, as far as GPS says (kept between 3 and 60 m), on the floor.
+ */
+function placeByGps(aim: GeoAim, align: Align, camera: { getWorldPosition: (target: Vector3) => Vector3 }, floorY: number) {
+  if (!aim.offset) return null
+  camera.getWorldPosition(cameraPoint)
+  const { east, north } = aim.offset
+  const meters = Math.max(AUTO_PLACE_MIN_METERS, Math.min(AUTO_PLACE_MAX_METERS, Math.hypot(east, north)))
+  const bearing = toDegrees(Math.atan2(east, north))
+  const angle = toRadians(bearing - align.heading + align.sceneDegrees)
+  const position = new Vector3(cameraPoint.x + meters * Math.sin(angle), floorY, cameraPoint.z - meters * Math.cos(angle))
+  // The object's front faces the participant walking up to it.
+  return { position, turn: Math.atan2(cameraPoint.x - position.x, cameraPoint.z - position.z) }
 }
 
 /** The rings' colours: white while too far, lime once close enough. */
@@ -174,7 +235,7 @@ function ReachRing({ edge }: { edge: Ref<MeshBasicMaterial> }) {
  * there, and from then on a tap on the object asks to open it. The object stays where it was put
  * while the phone moves, because here the browser tracks the room.
  */
-function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }: FloorSceneProps) {
+function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, aim, align, children }: FloorSceneProps) {
   const reticle = useRef<Group>(null)
   const surfaceFound = useRef(false)
   const [hasSurface, setHasSurface] = useState(false)
@@ -183,10 +244,42 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }:
   const { size } = getAssetInfo(assetKey)
   const edgeRing = useRef<MeshBasicMaterial>(null)
   // The tap listener is registered once; it reads what is current through this.
-  const live = useRef({ placed, camera, size, onObjectTap })
+  const live = useRef({ placed, camera, size, onObjectTap, aim })
   useEffect(() => {
-    live.current = { placed, camera, size, onObjectTap }
+    live.current = { placed, camera, size, onObjectTap, aim }
   })
+
+  // On the first frame with the phone's pose: the direction the camera faces in the scene, paired with
+  // the compass heading taken when AR was started (without a compass: the object's own direction, so
+  // it shows straight ahead). Kept for the session, so later placements agree with the first.
+  useFrame((_state, _delta, frame?: XRFrame) => {
+    if (align.current || !frame) return
+    const space = store.getState().originReferenceSpace
+    const pose = space ? frame.getViewerPose(space) : undefined
+    if (!pose) return
+    posePoint.fromArray(pose.transform.matrix)
+    poseForward.set(0, 0, -1).transformDirection(posePoint)
+    // Pointed straight at the floor or the sky, the phone's direction on the floor is unclear: wait.
+    if (Math.hypot(poseForward.x, poseForward.z) < 0.25) return
+    const now = live.current.aim
+    const heading = now?.startHeading ?? (now?.offset ? toDegrees(Math.atan2(now.offset.east, now.offset.north)) : null)
+    if (heading === null) return
+    align.current = { sceneDegrees: sceneAngle(poseForward.x, poseForward.z), heading }
+  })
+
+  // The organizer moved the object while it stands here: it moves to its new place, on the same floor.
+  const targetKey = aim?.targetKey
+  const lastKey = useRef(targetKey)
+  useEffect(() => {
+    if (lastKey.current === targetKey) return
+    lastKey.current = targetKey
+    const now = live.current
+    if (!now.placed || !now.aim || !align.current) return
+    const next = placeByGps(now.aim, align.current, now.camera, now.placed.position.y)
+    if (!next) return
+    live.current = { ...now, placed: next }
+    setPlaced(next)
+  }, [targetKey, align])
 
   // What the screen was last told, so React hears only about flips and 0.2 m steps.
   const shown = useRef<Reach | null>(null)
@@ -239,18 +332,33 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }:
         surfaceFound.current = found
         setHasSurface(found)
       }
+      if (found) placeByItself(group.position.y)
     },
     'viewer',
     'plane',
   )
 
+  // The floor is known: the object is put where GPS and the compass say, with no tap. Only the floor's
+  // height comes from the hit; the place comes from the map.
+  const placeByItself = (floorY: number) => {
+    const now = live.current
+    if (now.placed || !now.aim || !align.current) return
+    const next = placeByGps(now.aim, align.current, now.camera, floorY)
+    if (!next) return
+    live.current = { ...now, placed: next }
+    setPlaced(next)
+  }
+
   // Development emulator only: until its room answers the ray, a floor point 2.6 m ahead stands in, to
   // try placing, walking up and the 2 m rule on a desktop. Never in a build.
   useFrame(() => {
-    if (!XR_EMULATED || surfaceFound.current || !reticle.current) return
-    reticle.current.position.set(0, 0, -2.6)
-    surfaceFound.current = true
-    setHasSurface(true)
+    if (!XR_EMULATED || !reticle.current) return
+    if (!surfaceFound.current) {
+      reticle.current.position.set(0, 0, -2.6)
+      surfaceFound.current = true
+      setHasSurface(true)
+    }
+    placeByItself(reticle.current.position.y)
   })
 
   useXRInputSourceEvent(
@@ -262,6 +370,8 @@ function FloorScene({ assetKey, beam, onPhase, onObjectTap, onReach, children }:
         if (tapHits(event, now.placed.position, now.size)) now.onObjectTap?.()
         return
       }
+      // With a position the object places itself; a tap places it only when there is none.
+      if (now.aim?.offset) return
       const group = reticle.current
       if (!group || !surfaceFound.current) return
       const position = group.position.clone()
@@ -314,6 +424,12 @@ export type ObjectStageProps = {
   placement?: number
   /** Floor mode: how far the phone is from the placed object, told on flips and 0.2 m steps; null when not placed. */
   onReach?: (reach: Reach | null) => void
+  /** Floor mode: where GPS and the compass put the object, so it places itself. */
+  aim?: GeoAim
+  /** Fixed view: false keeps it empty (the object is not in reach yet; the canvas waits only for AR). */
+  showFixed?: boolean
+  /** Fixed view: the GPS distance, so the object stands small far away and grows on the way. */
+  distance?: number | null
 }
 
 /**
@@ -338,7 +454,20 @@ function ObjectStage({
   onObjectTap,
   placement = 0,
   onReach,
+  aim,
+  showFixed = true,
+  distance = null,
 }: ObjectStageProps) {
+  // The scene's turn against the compass belongs to one AR session: a new session measures it again.
+  const align = useRef<Align | null>(null)
+  useEffect(
+    () =>
+      store.subscribe((state, previous) => {
+        if (state.session !== previous.session) align.current = null
+      }),
+    [],
+  )
+
   useEffect(() => {
     if (!onFloorApi) return
     onFloorApi({
@@ -383,7 +512,8 @@ function ObjectStage({
 
   return (
     <Canvas
-      camera={{ fov: VIEW_VERTICAL_DEGREES, near: 0.05, far: 40 }}
+      // Far enough for an object placed up to 60 m away in AR (the browser takes the depth range from here).
+      camera={{ fov: VIEW_VERTICAL_DEGREES, near: 0.05, far: 150 }}
       dpr={[1, 1.5]}
       // Transparent, so the camera picture underneath stays visible. No background is ever set.
       gl={{ alpha: true, antialias: true }}
@@ -392,11 +522,24 @@ function ObjectStage({
       <XR store={store}>
         <ModelLights />
         <IfInSessionMode deny="immersive-ar">
-          <Framing assetKey={assetKey} />
-          {model}
+          {showFixed && (
+            <>
+              <Framing assetKey={assetKey} distance={distance} />
+              {model}
+            </>
+          )}
         </IfInSessionMode>
         <IfInSessionMode allow="immersive-ar">
-          <FloorScene assetKey={assetKey} beam={beam} key={placement} onObjectTap={onObjectTap} onPhase={onFloorPhase} onReach={onReach}>
+          <FloorScene
+            aim={aim}
+            align={align}
+            assetKey={assetKey}
+            beam={beam}
+            key={placement}
+            onObjectTap={onObjectTap}
+            onPhase={onFloorPhase}
+            onReach={onReach}
+          >
             {model}
           </FloorScene>
         </IfInSessionMode>

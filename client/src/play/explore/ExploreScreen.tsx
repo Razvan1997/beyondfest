@@ -19,6 +19,7 @@ import {
   closedLine,
   defaultTarget,
   formatDistance,
+  offsetMeters,
   tooCloseToPoint,
   turnDegrees,
   turnKind,
@@ -26,7 +27,7 @@ import {
 } from './geo'
 import { bigDistance, useApproachCues, type Cue } from './approach'
 import { AvatarBadge, glass, MiniMapButton, MiniMapSketch, NoteChip, PodiumIcon, RoundButton, TokenBadge } from './Hud'
-import type { FloorApi, FloorPhase } from './ObjectStage'
+import type { FloorApi, FloorPhase, GeoAim } from './ObjectStage'
 import { formatNear, gateAllows, gateLine, type CloseGate, type Reach } from './reach'
 import { useArSupport, XR_EMULATED } from './useArSupport'
 import { useCamera, type CameraState } from './useCamera'
@@ -49,6 +50,11 @@ const NO_FLOOR_MS = 6000
  * If it is not (the chunk does not come through the tunnel, WebGL fails), the GPS rule takes over.
  */
 const STAGE_READY_MS = 8000
+/**
+ * From this close, an AR phone can open the AR view: the object stands on the floor where GPS puts it,
+ * small in the distance, and grows as the participant walks up. The 3D part is loaded from here too.
+ */
+const AR_FROM_METERS = 60
 /** Other things this close get a faint beam of their own on the camera screen (two at most). */
 const NEARBY_BEAM_METERS = 150
 
@@ -141,6 +147,8 @@ export default function ExploreScreen({
   // The session ended after looking for the floor without finding it.
   const [floorNotFound, setFloorNotFound] = useState(false)
   const [placement, setPlacement] = useState(0)
+  // The compass heading when AR was started: it turns the AR scene to the map.
+  const [floorHeading, setFloorHeading] = useState<number | null>(null)
   // How far the phone is from the object standing on the floor, measured by the AR session.
   const [reach, setReach] = useState<Reach | null>(null)
   // The spawn whose 3D part failed or never got ready: for it, the GPS rule decides.
@@ -156,13 +164,17 @@ export default function ExploreScreen({
   const wanted = wantedId ? list.find((entry) => entry.spawn.id === wantedId) : undefined
   // A chest that is opening, or an object standing on the floor in AR, stays on screen whatever
   // happens to the list meanwhile: the 3D view must not be taken away under an animation or a session.
-  const held = opening?.spawn ?? floorSpawn
+  // The object in AR is followed in the live list: when the organizer moves it, it moves in AR too.
+  const floorLive = floorSpawn ? (spawns.find((entry) => entry.id === floorSpawn.id) ?? floorSpawn) : null
+  const held = opening?.spawn ?? floorLive
   const active = held ? { spawn: held, distance: position ? distanceMeters(position, held.position) : null } : (wanted ?? defaultTarget(list))
   const spawn = active?.spawn ?? null
   const distance = active?.distance ?? null
   // A chest picked on purpose that cannot be opened now: shown with why, and nothing to tap.
   const closedNow = spawn ? closedLine(spawn) : null
   const inReach = Boolean(held) || (spawn !== null && distance !== null && distance <= spawn.radiusMeters)
+  // Close enough for the AR view (which also measures the walk): further than the reach of the GPS rule.
+  const arRange = inReach || (spawn !== null && distance !== null && distance <= AR_FROM_METERS)
 
   // A few metres away the position is too rough to say which way the thing is: no arrow, only "close".
   const almostThere = Boolean(position) && !inReach && distance !== null && tooCloseToPoint(distance, position?.accuracyMeters ?? 0)
@@ -275,6 +287,7 @@ export default function ExploreScreen({
     if (!floor || !spawn) return
     setFloorError(false)
     setFloorSpawn(spawn)
+    setFloorHeading(compass.heading)
     setFloorPhase('searching')
     setPlacement((current) => current + 1)
     // In this same tap, before the session is asked for: the camera and AR cannot hold the camera together.
@@ -288,7 +301,7 @@ export default function ExploreScreen({
   }
 
   const cameraOn = camera.state === 'on'
-  const canOfferFloor = floorMode && arSupported && floor !== null && inReach && !opening && !floorActive
+  const canOfferFloor = floorMode && arSupported && floor !== null && arRange && !opening && !floorActive
 
   // Which rule lets the participant act on the object in reach (see reach.ts). The server's GPS
   // radius is checked in every case; this only decides when the button and the tap are offered.
@@ -310,7 +323,7 @@ export default function ExploreScreen({
 
   // The AR path must not wait forever: no 3D part (and so no session) within a few seconds of the
   // object coming in reach, and the GPS rule takes over for this object.
-  const waitingForStage = floorMode && arSupported && inReach && floor === null ? (spawn?.id ?? null) : null
+  const waitingForStage = floorMode && arSupported && arRange && floor === null ? (spawn?.id ?? null) : null
   useEffect(() => {
     if (!waitingForStage) return
     const timer = window.setTimeout(() => setStageFailedFor(waitingForStage), STAGE_READY_MS)
@@ -339,12 +352,23 @@ export default function ExploreScreen({
     claimArea.current?.querySelector<HTMLButtonElement>('button[data-object-action]:not(:disabled)')?.click()
   }, [])
 
+  // Where the object is from here, for the AR scene to put it there by itself (see ObjectStage).
+  const aim: GeoAim | undefined = spawn
+    ? {
+        offset: position ? offsetMeters(position, spawn.position) : null,
+        startHeading: floorHeading,
+        targetKey: `${spawn.position.lat},${spawn.position.lng}`,
+      }
+    : undefined
+  const placedInAr = floorActive && floorPhase === 'placed'
+
   // What can be done with the target. It is drawn in one place only: on the camera screen, or over the AR session.
   const targetPanel = !spawn ? (
     <NothingLeft onOpenMap={onOpenMap} />
   ) : (
     <div className="flex flex-col gap-3">
       <TargetHeader
+        arDistance={floorActive ? (reach?.distance ?? null) : null}
         cue={cue}
         distance={position ? distance : null}
         inReach={inReach}
@@ -356,7 +380,9 @@ export default function ExploreScreen({
             ? floorActive
               ? reach?.near
                 ? 'Lângă tine · măsurat în AR'
-                : 'În raza ta · apropie-te'
+                : placedInAr
+                  ? 'Mergi spre el · distanța e măsurată în AR'
+                  : 'Caută podeaua cu camera'
               : 'În raza ta'
             : almostThere
               ? 'Uită-te în jur.'
@@ -415,7 +441,15 @@ export default function ExploreScreen({
       ) : !position ? (
         <NoPosition location={location} onOpenMap={onOpenMap} spawn={spawn} />
       ) : (
-        <Far compassState={compass.state} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} spawn={spawn} />
+        <div className="flex flex-col gap-2.5">
+          {canOfferFloor && arWorks && (
+            <PrimaryButton onClick={enterFloor} type="button">
+              <FloorIcon />
+              Vezi-l în AR de aici
+            </PrimaryButton>
+          )}
+          <Far compassState={compass.state} location={location} onEnableCompass={compass.enable} onOpenMap={onOpenMap} spawn={spawn} />
+        </div>
       )}
     </div>
   )
@@ -435,10 +469,10 @@ export default function ExploreScreen({
       />
       {!cameraOn && <div aria-hidden className="bf-explore-floor absolute inset-0 overflow-hidden" />}
 
-      {spawn && inReach && (
+      {spawn && (inReach || (arRange && floorMode && arSupported)) && (
         <div className="absolute inset-0">
-          <StageBoundary fallback={<StagePicture spawn={spawn} />} key={spawn.id} onFail={() => setStageFailedFor(spawn.id)}>
-            <Suspense fallback={<StagePicture spawn={spawn} />}>
+          <StageBoundary fallback={inReach ? <StagePicture spawn={spawn} /> : null} key={spawn.id} onFail={() => setStageFailedFor(spawn.id)}>
+            <Suspense fallback={inReach ? <StagePicture spawn={spawn} /> : null}>
               <ObjectStage
                 assetKey={spawn.assetKey ?? 'fallback'}
                 greeting={spawn.kind === 'Npc'}
@@ -447,9 +481,12 @@ export default function ExploreScreen({
                 onFloorPhase={onFloorPhase}
                 onObjectTap={tapObject}
                 onOpened={onOpened}
+                aim={aim}
+                distance={position ? distance : null}
                 onReach={onReach}
                 open={Boolean(opening)}
                 placement={placement}
+                showFixed={inReach}
                 rewardKey={spawn.kind === 'Chest' ? CHEST_REWARD_KEY : undefined}
               />
             </Suspense>
@@ -515,6 +552,7 @@ export default function ExploreScreen({
       {overFloor
         ? createPortal(
             <FloorHud
+              auto={Boolean(aim?.offset)}
               demoOn={location.demoOn}
               reach={reach}
               onExit={() => floor?.exit()}
@@ -542,6 +580,8 @@ function blockSceneTap(element: HTMLElement | null) {
 
 type FloorHudProps = {
   spawn: MapSpawn | null
+  /** The object places itself where GPS and the compass say (a position is known); otherwise a tap places it. */
+  auto: boolean
   phase: FloorPhase
   /** The measured distance to the placed object; null until it stands on the floor. */
   reach: Reach | null
@@ -557,7 +597,7 @@ type FloorHudProps = {
  * What is shown over the camera during the AR session: fewer things than on the camera screen,
  * because the session is a short moment for one object. Here the object does stay on the floor.
  */
-function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
+function FloorHud({ spawn, auto, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
   const npc = spawn?.kind === 'Npc'
   // Still no floor after a while: say how to get out, where leaving gives the GPS rule.
   const [slowFloor, setSlowFloor] = useState(false)
@@ -573,11 +613,15 @@ function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, chil
     phase === 'searching'
       ? slowFloor
         ? `Nu găsim podeaua. «Înapoi la cameră» și ${npc ? 'vorbești' : 'deschizi'} după GPS.`
-        : 'Îndreaptă telefonul spre podea și mișcă-l încet.'
+        : auto
+          ? `Îndreaptă telefonul spre podea și mișcă-l încet: ${npc ? 'personajul apare' : 'obiectul apare'} singur unde l-a pus organizatorul.`
+          : 'Îndreaptă telefonul spre podea și mișcă-l încet.'
       : phase === 'ready'
-        ? `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
+        ? auto
+          ? `${npc ? 'Personajul apare' : 'Obiectul apare'} acum…`
+          : `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
         : !reach?.near
-          ? `Mergi până la cercul de pe podea${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}`
+          ? `Mergi spre ${npc ? 'personaj' : 'obiect'}${reach ? `: ${formatNear(reach.distance, 'up')}` : ''}. ${npc ? 'Vorbești' : 'Îl deschizi'} de la 2 m.`
           : npc
             ? `Ești lângă ${spawn?.name ?? 'personaj'}.`
             : 'Atinge obiectul ca să-l deschizi.'
@@ -588,6 +632,7 @@ function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, chil
         <div className="pointer-events-auto flex w-full items-start justify-between gap-2" ref={blockSceneTap}>
           <div className="flex flex-col items-start gap-2">
             <NoteChip>{npc ? 'AR · personajul stă pe podea' : 'AR · obiectul stă pe podea'}</NoteChip>
+            {auto && <NoteChip>Loc estimat din GPS + busolă (câțiva metri)</NoteChip>}
             {demoOn && <NoteChip>Locație demo</NoteChip>}
             {XR_EMULATED && <NoteChip>AR emulat · doar în dezvoltare</NoteChip>}
           </div>
@@ -603,7 +648,7 @@ function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, chil
       <div className="pointer-events-auto mx-auto flex w-full max-w-md flex-col gap-2" ref={blockSceneTap}>
         {phase === 'placed' && onReplace && (
           <button className={`mx-auto flex h-11 items-center rounded-full px-4 text-sm font-bold ${glass}`} onClick={onReplace} type="button">
-            Așază din nou
+            {auto ? 'Pune-l din nou după GPS' : 'Așază din nou'}
           </button>
         )}
         <section aria-label="Ținta ta" className="rounded-3xl border border-white/12 bg-card/92 p-3 shadow-2xl backdrop-blur-md">
@@ -695,6 +740,8 @@ const turnText: Record<TurnKind, string> = {
 type TargetHeaderProps = {
   spawn: MapSpawn
   distance: number | null
+  /** In AR, once the object stands on the floor: the distance measured by the phone's tracking. */
+  arDistance: number | null
   inReach: boolean
   /** Closer than the GPS can tell: "Ești aproape" instead of a metre count it cannot back. */
   roughlyHere: boolean
@@ -705,7 +752,9 @@ type TargetHeaderProps = {
 }
 
 /** Picture, name and distance of what the participant is going for. */
-function TargetHeader({ spawn, distance, inReach, roughlyHere, cue, where, onNext }: TargetHeaderProps) {
+function TargetHeader({ spawn, distance, arDistance, inReach, roughlyHere, cue, where, onNext }: TargetHeaderProps) {
+  // Always a number while walking: measured in AR when it can be, from GPS otherwise.
+  const big = arDistance !== null ? formatNear(arDistance, 'up') : distance !== null ? (roughlyHere ? 'Ești aproape' : bigDistance(distance)) : null
 
   return (
     <div className="flex items-center gap-3">
@@ -720,14 +769,14 @@ function TargetHeader({ spawn, distance, inReach, roughlyHere, cue, where, onNex
         {closedLine(spawn) && (
           <p className="mt-0.5 w-fit rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-300">{closedLine(spawn)}</p>
         )}
-        {!inReach && distance !== null && (
+        {big !== null && (
           // The big number counts down as the participant walks; a short cue says which way it went.
           <p className="mt-0.5 flex items-baseline gap-2">
-            <span className={`font-mono leading-none font-extrabold text-wealth tabular-nums ${roughlyHere ? 'text-2xl' : 'text-3xl'}`}>
-              {roughlyHere ? 'Ești aproape' : bigDistance(distance)}
+            <span className={`font-mono leading-none font-extrabold text-wealth tabular-nums ${roughlyHere && arDistance === null ? 'text-2xl' : 'text-3xl'}`}>
+              {big}
             </span>
             <span aria-live="polite" className="text-xs font-bold">
-              {cue && !roughlyHere && (
+              {cue && !roughlyHere && arDistance === null && !inReach && (
                 <span className={`rounded-full px-2 py-0.5 ${cue === 'closer' ? 'bg-primary/15 text-primary' : 'bg-amber-300/15 text-amber-300'}`}>
                   {cue === 'closer' ? 'mai aproape' : 'mai departe'}
                 </span>

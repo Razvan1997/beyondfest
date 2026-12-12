@@ -110,7 +110,8 @@ export function usePlayerLocation(festival: Festival | undefined): PlayerLocatio
         })
       },
       (failure) => setGps(failure.code === failure.PERMISSION_DENIED ? 'denied' : 'unavailable'),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
+      // A fresh reading every time: an old one held back for seconds makes the distance stand still while walking.
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
     )
     return () => navigator.geolocation.clearWatch(watch)
   }, [watching, supported])

@@ -14,6 +14,14 @@ export function bearingDegrees(from: LatLng, to: LatLng): number {
   return (toDegrees(Math.atan2(y, x)) + 360) % 360
 }
 
+/** Where `to` lies from `from`, in metres east and north (flat over a festival's few hundred metres). For the interface only. */
+export function offsetMeters(from: LatLng, to: LatLng): { east: number; north: number } {
+  return {
+    east: (to.lng - from.lng) * 111_320 * Math.cos(toRadians((from.lat + to.lat) / 2)),
+    north: (to.lat - from.lat) * 111_320,
+  }
+}
+
 /** How far to turn to face a bearing: negative = left, positive = right, within -180..180. */
 export function turnDegrees(bearing: number, heading: number): number {
   return ((((bearing - heading) % 360) + 540) % 360) - 180
