@@ -1134,6 +1134,9 @@ export interface components {
             count: number;
             zoneKey: string;
             positions: components["schemas"]["LatLng"][];
+            /** @default true */
+            differentOpponents: boolean;
+            onlyAgainst?: null | string[];
         };
         DraftProblem: {
             code: components["schemas"]["DraftProblemCode"];
@@ -1462,7 +1465,7 @@ export interface components {
             position: components["schemas"]["LatLng"];
         };
         /** @enum {unknown} */
-        ObjectiveKind: "Collect" | "Attend" | "Steps";
+        ObjectiveKind: "Collect" | "Attend" | "Steps" | "DuelStreak";
         OfferRequest: {
             /** Format: uuid */
             offerId: string;

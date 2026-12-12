@@ -255,6 +255,10 @@ public static class AdminQuestEndpoints
                 RewardTokens = content.Reward.Tokens,
                 RewardPrizeKey = content.Reward.PrizeKey,
                 MaxWinners = content.Reward.MaxWinners,
+                DifferentOpponents = content.Objective.DifferentOpponents,
+                OnlyAgainstJson = content.Objective.OnlyAgainst is { Count: > 0 } only
+                    ? System.Text.Json.JsonSerializer.Serialize(only.Distinct())
+                    : null,
                 Status = QuestStatus.Published,
                 PublishedUtc = now,
             };
