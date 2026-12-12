@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { createXRStore, IfInSessionMode, useXRHitTest, useXRInputSourceEvent, XR } from '@react-three/xr'
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Group, Matrix4, type MeshBasicMaterial, Ray, Sphere, Vector3 } from 'three'
 import { AssetModel, type AssetSize, getAssetInfo, ModelLights } from '@/play/models'
 import { VIEW_VERTICAL_DEGREES } from './geo'
@@ -224,7 +224,8 @@ function FloorScene({ assetKey, onPhase, onObjectTap, onReach, children }: Floor
   useXRHitTest(
     (results, getWorldMatrix) => {
       const group = reticle.current
-      if (!group) return
+      // Once the object stands on the floor the ring is hidden: no work per frame.
+      if (!group || live.current.placed) return
       const found = results.length > 0 && getWorldMatrix(hitMatrix, results[0])
       if (found) hitMatrix.decompose(group.position, group.quaternion, ignoredScale)
       else if (XR_EMULATED) return // the emulator keeps its stand-in point (below) or its last hit
@@ -318,7 +319,7 @@ export type ObjectStageProps = {
  * Floor mode (an AR session, only where the phone supports it): the same object, placed with a tap
  * on the real floor, where it stays.
  */
-export default function ObjectStage({
+function ObjectStage({
   assetKey,
   open,
   rewardKey,
@@ -382,3 +383,6 @@ export default function ObjectStage({
     </Canvas>
   )
 }
+
+// The camera screen re-renders often (position, compass); the 3D view only when its own props change.
+export default memo(ObjectStage)

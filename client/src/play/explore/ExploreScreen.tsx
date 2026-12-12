@@ -40,11 +40,13 @@ const CHEST_REWARD_KEY = 'coin_bundle'
 const ADMIRE_MS = 1100
 /** If the opening cannot play (the 3D part did not load, the tab is hidden), the reward still shows. */
 const OPENING_LIMIT_MS = 4000
-/**
- * An AR session that looked this long without ever finding the floor counts as "AR does not work
- * here": the GPS rule takes over, so a participant is never left with no way to open anything.
- */
+/** Looking for the floor this long without finding it: the floor HUD says how to go back to the GPS rule. */
 const NO_FLOOR_MS = 6000
+/**
+ * The 3D part (and with it the AR session) must be ready this soon after the object comes in reach.
+ * If it is not (the chunk does not come through the tunnel, WebGL fails), the GPS rule takes over.
+ */
+const STAGE_READY_MS = 8000
 
 export type ExploreScreenProps = {
   festival: Festival
@@ -137,6 +139,10 @@ export default function ExploreScreen({
   const [placement, setPlacement] = useState(0)
   // How far the phone is from the object standing on the floor, measured by the AR session.
   const [reach, setReach] = useState<Reach | null>(null)
+  // The spawn whose 3D part failed or never got ready: for it, the GPS rule decides.
+  const [stageFailedFor, setStageFailedFor] = useState<string | null>(null)
+  // A character's dialogue, once opened from up close, stays open for the rest of the AR session.
+  const [talkOpen, setTalkOpen] = useState(false)
   const claimArea = useRef<HTMLDivElement>(null)
   const quests = useQuests()
 
@@ -209,20 +215,29 @@ export default function ExploreScreen({
   useEffect(() => {
     tellFloorMode.current = onFloorModeChange
   })
-  // When the session started and whether it ever found the floor: an AR that cannot find it gives way to GPS.
-  const session = useRef({ startedAt: 0, sawFloor: false })
-  useEffect(() => {
-    if (floorPhase !== 'searching') session.current.sawFloor = true
-  }, [floorPhase])
+  // Whether this AR session ever found the floor: a session that ends without it gives way to GPS,
+  // and a later one that finds it gives AR back.
+  const session = useRef({ sawFloor: false })
+  const onFloorPhase = useCallback((phase: FloorPhase) => {
+    setFloorPhase(phase)
+    if (phase === 'searching') return
+    session.current.sawFloor = true
+    setFloorNotFound(false)
+  }, [])
+  const onReach = useCallback((next: Reach | null) => {
+    setReach(next)
+    if (next?.near) setTalkOpen(true)
+  }, [])
   const onFloorActive = useCallback(
     (running: boolean) => {
       setFloorActive(running)
       tellFloorMode.current?.(running)
+      setTalkOpen(false)
       if (running) {
-        session.current = { startedAt: Date.now(), sawFloor: false }
+        session.current = { sawFloor: false }
         return
       }
-      if (!session.current.sawFloor && Date.now() - session.current.startedAt >= NO_FLOOR_MS) setFloorNotFound(true)
+      if (!session.current.sawFloor) setFloorNotFound(true)
       setReach(null)
       // However the session ended (the button, the phone's back gesture, an error), the camera comes back.
       setFloorSpawn(null)
@@ -252,7 +267,8 @@ export default function ExploreScreen({
 
   // Which rule lets the participant act on the object in reach (see reach.ts). The server's GPS
   // radius is checked in every case; this only decides when the button and the tap are offered.
-  const arWorks = floorMode && arSupported && !floorError && !floorNotFound
+  const stageFailed = spawn !== null && stageFailedFor === spawn.id
+  const arWorks = floorMode && arSupported && !floorError && !floorNotFound && !stageFailed
   const gate: CloseGate = floorActive
     ? { kind: 'measured', near: reach?.near ?? false, distance: reach?.distance ?? null }
     : arWorks
@@ -267,6 +283,15 @@ export default function ExploreScreen({
     if (nearNow) navigator.vibrate?.(30)
   }, [nearNow])
 
+  // The AR path must not wait forever: no 3D part (and so no session) within a few seconds of the
+  // object coming in reach, and the GPS rule takes over for this object.
+  const waitingForStage = floorMode && arSupported && inReach && floor === null ? (spawn?.id ?? null) : null
+  useEffect(() => {
+    if (!waitingForStage) return
+    const timer = window.setTimeout(() => setStageFailedFor(waitingForStage), STAGE_READY_MS)
+    return () => window.clearTimeout(timer)
+  }, [waitingForStage])
+
   // A tap on the object: in the camera view of an AR phone it starts the floor mode; otherwise it does
   // what the panel's marked button does, and only when the rule allows it. Read through a ref, because
   // the AR scene keeps the first function it was given.
@@ -280,7 +305,11 @@ export default function ExploreScreen({
       now.enter()
       return
     }
-    if (!gateAllows(now.gate)) return
+    if (!gateAllows(now.gate)) {
+      // Tapped from too far: a double buzz says "not yet" without words.
+      navigator.vibrate?.([15, 60, 15])
+      return
+    }
     claimArea.current?.querySelector<HTMLButtonElement>('button[data-object-action]:not(:disabled)')?.click()
   }, [])
 
@@ -330,7 +359,18 @@ export default function ExploreScreen({
             // A character is talked to here and only here, once the rule allows it.
             <>
               <ReachNote allowed={allowed} gate={gate} target={target} />
-              {allowed && <NpcTalk key={spawn.id} location={location} onGuide={setTarget} spawn={spawn} spawns={spawns} />}
+              {(allowed || talkOpen) && (
+                <NpcTalk
+                  key={spawn.id}
+                  location={location}
+                  onGuide={(id) => {
+                    setTarget(id)
+                    if (floorActive) floor?.exit()
+                  }}
+                  spawn={spawn}
+                  spawns={spawns}
+                />
+              )}
             </>
           ) : (
             <ClaimAction allowed={allowed} location={location} note={<ReachNote allowed={allowed} gate={gate} target={target} />} onClaimed={onClaimed} spawn={spawn} />
@@ -367,17 +407,17 @@ export default function ExploreScreen({
 
       {spawn && inReach && (
         <div className="absolute inset-0">
-          <StageBoundary fallback={<StagePicture spawn={spawn} />} key={spawn.id}>
+          <StageBoundary fallback={<StagePicture spawn={spawn} />} key={spawn.id} onFail={() => setStageFailedFor(spawn.id)}>
             <Suspense fallback={<StagePicture spawn={spawn} />}>
               <ObjectStage
                 assetKey={spawn.assetKey ?? 'fallback'}
                 greeting={spawn.kind === 'Npc'}
                 onFloorActive={onFloorActive}
                 onFloorApi={setFloor}
-                onFloorPhase={setFloorPhase}
+                onFloorPhase={onFloorPhase}
                 onObjectTap={tapObject}
                 onOpened={onOpened}
-                onReach={setReach}
+                onReach={onReach}
                 open={Boolean(opening)}
                 placement={placement}
                 rewardKey={spawn.kind === 'Chest' ? CHEST_REWARD_KEY : undefined}
@@ -483,9 +523,21 @@ type FloorHudProps = {
  */
 function FloorHud({ spawn, phase, reach, demoOn, onExit, onReplace, reward, children }: FloorHudProps) {
   const npc = spawn?.kind === 'Npc'
+  // Still no floor after a while: say how to get out, where leaving gives the GPS rule.
+  const [slowFloor, setSlowFloor] = useState(false)
+  useEffect(() => {
+    if (phase !== 'searching') return
+    const timer = window.setTimeout(() => setSlowFloor(true), NO_FLOOR_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setSlowFloor(false)
+    }
+  }, [phase])
   const hint =
     phase === 'searching'
-      ? 'Îndreaptă telefonul spre podea și mișcă-l încet.'
+      ? slowFloor
+        ? `Nu găsim podeaua. «Înapoi la cameră» și ${npc ? 'vorbești' : 'deschizi'} după GPS.`
+        : 'Îndreaptă telefonul spre podea și mișcă-l încet.'
       : phase === 'ready'
         ? `Atinge ecranul ca să așezi ${npc ? 'personajul' : 'obiectul'} pe podea.`
         : !reach?.near
@@ -564,7 +616,8 @@ function FloorIcon() {
 function CameraNote({ state, onStart }: { state: CameraState; onStart: () => void }) {
   if (state === 'on') return null
 
-  if (state === 'idle') {
+  // Also after a failure: the camera may simply have been busy (just after an AR session), a tap tries again.
+  if (state === 'idle' || state === 'unavailable') {
     return (
       <button
         className="pointer-events-auto mx-auto flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-[15px] font-bold text-primary-foreground shadow-xl"
@@ -812,11 +865,16 @@ function StagePicture({ spawn }: { spawn: MapSpawn }) {
 }
 
 /** If the 3D part cannot load or draw on this phone, the picture stays and the screen keeps working. */
-class StageBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class StageBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail?: () => void }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidCatch() {
+    // Without the 3D part there is no AR session either: the screen moves to the GPS rule.
+    this.props.onFail?.()
   }
 
   render() {
