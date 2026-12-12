@@ -68,6 +68,7 @@ export function summary(player: AdminPlayer): string {
     player.chestsOpened > 0 && count(player.chestsOpened, 'cufăr', 'cufere'),
     player.prizes > 0 && count(player.prizes, 'premiu', 'premii'),
     player.questsCompleted > 0 && count(player.questsCompleted, 'misiune', 'misiuni'),
+    player.duelsWon > 0 && count(player.duelsWon, 'duel câștigat', 'dueluri câștigate'),
   ].filter((part): part is string => Boolean(part))
   return parts.length > 0 ? parts.join(' · ') : 'încă nimic'
 }

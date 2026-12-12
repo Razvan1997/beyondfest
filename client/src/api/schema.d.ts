@@ -823,6 +823,8 @@ export interface components {
             chestsOpened: number;
             /** Format: int32 */
             questsCompleted: number;
+            /** Format: int32 */
+            duelsWon: number;
             /** Format: date-time */
             joinedUtc: string;
         };
@@ -1282,6 +1284,8 @@ export interface components {
             questsAccepted: number;
             /** Format: int32 */
             questsCompleted: number;
+            /** Format: int32 */
+            duelsPlayed: number;
         };
         FestivalView: {
             /** Format: uuid */

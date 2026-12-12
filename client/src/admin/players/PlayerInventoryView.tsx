@@ -58,10 +58,11 @@ export function PlayerInventoryView({ player, timeZone, onClose }: PlayerInvento
         </span>
       </div>
 
-      <dl className="grid grid-cols-4 gap-2">
+      <dl className="grid grid-cols-5 gap-1.5">
         <Fact label="Cufere" value={player.chestsOpened} />
         <Fact label="Colectări" value={player.claims} />
         <Fact label="Misiuni" value={player.questsCompleted} />
+        <Fact label="Victorii" value={player.duelsWon} />
         <Fact label="Premii" value={player.prizes} />
       </dl>
 
@@ -122,7 +123,7 @@ export function PlayerInventoryView({ player, timeZone, onClose }: PlayerInvento
 
 function Fact({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl bg-surface-2 px-2 py-2 text-center">
+    <div className="rounded-xl bg-surface-2 px-1 py-2 text-center">
       <dd className="font-mono text-lg leading-tight font-bold tabular-nums">{value}</dd>
       <dt className="text-[11px] leading-tight text-muted-foreground">{label}</dt>
     </div>

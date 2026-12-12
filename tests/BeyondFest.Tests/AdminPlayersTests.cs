@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using BeyondFest.Server.Data;
 using BeyondFest.Server.Features;
+using BeyondFest.Server.Features.Duels;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.Metrics;
@@ -192,6 +193,47 @@ public sealed class AdminPlayersTests(ServerFactory factory) : IClassFixture<Ser
         Assert.Equal(0, list.Players.Single(r => r.PlayerId == onlooker.PlayerId).QuestsCompleted);
         Assert.Equal(2, list.Totals.QuestsAccepted);
         Assert.Equal(1, list.Totals.QuestsCompleted);
+    }
+
+    [Fact]
+    public async Task A_duel_shows_as_tokens_on_hold_while_it_waits_and_as_a_win_when_it_ends()
+    {
+        using var isolated = new ServerFactory();
+        isolated.Settings["Duels:GetReadySeconds"] = "0";
+        isolated.Settings["Duels:PauseSeconds"] = "0";
+        var admin = await AdminAsync(isolated);
+        var challenger = await JoinAsync(isolated);
+        var opponent = await JoinAsync(isolated);
+        await ClaimAsync(challenger, await PublishAsync(admin, "chest_starter", "chill-zone"));
+        var stake = (await OwnInventoryAsync(challenger)).Wealth;
+        Assert.True(stake > 0);
+
+        var sent = await challenger.Http.PostAsJsonAsync(
+            "/api/duels/challenge", new ChallengeRequest(opponent.PlayerId, stake, [], 0, []));
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        var duel = await ReadAsync<DuelView>(sent);
+
+        // A challenge nobody answered yet: the stake is set aside, and no duel was played.
+        var waiting = await PlayersAsync(admin);
+        Assert.Equal(stake, waiting.Players.Single(r => r.PlayerId == challenger.PlayerId).TokensOnHold);
+        Assert.Equal(stake, waiting.Totals.TokensOnHold);
+        Assert.Equal(0, waiting.Totals.DuelsPlayed);
+
+        Assert.Equal(HttpStatusCode.OK, (await opponent.Http.PostAsJsonAsync("/api/duels/accept", new DuelRequest(duel.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await challenger.Http.PostAsJsonAsync("/api/duels/forfeit", new DuelRequest(duel.Id))).StatusCode);
+
+        var after = await PlayersAsync(admin);
+        var winner = after.Players.Single(r => r.PlayerId == opponent.PlayerId);
+        var loser = after.Players.Single(r => r.PlayerId == challenger.PlayerId);
+        Assert.Equal(1, winner.DuelsWon);
+        Assert.Equal(1, winner.Rank);
+        Assert.Equal(stake, winner.Wealth);
+        Assert.Equal((await OwnInventoryAsync(opponent)).Wealth, winner.Wealth);
+        Assert.Equal(0, loser.DuelsWon);
+        Assert.Equal(0, loser.Wealth);
+        Assert.Equal(0, after.Totals.TokensOnHold);
+        Assert.Equal(stake, after.Totals.TokensInPlay);
+        Assert.Equal(1, after.Totals.DuelsPlayed);
     }
 
     [Fact]

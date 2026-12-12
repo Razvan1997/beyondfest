@@ -32,7 +32,15 @@ export default function PlayersPanel() {
 
   // Any of these notices can change a number here; the list and an open inventory are read again.
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: adminPlayersKey }), [queryClient])
-  const live = useGameHub('admin', { leaderboardChanged: refresh, questsChanged: refresh, worldChanged: refresh })
+  // What reaches the organizer: claims, quests and finished duels move the leaderboard, and the
+  // stand's desk says when an exchange is made or settled. A challenge still waiting has no notice
+  // for the organizer, so its tokens on hold show at the next slow poll.
+  const live = useGameHub('admin', {
+    leaderboardChanged: refresh,
+    questsChanged: refresh,
+    worldChanged: refresh,
+    exchangeChanged: refresh,
+  })
 
   const all = players.data?.players
   const shown = useMemo(() => {
@@ -151,6 +159,7 @@ function Totals({ totals }: { totals: FestivalTotals | undefined }) {
           <Chip>
             Misiuni: {totals.questsAccepted} acceptate · {totals.questsCompleted} terminate
           </Chip>
+          <Chip>Dueluri jucate: {totals.duelsPlayed}</Chip>
           <Chip>Premii rămase în cufere și misiuni: {totals.prizesInStock}</Chip>
           <Chip>
             Premii ridicate: {totals.prizesPickedUp}
@@ -291,7 +300,7 @@ function PlayerRow({ player, index, richest, selected, onOpen }: PlayerRowProps)
         <AvatarPortrait className="shrink-0" look={player.avatar} size={40} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-bold">{player.nickname}</span>
-          <span className="block truncate text-[13px] text-muted-foreground">{summary(player)}</span>
+          <span className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">{summary(player)}</span>
         </span>
         <span className="bf-players-bump shrink-0 font-mono text-lg font-bold text-wealth tabular-nums" key={player.wealth}>
           {player.wealth.toLocaleString('ro-RO')}

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BeyondFest.Server.Data;
+using BeyondFest.Server.Features.Duels;
 using BeyondFest.Server.Features.Identity;
 using BeyondFest.Server.Features.Inventory;
 using BeyondFest.Server.Features.World;
@@ -14,6 +15,7 @@ namespace BeyondFest.Server.Features.Metrics;
 /// part of it set aside in a duel or an exchange that is not settled. <c>Prizes</c> are the
 /// real-world prizes they hold, <c>PrizesPickedUp</c> how many of those were handed over.
 /// <c>Claims</c> counts everything taken from the map, <c>ChestsOpened</c> only the chests.
+/// <c>DuelsWon</c> counts finished duels this participant won; a draw is nobody's win.
 /// There is no position here, and none is kept.
 /// </summary>
 public sealed record AdminPlayerRow(
@@ -28,6 +30,7 @@ public sealed record AdminPlayerRow(
     int Claims,
     int ChestsOpened,
     int QuestsCompleted,
+    int DuelsWon,
     DateTime JoinedUtc);
 
 /// <summary>
@@ -35,7 +38,7 @@ public sealed record AdminPlayerRow(
 /// participants hold now. <c>DemoLocationClaims</c>: claims unlocked with a position chosen on the
 /// map, not read from the GPS. <c>PrizesGranted</c> / <c>PrizesInStock</c>: catalog prizes given by
 /// chests and quests, and what is left of them. <c>HandedOverAtStand</c>: pieces given for tokens
-/// at the organizer's stand.
+/// at the organizer's stand. <c>DuelsPlayed</c>: duels played to the end, draws included.
 /// </summary>
 public sealed record FestivalTotals(
     int Participants,
@@ -49,7 +52,8 @@ public sealed record FestivalTotals(
     int PrizesPickedUp,
     int HandedOverAtStand,
     int QuestsAccepted,
-    int QuestsCompleted);
+    int QuestsCompleted,
+    int DuelsPlayed);
 
 /// <summary>
 /// The organizer's view of the participants: the totals and everybody, richest first, in the same
@@ -124,6 +128,16 @@ public static class AdminPlayersEndpoints
                 acceptance => db.Quests.Any(quest => quest.Id == acceptance.QuestId && quest.FestivalId == festivalId),
                 cancellation);
 
+        // Only duels played to the end; the winner is null on a draw.
+        var duelWinners = await db.Duels.AsNoTracking()
+            .Where(duel => duel.FestivalId == festivalId && duel.Status == DuelStatus.Finished)
+            .Select(duel => duel.WinnerId)
+            .ToListAsync(cancellation);
+        var duelsWon = duelWinners
+            .Where(winner => winner is not null)
+            .GroupBy(winner => winner!.Value)
+            .ToDictionary(group => group.Key, group => group.Count());
+
         var stocks = await db.PrizeStocks.AsNoTracking()
             .Where(stock => stock.FestivalId == festivalId)
             .Select(stock => new { stock.Total, stock.Granted })
@@ -149,6 +163,7 @@ public static class AdminPlayersEndpoints
                     claim.All,
                     claim.Chests,
                     completions.GetValueOrDefault(entry.PlayerId),
+                    duelsWon.GetValueOrDefault(entry.PlayerId),
                     joined.GetValueOrDefault(entry.PlayerId));
             })
             .ToList();
@@ -165,7 +180,8 @@ public static class AdminPlayersEndpoints
             PrizesPickedUp: rows.Sum(row => row.PrizesPickedUp),
             HandedOverAtStand: handedOver,
             QuestsAccepted: accepted,
-            QuestsCompleted: rows.Sum(row => row.QuestsCompleted));
+            QuestsCompleted: rows.Sum(row => row.QuestsCompleted),
+            DuelsPlayed: duelWinners.Count);
 
         return TypedResults.Ok(new AdminPlayersResponse(totals, rows, time.GetUtcNow().UtcDateTime));
     }
