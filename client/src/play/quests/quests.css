@@ -1,0 +1,325 @@
+/* The participant's quests (client/src/play/quests): what a character says, how far a mission is,
+   and the moment it is completed. Lime is action, gold is tokens. Every motion here is decoration:
+   with "reduce motion" on, everything simply appears. */
+
+/* What a character says. The tail points up, to the character's picture in the panel's header. */
+.bf-quest-bubble {
+  position: relative;
+  border: 1px solid rgb(177 151 252 / 45%);
+  border-radius: 6px 18px 18px 18px;
+  background: linear-gradient(180deg, rgb(177 151 252 / 20%), rgb(177 151 252 / 9%));
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  transform-origin: 26px -8px;
+  animation: bf-quest-say 420ms cubic-bezier(0.2, 0.9, 0.25, 1.25) both;
+}
+.bf-quest-bubble::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 20px;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid rgb(177 151 252 / 45%);
+  border-left: 1px solid rgb(177 151 252 / 45%);
+  border-radius: 3px 0 0 0;
+  background: #34314a;
+  transform: rotate(45deg);
+}
+@keyframes bf-quest-say {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The mission's card: what to do, until when, for what. */
+.bf-quest-card {
+  border: 1px solid rgb(205 245 81 / 28%);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgb(205 245 81 / 9%), transparent 55%), var(--surface-2);
+  padding: 10px 12px;
+  animation: bf-quest-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 90ms both;
+}
+@keyframes bf-quest-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Progress: the bar fills from where it was (--from) to where it is (--to). */
+.bf-quest-bar {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+}
+.bf-quest-bar-fill {
+  position: relative;
+  width: var(--to, 0%);
+  height: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a8d53a, var(--primary));
+  box-shadow: 0 0 12px rgb(205 245 81 / 55%);
+  animation: bf-quest-fill 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 160ms both;
+}
+.bf-quest-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 65%) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: bf-quest-sheen 1100ms ease-out 700ms both;
+}
+.bf-quest-bar-done .bf-quest-bar-fill {
+  background: linear-gradient(90deg, #f5b800, var(--wealth));
+  box-shadow: 0 0 14px rgb(255 212 59 / 60%);
+}
+@keyframes bf-quest-fill {
+  from {
+    width: var(--from, 0%);
+  }
+}
+@keyframes bf-quest-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* One mark per object to find, for short missions: the found ones light up in turn. */
+.bf-quest-pip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgb(255 255 255 / 22%);
+  border-radius: 50%;
+  color: transparent;
+}
+.bf-quest-pip-on {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  animation: bf-quest-pop 420ms cubic-bezier(0.2, 0.9, 0.25, 1.5) both;
+}
+@keyframes bf-quest-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* The small pill on the round quest button. */
+.bf-quest-pill {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 22px;
+  border: 2px solid #0c0d11;
+  border-radius: 999px;
+  background: var(--primary);
+  padding: 2px 5px;
+  color: var(--primary-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 800;
+  text-align: center;
+}
+.bf-quest-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #0c0d11;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.bf-quest-dot::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: bf-quest-ping 1.8s ease-out infinite;
+}
+@keyframes bf-quest-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* "Mission accepted": a short lime flash on the card that has just changed. */
+.bf-quest-accepted {
+  animation: bf-quest-accepted 900ms ease-out both;
+}
+@keyframes bf-quest-accepted {
+  0% {
+    box-shadow: 0 0 0 0 rgb(205 245 81 / 70%);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(205 245 81 / 0%);
+  }
+}
+
+/* The mission is completed: the gold block in the reward card. Sparks may leave it, so it does not clip. */
+.bf-quest-done {
+  position: relative;
+  border: 1px solid rgb(255 212 59 / 55%);
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgb(255 212 59 / 22%), transparent 62%),
+    linear-gradient(180deg, rgb(255 212 59 / 9%), rgb(205 245 81 / 6%));
+  padding: 14px;
+  animation: bf-quest-done 620ms cubic-bezier(0.2, 0.9, 0.25, 1.2) 180ms both;
+}
+@keyframes bf-quest-done {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A band of light crossing the block once. */
+.bf-quest-done-sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.bf-quest-done-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 22%) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: bf-quest-sheen 1200ms ease-out 760ms both;
+}
+
+/* The check in its gold disc: the disc lands, then the check is drawn. */
+.bf-quest-seal {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, #fff3b0 0, var(--wealth) 46%, #e0a800 100%);
+  box-shadow: 0 6px 18px rgb(255 212 59 / 45%);
+  color: #14150f;
+  animation: bf-quest-seal 560ms cubic-bezier(0.2, 0.9, 0.25, 1.6) 320ms both;
+}
+.bf-quest-seal path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: bf-quest-draw 380ms ease-out 760ms forwards;
+}
+@keyframes bf-quest-seal {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-25deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes bf-quest-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Sparks leaving the seal, each on its own direction (--turn) and distance (--far). */
+.bf-quest-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: var(--spark, var(--wealth));
+  opacity: 0;
+  animation: bf-quest-spark 900ms cubic-bezier(0.1, 0.7, 0.2, 1) 720ms both;
+  pointer-events: none;
+}
+@keyframes bf-quest-spark {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--turn, 0deg)) translateY(-18px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--turn, 0deg)) translateY(calc(var(--far, 54px) * -1)) scale(0.3);
+  }
+}
+
+/* The reward's number jumps in after the seal. */
+.bf-quest-amount {
+  display: inline-block;
+  animation: bf-quest-amount 520ms cubic-bezier(0.2, 0.9, 0.25, 1.5) 880ms both;
+}
+@keyframes bf-quest-amount {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-quest-bubble,
+  .bf-quest-card,
+  .bf-quest-bar-fill,
+  .bf-quest-bar-fill::after,
+  .bf-quest-pip-on,
+  .bf-quest-dot::after,
+  .bf-quest-accepted,
+  .bf-quest-done,
+  .bf-quest-done-sheen::after,
+  .bf-quest-seal,
+  .bf-quest-amount {
+    animation: none;
+  }
+  .bf-quest-seal path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .bf-quest-spark {
+    display: none;
+  }
+}
