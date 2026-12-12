@@ -7,8 +7,8 @@ Legenda: `[ ]` de făcut · `[~]` în lucru · `[x]` gata și verificat pe telef
 
 - [x] **M0** (10:45): telefonul vede un cub AR pe podea prin URL-ul public — atins la 10:34, confirmat de owner pe telefonul Android de demo
 - [x] **M1** (12:30): admin plasează un marker → telefonul îl vede live — atins la 11:35, confirmat de owner („merge pe telefon, apare live”)
-- [ ] **M2** (14:30): cufăr colectat o singură dată, inventar + avere actualizate, test de concurență verde
-- [ ] **M3** (17:00): scenariul S1 (colectare, mod demo) → draft validat → aprobare → NPC oferă quest → finalizat → recompensă → metrici reale
+- [x] **M2** (14:30): cufăr colectat o singură dată, inventar + avere actualizate, test de concurență verde — **confirmat de owner pe telefon, 16:45** (testat pe versiunile de azi; pe demo-ul repornit la 16:35 încă nu e niciun cufăr deschis, deci versiunea bcdfda9 se reverifică la repetiția de la 19:00)
+- [x] **M3** (17:00): scenariul S1 (colectare, mod demo) → draft validat → aprobare → NPC oferă quest → finalizat → recompensă → metrici reale — **confirmat de owner pe telefon, 16:45** (testat pe versiunile de azi; pe demo-ul repornit la 16:35 încă nu e niciun cufăr deschis, deci versiunea bcdfda9 se reverifică la repetiția de la 19:00)
 - [ ] **Freeze** (20:00): release, backup DB, fallback pe laptop, 3 rulări end-to-end cronometrate
 - [ ] **Pitch** (21:30): filmul de deschidere + filmul de final + rezerva demo, randate și verificate, copiate pe laptop și pe stick, 2 repetiții cronometrate
 
