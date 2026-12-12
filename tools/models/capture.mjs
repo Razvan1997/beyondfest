@@ -168,6 +168,7 @@ try {
           `  ${String(cell.triangles).padStart(6)} tris  ${cell.size.join(' x ')} m  minY ${cell.minY}${opened}  | ${cell.label}`,
         )
       }
+      for (const note of sheet.notes ?? []) console.log(`  note: ${note}`)
       for (const message of messages) console.log(`  [browser] ${message}`)
     }
   }

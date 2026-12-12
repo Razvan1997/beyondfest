@@ -42,6 +42,30 @@ function accent(color: string, lit: number, glow: number): MeshStandardMaterial 
   return material
 }
 
+const colorMaterials = new Map<string, MeshStandardMaterial>()
+
+/** A CSS hex colour (#rgb or #rrggbb) in lower case, or null when the text is anything else. */
+export function hexColor(color: string): string | null {
+  const text = color.trim().toLowerCase()
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(text) ? text : null
+}
+
+/**
+ * A flat material in a colour that is only known at run time (the skin, hair and outfit a player picks).
+ * Same recipe as the palette materials: flat shaded, not tone mapped, part of the colour as its own light.
+ * One material per colour, created once and shared: never call `new` for these in a render.
+ * Text that is not a hex colour gives the fallback colour.
+ */
+export function colorMaterial(color: string, fallback: string): MeshStandardMaterial {
+  const key = hexColor(color) ?? fallback
+  let material = colorMaterials.get(key)
+  if (!material) {
+    material = flat(key, 0.45)
+    colorMaterials.set(key, material)
+  }
+  return material
+}
+
 /**
  * The glowing inside of an open chest, in any colour: almost all of it is the material's own light.
  * Create it once per colour and share it, like the materials below.

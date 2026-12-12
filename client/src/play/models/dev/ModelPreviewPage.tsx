@@ -7,6 +7,7 @@ import { AssetModel } from '../AssetModel'
 import { ASSET_KEYS, type AssetModelProps, getAssetInfo } from '../registry'
 import type { AssetSize } from '../sizes'
 import { measure } from './measure'
+import type { SheetReport } from './sheetReport'
 
 /**
  * Development only: the contact sheet of one model, `/play/dev/models?key=<asset key>[&page=2]`.
@@ -32,34 +33,6 @@ interface CellSpec {
   props?: (age: number) => ModelProps
   /** Asset key of a reward placed inside a chest. */
   reward?: string
-}
-
-interface CellReport {
-  label: string
-  triangles: number
-  size: [number, number, number]
-  minY: number
-  opened: number
-}
-
-interface SheetReport {
-  ready: true
-  key: string
-  resolvedKey: string
-  known: boolean
-  page: number
-  pages: number
-  width: number
-  height: number
-  deltaRange: [number, number]
-  cells: CellReport[]
-  error?: string
-}
-
-declare global {
-  interface Window {
-    __sheet?: SheetReport
-  }
 }
 
 const BACKGROUNDS: Record<Background, string> = { gray: '#8a8d93', dark: '#1a1b20' }
