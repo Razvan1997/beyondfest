@@ -4,6 +4,7 @@ import type { PlayerLocation } from '@/play/position'
 import { PrimaryButton } from '@/shared/ui'
 import type { MapSpawn } from '@/shared/world'
 import './quests.css'
+import { QuestKindNote } from './QuestKindNote'
 import { QuestPips, QuestProgress, QuestReward, QuestSeal, TimeLeft } from './QuestParts'
 import { nextTargetId, objectiveText, questOf, timeLeftText, useAcceptQuest, useQuests, useServerNow, type Quest } from './quests'
 
@@ -108,6 +109,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
             <QuestPips collected={quest.collected} targetCount={quest.targetCount} />
           </div>
           <p className="text-sm text-muted-foreground">{objectiveText(quest)}</p>
+          <QuestKindNote demoLocation={location.position?.isDemo} quest={quest} />
         </div>
         {next && (
           <PrimaryButton
@@ -143,6 +145,7 @@ export function NpcTalk({ spawn, spawns, location, onGuide }: NpcTalkProps) {
       <div className="bf-quest-card flex flex-col gap-1.5">
         <MissionHead label="Misiune" now={now} quest={quest} />
         <p className="text-sm">{objectiveText(quest)}</p>
+        <QuestKindNote quest={quest} />
         <QuestReward mode="promised" quest={quest} />
       </div>
       {accept.isError && (

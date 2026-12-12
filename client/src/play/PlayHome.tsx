@@ -24,6 +24,7 @@ import { questsKey } from '@/play/quests/quests'
 import { QuestButton, QuestSheet } from '@/play/quests/QuestSheet'
 import { clearSession, useSession, withSession } from '@/shared/session'
 import { PrimaryButton, Wordmark } from '@/shared/ui'
+import { useQuestPositionReporter } from '@/play/quests/questPosition'
 
 /** Participant entry: the join screen until there is a session, then the festival. */
 export default function PlayHome() {
@@ -82,6 +83,8 @@ function Festival() {
   })
 
   const location = usePlayerLocation(world.data?.festival)
+  // Presence and steps quests move only with the positions the server receives while this screen is open.
+  useQuestPositionReporter(location)
   const spawns = useMemo(() => toMapSpawns(world.data), [world.data])
 
   const [view, setView] = useState<'camera' | 'map'>('camera')
