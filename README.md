@@ -2,6 +2,19 @@
 
 **An AR system for festivals that lets the organizer put the crowd where they want it.**
 
+<p align="center">
+  <a href="https://drive.google.com/file/d/1laiZ3IrvTfg_5hQLwKynh-OYUKJS-Lyg/view?usp=sharing"><img src="docs/media/film-preview.gif" width="100%" alt="BeyondFest film for organizers: the crowd piles up at the main stage, the organizer places prizes, people walk to the new artist's stage and the partner's stand"></a>
+  <br>
+  <sub>▶ Click the preview to watch the full film (28 s, 1080p, Google Drive). The film is an illustration built from the app's real screens, zones and 3D models.</sub>
+</p>
+
+<p align="center">
+  <a href="https://f07d-2a02-2f08-6415-ad00-1165-5562-af8a-84fa.ngrok-free.app/play?code=BF-DEMO"><img src="https://img.shields.io/badge/Live_demo-open_on_a_phone-cdf551?style=for-the-badge&labelColor=14150f" alt="Live demo"></a>
+  <a href="https://drive.google.com/file/d/1laiZ3IrvTfg_5hQLwKynh-OYUKJS-Lyg/view?usp=sharing"><img src="https://img.shields.io/badge/Film-28_s-cdf551?style=for-the-badge&labelColor=14150f" alt="Film"></a>
+  <a href="#the-pitch-deck"><img src="https://img.shields.io/badge/Pitch_deck-12_slides-cdf551?style=for-the-badge&labelColor=14150f" alt="Pitch deck"></a>
+  <a href="#see-it"><img src="https://img.shields.io/badge/Screens-real_app-cdf551?style=for-the-badge&labelColor=14150f" alt="Screens"></a>
+</p>
+
 The organizer puts rewards on the live festival map exactly where they want people to go: the small stage, a free zone, a partner's stand. Festival-goers find those rewards through their phone camera, in augmented reality, and walk there, with nothing to install.
 
 | | |
@@ -10,6 +23,25 @@ The organizer puts rewards on the live festival map exactly where they want peop
 | Organizer console | the same address + `/admin` (the password is given in the submission form) |
 | Video (28 s, for organizers) | https://drive.google.com/file/d/1laiZ3IrvTfg_5hQLwKynh-OYUKJS-Lyg/view?usp=sharing |
 | Team | RG Digital Technologies · HACKSTAGE 2026, Bucharest · category Live & Festivals · table G172 |
+
+## See it
+
+Real screens from the festival-goer app (the interface is in Romanian), with the labelled demo location and fictional players and prizes. Captured at phone size in a desktop browser, so there is no camera picture behind the overlay.
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/media/screens/01-intrare.jpg" width="200" alt="Join screen"><br><b>Join</b><br><sub>Event code + nickname. No account, no personal data</sub></td>
+    <td align="center" width="25%"><img src="docs/media/screens/04-harta-ghidare.jpg" width="200" alt="Map guidance"><br><b>The map leads you</b><br><sub>Follow mode, distance and walking time to the target</sub></td>
+    <td align="center" width="25%"><img src="docs/media/screens/06b-misiune-oferta.jpg" width="200" alt="Character offers a mission"><br><b>A character offers a mission</b><br><sub>DJ Vortex: "Discover Nova Echo" at the Discovery Stage</sub></td>
+    <td align="center" width="25%"><img src="docs/media/screens/05-cufar-deschis.jpg" width="200" alt="Chest opened"><br><b>The chest opens</b><br><sub>Tokens and a partner's prize, after the server confirms</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/media/screens/07b-misiune-finalizata.jpg" width="200" alt="Mission complete"><br><b>Mission complete</b><br><sub>The reward is granted once, by the server</sub></td>
+    <td align="center"><img src="docs/media/screens/08-clasament.jpg" width="200" alt="Leaderboard"><br><b>One leaderboard</b><br><sub>Tap anyone to see their inventory</sub></td>
+    <td align="center"><img src="docs/media/screens/10-inventar-altcuiva.jpg" width="200" alt="Another player's inventory"><br><b>Challenge to a duel</b><br><sub>Quiz duels with stakes, locked by the server</sub></td>
+    <td align="center"><img src="docs/media/screens/09-premii-qr.jpg" width="200" alt="Prize stand QR code"><br><b>Real prizes at the stand</b><br><sub>A QR code the stand scans; each code works once</sub></td>
+  </tr>
+</table>
 
 ## The problem organizers have
 
@@ -24,6 +56,16 @@ At a festival the crowd moves as one. Everyone piles up at the main stage at the
 5. **The organizer watches the totals move live** and decides where the next reward goes.
 
 ### Organizer console (`/admin`, responsive, also works on a phone)
+
+<p align="center">
+  <img src="docs/media/console/map-published.jpg" width="100%" alt="Organizer console: the festival map with zones, chests and characters; a chest just published">
+  <br><sub><b>The live map.</b> Zones, chests, characters and stands on the festival. One tap publishes, and every phone sees it at once. Backstage is forbidden: the server refuses anything placed there.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/media/console/game-master-draft.jpg" width="100%" alt="AI Game Master in demo mode: a prepared scenario turned into a validated mission draft waiting for approval">
+  <br><sub><b>AI Game Master, demo mode (labelled).</b> The organizer picks what they want; the prepared draft goes through the real server validator and waits for approval. Nothing reaches the public before the organizer approves it.</sub>
+</p>
 
 | Tool | What it does |
 |---|---|
@@ -47,6 +89,37 @@ At a festival the crowd moves as one. Everyone piles up at the main stage at the
 | Missions | Characters (DJ Vortex, Mira, Leo) offer missions tied to the festival, for example "Discover Nova Echo" at the Discovery Stage |
 | Compete | One leaderboard; anyone's inventory can be viewed; quiz duels with stakes in tokens or items, locked by the server and paid once |
 | Collect | Real prizes at the stand, for tokens, with a QR code |
+
+### The 3D objects
+
+Every object in the AR view and on the map is a low-poly 3D model built in code by the team (the characters wear our accessories on a CC0 robot model). Shown here as the images the app renders from them.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/media/models/chest_starter.png" width="96" alt="Starter chest"><br><sub>Starter chest</sub></td>
+    <td align="center"><img src="docs/media/models/chest_starter_open.png" width="96" alt="Opened chest"><br><sub>Opened</sub></td>
+    <td align="center"><img src="docs/media/models/chest_rare.png" width="96" alt="Rare chest"><br><sub>Rare chest</sub></td>
+    <td align="center"><img src="docs/media/models/npc_dj.png" width="96" alt="DJ Vortex"><br><sub>DJ Vortex</sub></td>
+    <td align="center"><img src="docs/media/models/npc_explorer.png" width="96" alt="Explorer Mira"><br><sub>Explorer Mira</sub></td>
+    <td align="center"><img src="docs/media/models/npc_barista.png" width="96" alt="Barista Leo"><br><sub>Barista Leo</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/media/models/token.png" width="96" alt="Token"><br><sub>Token</sub></td>
+    <td align="center"><img src="docs/media/models/coin_bundle.png" width="96" alt="Token stack"><br><sub>Token stack</sub></td>
+    <td align="center"><img src="docs/media/models/voucher.png" width="96" alt="Voucher"><br><sub>Voucher</sub></td>
+    <td align="center"><img src="docs/media/models/tshirt.png" width="96" alt="T-shirt"><br><sub>T-shirt</sub></td>
+    <td align="center"><img src="docs/media/models/cap.png" width="96" alt="Cap"><br><sub>Cap</sub></td>
+    <td align="center"><img src="docs/media/models/wristband.png" width="96" alt="Wristband"><br><sub>Wristband</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/media/models/drink.png" width="96" alt="Drink"><br><sub>Drink</sub></td>
+    <td align="center"><img src="docs/media/models/stage.png" width="96" alt="Stage"><br><sub>Stage</sub></td>
+    <td align="center"><img src="docs/media/models/partner_stand.png" width="96" alt="Partner stand"><br><sub>Partner stand</sub></td>
+    <td align="center"><img src="docs/media/models/prize_stand.png" width="96" alt="Prize stand"><br><sub>Prize stand</sub></td>
+    <td align="center"><img src="docs/media/models/announcement.png" width="96" alt="Announcement"><br><sub>Announcement</sub></td>
+    <td></td>
+  </tr>
+</table>
 
 ## Why it is a good idea: everyone wins
 
@@ -125,6 +198,33 @@ We state only what was checked. The build log, with times, is in [`docs/build/PL
 
 The demo runs on the team's machine behind an ngrok tunnel; ngrok may show a warning page first ("Visit Site"). If AR misbehaves on a phone, add `&fara-ar` to the address.
 
+## The pitch deck
+
+The 12 slides we present to the jury (in Romanian). Click a slide to open it larger; the PDF itself is attached to the HACKSTAGE submission.
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/media/slides/slide-01.jpg"><img src="docs/media/slides/slide-01.jpg" alt="Slide 1: BeyondFest, Don't just attend the festival. Play it."></a></td>
+    <td width="33%"><a href="docs/media/slides/slide-02.jpg"><img src="docs/media/slides/slide-02.jpg" alt="Slide 2: the organizer's problem, everyone crowds the best-known places"></a></td>
+    <td width="33%"><a href="docs/media/slides/slide-03.jpg"><img src="docs/media/slides/slide-03.jpg" alt="Slide 3: the idea, prizes exactly where the organizer wants the public"></a></td>
+  </tr>
+  <tr>
+    <td><a href="docs/media/slides/slide-04.jpg"><img src="docs/media/slides/slide-04.jpg" alt="Slide 4: what the organizer gains"></a></td>
+    <td><a href="docs/media/slides/slide-05.jpg"><img src="docs/media/slides/slide-05.jpg" alt="Slide 5: how it works on the festival-goer's phone"></a></td>
+    <td><a href="docs/media/slides/slide-06.jpg"><img src="docs/media/slides/slide-06.jpg" alt="Slide 6: live guidance through the camera at HACKSTAGE"></a></td>
+  </tr>
+  <tr>
+    <td><a href="docs/media/slides/slide-07.jpg"><img src="docs/media/slides/slide-07.jpg" alt="Slide 7: missions on the festival's theme"></a></td>
+    <td><a href="docs/media/slides/slide-08.jpg"><img src="docs/media/slides/slide-08.jpg" alt="Slide 8: the organizer is in control"></a></td>
+    <td><a href="docs/media/slides/slide-09.jpg"><img src="docs/media/slides/slide-09.jpg" alt="Slide 9: quiz duels on the festival's theme"></a></td>
+  </tr>
+  <tr>
+    <td><a href="docs/media/slides/slide-10.jpg"><img src="docs/media/slides/slide-10.jpg" alt="Slide 10: everyone wins"></a></td>
+    <td><a href="docs/media/slides/slide-11.jpg"><img src="docs/media/slides/slide-11.jpg" alt="Slide 11: how BeyondFest makes money"></a></td>
+    <td><a href="docs/media/slides/slide-12.jpg"><img src="docs/media/slides/slide-12.jpg" alt="Slide 12: the phone stops distracting from the festival, it connects you to it"></a></td>
+  </tr>
+</table>
+
 ## Tech
 
 | Area | Choice |
@@ -187,6 +287,7 @@ On a phone, WebXR and the camera need HTTPS: expose the client through a tunnel,
 | `tools/` | Demo scripts (`tools/demo/`) and 3D model tooling (`tools/models/`) |
 | `pitch/` | Sources of the pitch films |
 | `docs/build/` | `PLAN.md` (build log), `AI-DISCLOSURE.md`, `LICENSES.md` |
+| `docs/media/` | The images in this README: app screens, organizer console, 3D models, slides, film preview |
 | `docs/planning/`, `docs/analiza/` | Requirements and decisions, prepared before the event (`analiza` is in Romanian) |
 | `CLAUDE.md`, `.claude/` | Claude Code configuration: project rules, review agents, commands |
 
